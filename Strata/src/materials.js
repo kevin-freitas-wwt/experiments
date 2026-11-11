@@ -233,7 +233,8 @@ export function weathered( material ) {
                     float wxAlt = wxFlat > 0.5 ? vWxW.y - wxSeaY : length( vWxW - wxCenter ) - wxR;
                     float wxLat = wxFlat > 0.5 ? 1.0 : dot( wxUp, wxAxis );
                     float wxFace = dot( vWxN, wxUp );
-                    if ( wxSnowLine < 1e8 ) {
+                    // Only the ground of the world the weather belongs to: anything far above its air is another body.
+                    if ( wxSnowLine < 1e8 && wxAlt < 30000.0 ) {
                         float line = wxSnowLine + wxSeason * wxLat - wxPolar * wxLat * wxLat;
                         float snow = smoothstep( line, line + wxSoft, wxAlt + wxNoise( vWxW.xz * 0.05 + vWxW.yz * 0.03 ) * wxSoft * 0.8 ) * smoothstep( 0.35, 0.8, wxFace ) * smoothstep( 0.3, 1.5, wxAlt );
                         diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.82, 0.85, 0.9 ), snow );
@@ -245,7 +246,7 @@ export function weathered( material ) {
                         float caus = pow( max( 0.0, 1.0 - abs( c1 + c2 - 1.0 ) * 2.6 ), 3.0 );
                         diffuseColor.rgb *= 1.0 + caus * wxCaustic * exp( wxAlt / 9.0 ) * 0.9 * smoothstep( 0.2, 0.7, wxFace );
                     }
-                    if ( wxWet > 0.001 ) {
+                    if ( wxWet > 0.001 && wxAlt < 30000.0 ) {
                         diffuseColor.rgb *= 1.0 - 0.3 * wxWet;
                         float pool = smoothstep( 0.66, 0.74, wxNoise( vWxW.xz * 0.16 + vWxW.yz * 0.09 ) ) * smoothstep( 0.9, 0.99, wxFace ) * wxWet;
                         diffuseColor.rgb = mix( diffuseColor.rgb, wxSky * 0.85, pool * 0.6 );

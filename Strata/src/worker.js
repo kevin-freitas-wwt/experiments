@@ -59,6 +59,7 @@ function surface( biome, depth, x, z, seed ) {
         case 9: return depth === 0 ? ( hash2( x, z, seed + 7 ) < 0.3 ? RUST : BASALT ) : BASALT;
         case 10: return depth === 0 ? SNOW : ICE;
         case 11: return BASALT;
+        case 16: return depth === 0 ? LAVA : BASALT;
         case 12: return ICE;
         case 13: return CLOUD;
         case 15: return depth === 0 && hash2( x, z, seed + 8 ) < 0.35 ? GRAVEL : STONE;

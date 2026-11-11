@@ -16,6 +16,7 @@ import { is as key, buildControls } from './keys.js';
 import { Sound } from './sound.js';
 import { Log } from './log.js';
 import { Signals } from './signals.js';
+import { nearestVent } from './volcano.js';
 
 const params = new URLSearchParams( location.search );
 const seedWord = params.get( 'seed' ) || randomWord();
@@ -91,7 +92,8 @@ const fill = new THREE.DirectionalLight( 0x8090b8, 0.45 );
 fill.position.copy( sunDir ).negate();
 const ambient = new THREE.AmbientLight( 0x50586c, 0.6 );
 const moon = new THREE.DirectionalLight( 0xffffff, 0 );
-scene.add( sun, fill, hemi, ambient, moon );
+const lavaLight = new THREE.PointLight( 0xff6a1a, 0, 2500, 1.2 );
+scene.add( sun, fill, hemi, ambient, moon, lavaLight );
 
 const pool = new Pool();
 // `home` is the free-space frame; the home world itself is a planet of the home system like any other.
@@ -735,6 +737,13 @@ function frame() {
     space.stars.position.copy( camera.position ); // after the camera is placed, so the star shell never lags it
     space.starField.place( homeLocal );
     signals.update( dt, navSystem, camera, skyMat.uniforms.up.value, !! player.shell.interior );
+    // The nearest volcano within reach lights the ground around it and, the first time you come close, is logged.
+    const vb = player.shell.body && player.shell.body.vents && player.shell.body.vents.length ? nearestVent( player.shell.body, worldPos ) : null;
+    if ( vb && vb.d < 4000 ) {
+        lavaLight.position.copy( vb.world );
+        lavaLight.intensity += ( 60 * ( 1 - 0.5 * day ) - lavaLight.intensity ) * Math.min( 1, dt * 2 );
+        if ( vb.d < 1500 ) log.moment( `volcano-${player.shell.body.system.key}-${player.shell.body.name}`, `Volcano on ${player.shell.body.name}`, `an open vent under a ${( vb.vent.height / 1000 ).toFixed( 1 )} km plume`, shareUrl() );
+    } else lavaLight.intensity += ( 0 - lavaLight.intensity ) * Math.min( 1, dt * 2 );
     const under = player.eyeInWater();
     tint.classList.toggle( 'on', under );
     // Under the surface everything sinks into the liquid's own murk; lava is a glowing red wall.

@@ -5,6 +5,7 @@ import { addClouds } from './clouds.js';
 import { addAuroras } from './weather.js';
 import { makeSignals } from './signals.js';
 import { makeComets } from './comets.js';
+import { addPlumes } from './volcano.js';
 import { StarField } from './starfield.js';
 import { densityAt } from './galaxy.js';
 import { KINDS as SURFACE, surfaceAt, octavesFor, reliefOf } from './planet.js';
@@ -87,7 +88,7 @@ class System {
         if ( ! this.home ) for ( const t of STARS ) { if ( roll < t.share ) { type = t; break; } roll -= t.share; }
         this.starType = type;
         this.lum = type.lum[ 0 ] + this.rnd( 0, 2 ) * ( type.lum[ 1 ] - type.lum[ 0 ] );
-        this.hz = this.home ? 600000 : HZ_BASE * Math.sqrt( this.lum );
+        this.hz = this.home ? 700000 : HZ_BASE * Math.sqrt( this.lum );
         this.frost = this.hz * 2.7;
         this.starRadius = type.radius * ( 0.85 + this.rnd( 0, 3 ) * 0.3 );
         this.starColor = type.color;
@@ -141,8 +142,9 @@ class System {
                 const tilt = ( this.rnd( i, 6 ) - 0.5 ) * 0.12 * dist;
                 pos = this.starPos.clone().addScaledVector( pu, Math.cos( az ) * dist ).addScaledVector( pv, Math.sin( az ) * dist ).addScaledVector( plane, tilt );
             }
-            // Home orbits are measured from the home world, so temperature uses the true distance to its sun.
-            const q = ( this.home ? pos.distanceTo( this.starPos ) : dist ) / this.hz;
+            // Temperature by orbital distance. (The home sun circles the home world, so its momentary position
+            // must not enter here, or the kinds would change with the hour you loaded at.)
+            const q = dist / this.hz;
             const kind = this.planetKind( q, radius );
             const body = this.addBody( i, kind, q, radius, pos );
             prevR = body.size;
@@ -185,6 +187,7 @@ class System {
         }
         addClouds( body, this.rnd( i, 80 ) );
         if ( kind === 'lush' || kind === 'icy' ) addAuroras( body );
+        if ( SURFACE[ kind ].vents ) addPlumes( body, this.space.glow );
         this.scene.add( group );
         this.bodies.push( body );
         this.space.requestBody( body, 0 );
@@ -602,6 +605,7 @@ export class Space {
                     const dc = camPos.distanceTo( b.pos );
                     for ( const sh of b.decks || [ b.cloud ] ) sh.mat.side = dc > sh.radius ? THREE.FrontSide : THREE.BackSide;
                 }
+                if ( b.plumes ) b.plumes.material.uniforms.time.value += dt;
                 if ( b.rim ) b.rim.material.uniforms.fade.value = Math.min( 1, Math.max( 0, ( camPos.distanceTo( b.pos ) - b.rim.userData.shellR ) / ( b.size * 0.4 ) ) );
             }
             for ( const s of sys.ships ) {
