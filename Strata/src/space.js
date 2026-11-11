@@ -3,6 +3,7 @@ import { hash2 } from './noise.js';
 import { bodyMat, rockMat, instanceMat, fadeIn, hazed } from './materials.js';
 import { addClouds } from './clouds.js';
 import { addAuroras } from './weather.js';
+import { makeSignals } from './signals.js';
 import { StarField } from './starfield.js';
 import { densityAt } from './galaxy.js';
 import { KINDS as SURFACE, surfaceAt, octavesFor, reliefOf } from './planet.js';
@@ -71,6 +72,7 @@ class System {
         this.makeBodies();
         this.makeRocks();
         this.makeVessels();
+        this.signals = makeSignals( this );
     }
 
     rnd( i, j ) {

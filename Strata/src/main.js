@@ -15,6 +15,7 @@ import { densityAt } from './galaxy.js';
 import { is as key, buildControls } from './keys.js';
 import { Sound } from './sound.js';
 import { Log } from './log.js';
+import { Signals } from './signals.js';
 
 const params = new URLSearchParams( location.search );
 const seedWord = params.get( 'seed' ) || randomWord();
@@ -106,6 +107,7 @@ const sound = new Sound();
 const log = new Log( seedWord, document.getElementById( 'toast' ), document.getElementById( 'log' ), document.getElementById( 'log-count' ) );
 document.getElementById( 'log-clear' ).addEventListener( 'click', () => log.clear() );
 let landedOn = null;
+const signals = new Signals( space, log, document.getElementById( 'signal' ), seedWord );
 const V_A = new THREE.Vector3(), V_B = new THREE.Vector3(), V_C = new THREE.Vector3();
 const Q_A = new THREE.Quaternion();
 const shineColor = new THREE.Color(), BODY_TINT = { icy: 0xe8f0ff, lush: 0xc8d8ee, rocky: 0xd8d2c8, ember: 0xffa070, gas: 0xd8c8a0 };
@@ -701,6 +703,7 @@ function frame() {
     sky.position.copy( camera.position );
     space.stars.position.copy( camera.position ); // after the camera is placed, so the star shell never lags it
     space.starField.place( homeLocal );
+    signals.update( dt, navSystem, camera, skyMat.uniforms.up.value, !! player.shell.interior );
     const under = player.eyeInWater();
     tint.classList.toggle( 'on', under );
     // Under the surface everything sinks into the liquid's own murk; lava is a glowing red wall.

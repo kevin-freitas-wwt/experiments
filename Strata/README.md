@@ -69,6 +69,10 @@ The start card opens with a gallery of five seeds, each a still rendered from in
 
 Every world you set foot on gets a stamped entry (`log.js`): name, what it is, the ground you stood on, its system, the seed, the date, and the share link of the spot, so the log is also a map back. Firsts are called out (first landing, first living world, first moon, first twin, first ringed world, first world of another sun, first of each kind), announced in a caption at the top of the view and marked in the list. Sky moments (eclipses, comets, a planet rising) are logged the same way. It is kept in the browser's local storage, up to 400 entries, and lives on the start card under Survey log.
 
+## Signals
+
+Each system carries a short chain of markers left by a lost survey (`signals.js`): a beacon on one world, a second at the system's dead station if it has one (else over the hill from the first), two more on another world. The one calling pulses as an orange light you can see from orbit, and a bearing line at the foot of the view gives its distance, the turn to face it and the climb; reach it (within 28 m of a marker, or the hull of a station) and a fragment of the survey's log plays and goes into your survey log, and the next marker wakes. Found markers stay lit. Three stories, chosen by the system's seed, with the worlds' own names in them. Progress is kept per browser, per seed and system.
+
 ## Measuring
 
 The survey card (altitude, terrain, position, speed, nearest body, system, loaded counts, mode, crumbs) is a diagnostic view and is hidden by default; `K` toggles it and `?stats=1` starts with it on. With it come frame time and JavaScript time per frame, draw calls, triangles, worker queue depth and GPU geometry counts, read from the renderer at the end of each frame. Numbers worth knowing on a mid detail radius: heightfield tiles, not voxels, were most of the triangle budget until they were frustum-culled , which halved both draw calls and triangles.
@@ -100,5 +104,6 @@ Woodblock-print tones: Prussian-blue water, cream mist on the horizon, ochre san
 | `src/flare.js` | screen-space lens flares for stars (ported from Cosmos), occluded by whatever is in the depth buffer via GPU occlusion queries |
 | `src/crumbs.js` | breadcrumb trail (one InstancedMesh, unfogged so it reads at distance) |
 | `src/keys.js` | key bindings, their saved overrides and the editable Controls list |
+| `src/signals.js` | beacon chains per system: markers on worlds and dead stations, bearing line, log fragments |
 | `src/log.js` | the survey log: landings, firsts and sky moments, kept per browser, with captions |
 | `src/main.js` | scene, sky, lights, HUD, URL parameters |
