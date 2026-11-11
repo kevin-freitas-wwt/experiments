@@ -67,7 +67,7 @@ The start card opens with a gallery of five seeds, each a still rendered from in
 
 ## Survey log
 
-Every world you set foot on gets a stamped entry (`log.js`): name, what it is, the ground you stood on, its system, the seed, the date, and the share link of the spot, so the log is also a map back. Firsts are called out (first landing, first living world, first moon, first twin, first ringed world, first world of another sun, first of each kind), announced in a caption at the top of the view and marked in the list. Sky moments (eclipses, comets, a planet rising) are logged the same way. It is kept in the browser's local storage, up to 400 entries, and lives on the start card under Survey log.
+Every world you set foot on gets a stamped entry (`log.js`): name, what it is, the ground you stood on, its system, the seed, the date, and the share link of the spot, so the log is also a map back. Firsts are called out (first landing, first living world, first moon, first twin, first ringed world, first world of another sun, first of each kind), announced in a caption at the top of the view and marked in the list. Sky moments are logged the same way: the first sunrise on each world, a host planet rising over a moon's horizon (or, on a tidally locked moon, hanging there when you first look up), the first step into the black, an eclipse, a comet in view near the sun or rounding it, a pass through a ring plane, a volcano, each signal found. It is kept in the browser's local storage, up to 400 entries, and lives on the start card under Survey log.
 
 ## Signals
 
