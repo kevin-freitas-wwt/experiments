@@ -111,7 +111,6 @@ document.getElementById( 'log-clear' ).addEventListener( 'click', () => log.clea
 let landedOn = null, eclipse = 0, eclipseBy = null, eclipseOn = false;
 const seen = { hostElev: null, elev: null, inSpace: false, inRings: null };
 const signals = new Signals( space, log, document.getElementById( 'signal' ), seedWord );
-space.onCometPass = ( c ) => { if ( c.system === navSystem ) log.moment( `comet-${c.system.key}-${c.i}-${c.passes}`, `${c.name} rounds the sun`, `perihelion ${( c.q / 1000 ).toFixed( 0 )} km from ${c.system.name}`, shareUrl() ); };
 const V_A = new THREE.Vector3(), V_B = new THREE.Vector3(), V_C = new THREE.Vector3();
 const Q_A = new THREE.Quaternion(), SKY_UP = new THREE.Vector3();
 const shineColor = new THREE.Color(), BODY_TINT = { icy: 0xe8f0ff, lush: 0xc8d8ee, rocky: 0xd8d2c8, ember: 0xffa070, gas: 0xd8c8a0 };
@@ -731,8 +730,7 @@ function frame() {
     moon.color.lerp( shineColor, 1 - Math.exp( -dt * 3 ) );
     moon.intensity += ( Math.min( 0.45, shine ) * ( 1 - 0.85 * day ) - moon.intensity ) * ( 1 - Math.exp( -dt * 3 ) );
     // Moments worth keeping: the first sunrise on each world; a host planet rising over a moon's horizon (or,
-    // on a locked moon, hanging there when you first look up); the first step into the black; a comet in view
-    // near the sun; a pass through a ring plane.
+    // on a locked moon, hanging there when you first look up); the first step into the black; a pass through a ring plane.
     {
         const onBody = player.shell.planet ? player.shell.body : null;
         if ( onBody && sp < 0.5 ) {
@@ -747,10 +745,6 @@ function frame() {
         } else { seen.elev = null; seen.hostElev = null; }
         if ( sp >= 0.99 && ! seen.inSpace ) { seen.inSpace = true; const n = space.nearest( worldPos ); if ( n ) log.moment( `space-${n.name}`, 'Into the black', `${fmtDist( Math.max( 0, n.d ) )} above ${n.name}`, shareUrl() ); }
         if ( sp < 0.5 ) seen.inSpace = false;
-        if ( nearSys ) for ( const c of nearSys.comets ) {
-            const d = c.pos.distanceTo( camera.position );
-            if ( c.u.bright.value > 0.6 && d < 600000 && V_A.copy( c.pos ).sub( camera.position ).normalize().dot( V_B.set( 0, 0, -1 ).applyQuaternion( camera.quaternion ) ) > 0.96 ) log.moment( `cometseen-${nearSys.key}-${c.i}-${c.passes}`, `${c.name} in the sky`, `${fmtDist( d )} off, tail ${( c.u.len.value / 1000 ).toFixed( 0 )} km`, shareUrl() );
-        }
         let inRings = null;
         for ( const b of space.bodies ) if ( b.rings ) { const rel = V_A.copy( worldPos ).sub( b.pos ), h = rel.dot( b.ringNormal ), rr = Math.sqrt( Math.max( 0, rel.lengthSq() - h * h ) ); if ( Math.abs( h ) < 2000 && rr > b.rings.inner && rr < b.rings.outer ) inRings = b; }
         if ( inRings && inRings !== seen.inRings ) log.moment( `rings-${inRings.system.key}-${inRings.name}`, `Through the rings of ${inRings.name}`, `${( ( inRings.rings.outer - inRings.rings.inner ) / 1000 ).toFixed( 0 )} km of lanes`, shareUrl() );
