@@ -14,6 +14,7 @@ import { cloudTime, cloudAt } from './clouds.js';
 import { densityAt } from './galaxy.js';
 import { is as key, buildControls } from './keys.js';
 import { Sound } from './sound.js';
+import { Log } from './log.js';
 
 const params = new URLSearchParams( location.search );
 const seedWord = params.get( 'seed' ) || randomWord();
@@ -102,6 +103,9 @@ const precip = new Precip( scene );
 let rainAmt = 0, prevElev = 0, dawnFog = 0;
 const flares = new Flares();
 const sound = new Sound();
+const log = new Log( seedWord, document.getElementById( 'toast' ), document.getElementById( 'log' ), document.getElementById( 'log-count' ) );
+document.getElementById( 'log-clear' ).addEventListener( 'click', () => log.clear() );
+let landedOn = null;
 const V_A = new THREE.Vector3(), V_B = new THREE.Vector3(), V_C = new THREE.Vector3();
 const Q_A = new THREE.Quaternion();
 const shineColor = new THREE.Color(), BODY_TINT = { icy: 0xe8f0ff, lush: 0xc8d8ee, rocky: 0xd8d2c8, ember: 0xffa070, gas: 0xd8c8a0 };
@@ -713,6 +717,8 @@ function frame() {
         hudTimer = 0;
         const onPlanet = player.shell.planet;
         const b = player.world.biome( player.pos.x, player.pos.z );
+        // Set foot on a world: the first grounded moment on each body goes in the survey log.
+        if ( onPlanet && player.grounded && ! player.flying && b >= 0 && landedOn !== player.shell.body ) { landedOn = player.shell.body; log.landing( player.shell.body, BIOMES[ b ], shareUrl() ); }
         const nb = space.nearest( worldPos );
         hud.alt.textContent = onPlanet ? fmtDist( player.pos.y - ( player.shell.seaLevel ?? player.shell.base ) ) : fmtDist( nb ? Math.max( 0, nb.d ) : 0 );
         hud.biome.textContent = onPlanet || player.shell.interior ? ( b < 0 ? '…' : BIOMES[ b ] ) : player.shell.radial ? 'asteroid' : spaceness >= 1 ? 'deep space' : 'upper air';
@@ -796,4 +802,4 @@ function restoreInterior() {
 }
 frame();
 
-window.__strata = { world, home, space, player, crumbs, pool, seed, renderer, scene, camera, flares, reflRT, mirrorCam, sound, wx, precip, haze, travel, enterShell, leaveShell, enterInterior, exitInterior, useAirlock };
+window.__strata = { log, world, home, space, player, crumbs, pool, seed, renderer, scene, camera, flares, reflRT, mirrorCam, sound, wx, precip, haze, travel, enterShell, leaveShell, enterInterior, exitInterior, useAirlock };

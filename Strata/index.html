@@ -40,6 +40,7 @@
     <div id="tint" aria-hidden="true"></div>
     <div id="crosshair" aria-hidden="true"></div>
     <div id="prompt" aria-live="polite"></div>
+    <div id="toast" aria-live="polite"></div>
 
     <div id="stamp-block" aria-hidden="true">
         <div id="seed-stamp"></div>
@@ -103,6 +104,12 @@
                     <a href="?seed=quill"><img src="gallery/quill.jpg" alt="" width="640" height="360" loading="lazy"><span>quill</span><small>taiga under snow peaks</small></a>
                     <a href="?seed=ember-lane"><img src="gallery/ember-lane.jpg" alt="" width="640" height="360" loading="lazy"><span>ember-lane</span><small>ring lanes close enough to count</small></a>
                 </div>
+            </details>
+            <details class="more controls-wrap">
+                <summary><span>Survey log <b id="log-count" class="count"></b></span><i class="arrow" aria-hidden="true"></i></summary>
+                <p class="hint">Every world you set foot on and every sky event worth keeping, with a link back to where you stood. Kept in this browser.</p>
+                <ol id="log" class="log"></ol>
+                <div class="row-actions"><button id="log-clear" type="button" class="minor">clear log</button></div>
             </details>
             <details class="more controls-wrap">
                 <summary><span>Travel</span><i class="arrow" aria-hidden="true"></i></summary>
