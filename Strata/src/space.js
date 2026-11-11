@@ -30,7 +30,7 @@ const HZ_BASE = 300000, HOME_R = 100000, HOME_LAT = 47;
 const PATCH_N = 97;
 export const CELL = 2.4e6;
 
-const SCRATCH = new THREE.Vector3(), AIRLOCK_P = new THREE.Vector3(), TMPQ = new THREE.Quaternion();
+const SCRATCH = new THREE.Vector3(), AIRLOCK_P = new THREE.Vector3(), TMPQ = new THREE.Quaternion(), TRAFFIC_A = new THREE.Vector3(), TRAFFIC_B = new THREE.Vector3();
 
 const PLACEHOLDER = { lush: 0x55704e, icy: 0xcfd9df, rocky: 0x7f7b73, ember: 0x4a3b36, gas: 0x8f8a58 }, placeholders = {};
 const placeholderMat = ( kind ) => placeholders[ kind ] || ( placeholders[ kind ] = hazed( new THREE.MeshLambertMaterial( { color: PLACEHOLDER[ kind ] } ) ) );
@@ -282,6 +282,9 @@ class System {
                 orbitR: ( host.size || host.radius ) * ( 1.35 + this.rnd( i, 40 ) * 0.9 ), angle: this.rnd( i, 41 ) * Math.PI * 2, tilt: ( this.rnd( i, 42 ) - 0.5 ) * 1.2,
             };
             ship.omega = ship.speed / ship.orbitR;
+            // Traffic: a ship orbits for a while, then transfers (straight and fast) to a station to dock or to
+            // another world, where it may settle into a low pass a few kilometres over the ground.
+            ship.mode = 'orbit'; ship.t = this.rnd( i, 47 ) * 120; ship.legs = 0; ship.target = new THREE.Vector3();
             ship.sprite = new THREE.Sprite( spriteMat );
             ship.group.add( ship.sprite );
             this.scene.add( ship.group );
@@ -530,6 +533,63 @@ export class Space {
     }
 
     // Position on a (possibly eccentric) orbit at true anomaly `angle`: r = a(1 - e^2) / (1 + e cos angle).
+    // One ship's life: orbit, then a leg to a station (dock for a minute) or to another world. When someone is
+    // standing on a world, the next leg of about half the ships goes there, into a low pass whose plane runs
+    // through where they stand, so traffic crosses their sky.
+    traffic( sys, s, dt, camPos ) {
+        s.t += dt;
+        const rnd = ( j ) => hash2( s.i * 31 + s.legs, j, sys.seed + 77 );
+        if ( s.mode === 'orbit' ) {
+            s.angle += s.omega * dt;
+            this.orbitPoint( s, s.angle, s.group.position );
+            s.group.lookAt( this.orbitPoint( s, s.angle + 0.01, TRAFFIC_A ) );
+            if ( s.t < 90 + rnd( 1 ) * 150 ) return;
+            s.legs++; s.t = 0;
+            const st = sys.stations.length && rnd( 2 ) < 0.45 ? sys.stations[ Math.floor( rnd( 3 ) * sys.stations.length ) ] : null;
+            if ( st ) { s.mode = 'transfer'; s.dockAt = st; s.next = null; return; }
+            const standing = this.standingOn && this.standingOn.system === sys ? this.standingOn : null;
+            const host = standing && rnd( 4 ) < 0.5 ? standing : sys.bodies[ Math.floor( rnd( 5 ) * sys.bodies.length ) ];
+            const low = host === standing || rnd( 6 ) < 0.35;
+            const R = low ? host.size + reliefOf( SURFACE[ host.kind ], host.radius ) + 2000 + rnd( 7 ) * 4000 : host.size * ( 1.35 + rnd( 7 ) * 0.9 );
+            let tilt = ( rnd( 8 ) - 0.5 ) * 1.2;
+            if ( host === standing && this.standingDir ) tilt = Math.atan2( this.standingDir.y, this.standingDir.z );
+            s.next = { host, orbitR: R, tilt, angle: rnd( 9 ) * Math.PI * 2, speed: low ? 180 + rnd( 10 ) * 260 : s.speed };
+            s.mode = 'transfer'; s.dockAt = null;
+            return;
+        }
+        if ( s.mode === 'transfer' ) {
+            if ( s.dockAt ) this.dockPoint( s.dockAt, s.voxel, s.target );
+            else this.orbitPoint( s.next, s.next.angle, s.target );
+            const to = TRAFFIC_A.copy( s.target ).sub( s.group.position ), dist = to.length();
+            const v = Math.max( 600, dist / 25 ) * dt;
+            if ( dist < Math.max( 40, v * 1.5 ) ) {
+                s.group.position.copy( s.target );
+                if ( s.dockAt ) { s.mode = 'dock'; s.t = 0; }
+                else { Object.assign( s, s.next ); s.omega = s.speed / s.orbitR; s.mode = 'orbit'; s.t = 0; }
+                return;
+            }
+            s.group.position.addScaledVector( to.divideScalar( dist ), v );
+            s.group.lookAt( s.target );
+            return;
+        }
+        // Docked: ride the station's airlock for a while, nose out, then leave for an orbit of its host.
+        this.dockPoint( s.dockAt, s.voxel, s.group.position );
+        s.group.lookAt( TRAFFIC_A.copy( s.group.position ).addScaledVector( TRAFFIC_B, 100 ) );
+        if ( s.t > 40 + rnd( 11 ) * 60 ) {
+            const host = s.dockAt.host;
+            s.next = { host, orbitR: host.size * ( 1.35 + rnd( 12 ) * 0.9 ), tilt: ( rnd( 13 ) - 0.5 ) * 1.2, angle: rnd( 14 ) * Math.PI * 2, speed: s.speed };
+            s.dockAt = null; s.mode = 'transfer'; s.t = 0; s.legs++;
+        }
+    }
+
+    // Where a ship of the given voxel size sits when docked: just off the station's airlock, or above its hub
+    // until the station's mesh (and so its airlock) has arrived. Leaves the outward direction in TRAFFIC_B.
+    dockPoint( st, voxel, out ) {
+        if ( st.airlock ) this.airlockPoint( st, out ); else out.copy( st.group.position ).add( TRAFFIC_B.set( 0, 14 * st.voxel, 0 ).applyQuaternion( st.group.quaternion ) );
+        TRAFFIC_B.copy( out ).sub( st.group.position ).normalize();
+        return out.addScaledVector( TRAFFIC_B, 12 * voxel );
+    }
+
     orbitPoint( o, angle, out ) {
         const e = o.e || 0, r = o.orbitR * ( 1 - e * e ) / ( 1 + e * Math.cos( angle ) );
         return out.set( Math.cos( angle ) * r, Math.sin( angle ) * r * Math.sin( o.tilt ), Math.sin( angle ) * r * Math.cos( o.tilt ) ).add( o.host.pos );
@@ -609,9 +669,7 @@ export class Space {
                 if ( b.rim ) b.rim.material.uniforms.fade.value = Math.min( 1, Math.max( 0, ( camPos.distanceTo( b.pos ) - b.rim.userData.shellR ) / ( b.size * 0.4 ) ) );
             }
             for ( const s of sys.ships ) {
-                s.angle += s.omega * dt;
-                this.orbitPoint( s, s.angle, s.group.position );
-                s.group.lookAt( this.orbitPoint( s, s.angle + 0.01, ahead ) );
+                this.traffic( sys, s, dt, camPos );
                 const d = s.group.position.distanceTo( camPos );
                 s.group.visible = d < 150000;
                 s.sprite.scale.setScalar( Math.max( 12 * s.voxel, d * 0.004 ) );

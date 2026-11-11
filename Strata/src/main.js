@@ -764,6 +764,9 @@ function frame() {
     space.stars.position.copy( camera.position ); // after the camera is placed, so the star shell never lags it
     space.starField.place( homeLocal );
     signals.update( dt, navSystem, camera, skyMat.uniforms.up.value, !! player.shell.interior );
+    // Traffic routes some ships over whoever is standing on a world.
+    space.standingOn = player.shell.planet ? player.shell.body : null;
+    if ( space.standingOn ) ( space.standingDir || ( space.standingDir = new THREE.Vector3() ) ).copy( worldPos ).sub( space.standingOn.pos ).normalize();
     // The nearest volcano within reach lights the ground around it and, the first time you come close, is logged.
     const vb = player.shell.body && player.shell.body.vents && player.shell.body.vents.length ? nearestVent( player.shell.body, worldPos ) : null;
     if ( vb && vb.d < 4000 ) {
