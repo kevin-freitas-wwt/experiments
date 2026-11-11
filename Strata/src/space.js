@@ -4,6 +4,7 @@ import { bodyMat, rockMat, instanceMat, fadeIn, hazed } from './materials.js';
 import { addClouds } from './clouds.js';
 import { addAuroras } from './weather.js';
 import { makeSignals } from './signals.js';
+import { makeComets } from './comets.js';
 import { StarField } from './starfield.js';
 import { densityAt } from './galaxy.js';
 import { KINDS as SURFACE, surfaceAt, octavesFor, reliefOf } from './planet.js';
@@ -73,6 +74,8 @@ class System {
         this.makeRocks();
         this.makeVessels();
         this.signals = makeSignals( this );
+        this.comets = makeComets( this );
+        for ( const c of this.comets ) c.onPass = ( comet ) => this.space.onCometPass && this.space.onCometPass( comet );
     }
 
     rnd( i, j ) {
@@ -326,6 +329,7 @@ class System {
         this.starBall.position.sub( delta );
         for ( const b of this.bodies ) { b.pos.sub( delta ); b.group.position.sub( delta ); }
         for ( const rg of this.rings ) rg.rebase( delta );
+        for ( const c of this.comets ) c.rebase( delta );
         for ( const r of this.rocks ) { r.pos.sub( delta ); if ( r.mesh ) { r.mesh.position.sub( delta ); r.frame.position.sub( delta ); } }
         this.rockDirty = true;
     }
@@ -334,6 +338,7 @@ class System {
         this.disposed = true;
         this.scene.remove( this.star, this.starBall, this.rockFar );
         for ( const rg of this.rings ) rg.dispose();
+        for ( const c of this.comets ) c.dispose();
         for ( const b of this.bodies ) { this.scene.remove( b.group ); b.group.traverse( ( o ) => o.geometry && o.geometry.dispose() ); for ( const g of b.geos.values() ) g.dispose(); }
         for ( const r of this.rocks ) if ( r.mesh ) { this.scene.remove( r.mesh, r.frame ); r.mesh.geometry.dispose(); }
         for ( const v of [ ...this.ships, ...this.stations ] ) { this.scene.remove( v.group ); v.group.traverse( ( o ) => o.geometry && o.geometry.dispose() ); }
@@ -615,6 +620,7 @@ export class Space {
             }
             for ( const r of sys.rocks ) if ( r.mesh ) { r.rot.x += r.spin.x * dt; r.rot.y += r.spin.y * dt; r.rot.z += r.spin.z * dt; r.mesh.rotation.copy( r.rot ); r.frame.rotation.copy( r.rot ); }
             for ( const rg of sys.rings ) rg.tick( dt );
+            for ( const c of sys.comets ) c.update( dt, camPos, 1 );
         }
         this.timer -= dt;
         if ( this.timer > 0 ) return;

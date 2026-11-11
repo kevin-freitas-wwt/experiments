@@ -108,6 +108,7 @@ const log = new Log( seedWord, document.getElementById( 'toast' ), document.getE
 document.getElementById( 'log-clear' ).addEventListener( 'click', () => log.clear() );
 let landedOn = null, eclipse = 0, eclipseBy = null, eclipseOn = false;
 const signals = new Signals( space, log, document.getElementById( 'signal' ), seedWord );
+space.onCometPass = ( c ) => { if ( c.system === navSystem ) log.moment( `comet-${c.system.key}-${c.i}-${c.passes}`, `${c.name} rounds the sun`, `perihelion ${( c.q / 1000 ).toFixed( 0 )} km from ${c.system.name}`, shareUrl() ); };
 const V_A = new THREE.Vector3(), V_B = new THREE.Vector3(), V_C = new THREE.Vector3();
 const Q_A = new THREE.Quaternion();
 const shineColor = new THREE.Color(), BODY_TINT = { icy: 0xe8f0ff, lush: 0xc8d8ee, rocky: 0xd8d2c8, ember: 0xffa070, gas: 0xd8c8a0 };
