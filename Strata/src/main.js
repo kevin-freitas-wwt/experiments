@@ -106,7 +106,7 @@ const flares = new Flares();
 const sound = new Sound();
 const log = new Log( seedWord, document.getElementById( 'toast' ), document.getElementById( 'log' ), document.getElementById( 'log-count' ) );
 document.getElementById( 'log-clear' ).addEventListener( 'click', () => log.clear() );
-let landedOn = null;
+let landedOn = null, eclipse = 0, eclipseBy = null, eclipseOn = false;
 const signals = new Signals( space, log, document.getElementById( 'signal' ), seedWord );
 const V_A = new THREE.Vector3(), V_B = new THREE.Vector3(), V_C = new THREE.Vector3();
 const Q_A = new THREE.Quaternion();
@@ -142,6 +142,15 @@ function lockPointer( tries = 8 ) {
 }
 document.getElementById( 'crumb-spacing' ).value = String( spacing );
 document.getElementById( 'crumb-spacing' ).addEventListener( 'change', ( e ) => { crumbs.spacing = parseFloat( e.target.value ); } );
+// Fraction of one disc (angular radius a) covered by another (radius b) whose centre is `sep` radians away.
+function discOverlap( a, b, sep ) {
+    if ( sep >= a + b ) return 0;
+    if ( sep <= Math.abs( a - b ) ) return b >= a ? 1 : ( b * b ) / ( a * a );
+    const x = ( sep * sep + a * a - b * b ) / ( 2 * sep ), y = Math.sqrt( Math.max( 0, a * a - x * x ) );
+    const area = a * a * Math.acos( Math.max( -1, Math.min( 1, x / a ) ) ) + b * b * Math.acos( Math.max( -1, Math.min( 1, ( sep - x ) / b ) ) ) - sep * y;
+    return Math.min( 1, area / ( Math.PI * a * a ) );
+}
+
 function lookAt( target ) {
     const f = target.clone().sub( player.worldPos );
     player.yaw = Math.atan2( -f.x, -f.z );
@@ -661,7 +670,28 @@ function frame() {
     skyMat.uniforms.bottom.value.lerp( skyBottom, ease );
     hemi.position.copy( skyMat.uniforms.up.value );
     const elev = skyMat.uniforms.sunDir.value.dot( skyMat.uniforms.up.value ), sp = skyMat.uniforms.space.value;
-    const day = THREE.MathUtils.smoothstep( elev, -0.1, 0.16 ) * ( 1 - sp ) + sp;
+    // Eclipses: how much of the star's disc a body covers from where you stand. Moons here are big and close,
+    // so this happens often; the light, the sky and the flare all dim with it, and a deep one is logged.
+    let cover = 0, coverBy = null;
+    if ( nearSys ) {
+        const toStar = V_A.copy( nearSys.starPos ).sub( camera.position ), dStar = toStar.length(), aStar = Math.atan( nearSys.starRadius / dStar );
+        toStar.divideScalar( dStar );
+        for ( const b of space.bodies ) {
+            if ( b === player.shell.body ) continue;
+            const toB = V_B.copy( b.pos ).sub( camera.position ), dB = toB.length();
+            if ( dB > dStar || dB < b.size ) continue;
+            const sep = Math.acos( Math.max( -1, Math.min( 1, toB.divideScalar( dB ).dot( toStar ) ) ) ), aB = Math.atan( b.size / dB );
+            if ( sep > aStar + aB ) continue;
+            const f = discOverlap( aStar, aB, sep );
+            if ( f > cover ) { cover = f; coverBy = b; }
+        }
+    }
+    eclipse += ( cover - eclipse ) * Math.min( 1, dt * 4 );
+    if ( coverBy ) eclipseBy = coverBy;
+    if ( cover > 0.6 && ! eclipseOn && elev > 0 && sp < 0.5 ) { eclipseOn = true; log.moment( `eclipse-${eclipseBy.name}-${Math.floor( timer.getElapsed() / 300 )}`, `Eclipse: ${eclipseBy.name} crosses the sun`, `${( cover * 100 ).toFixed( 0 )}% covered${player.shell.body ? ' from ' + player.shell.body.name : ''}`, shareUrl(), false ); }
+    if ( cover < 0.3 ) eclipseOn = false;
+    const dim = 1 - 0.92 * eclipse;
+    const day = ( THREE.MathUtils.smoothstep( elev, -0.1, 0.16 ) * ( 1 - sp ) + sp ) * ( 1 - 0.8 * eclipse );
     skyMat.uniforms.night.value = 1 - day;
     const rising = elev > prevElev + 1e-7;
     prevElev = elev;
@@ -670,7 +700,7 @@ function frame() {
     haze.fog.value = dawnFog * 4e-3; haze.fogH.value = 40;
     for ( const m of AURORA_MATS ) m.uniforms.time.value = timer.getElapsed();
     skyMat.uniforms.dusk.value = ( 1 - THREE.MathUtils.smoothstep( Math.abs( elev - 0.03 ), 0, 0.3 ) ) * ( 1 - sp );
-    sun.intensity = 2.4 * ( sp + ( 1 - sp ) * THREE.MathUtils.smoothstep( elev, -0.04, 0.12 ) ) * ( 1 - 0.6 * cloudShade );
+    sun.intensity = 2.4 * ( sp + ( 1 - sp ) * THREE.MathUtils.smoothstep( elev, -0.04, 0.12 ) ) * ( 1 - 0.6 * cloudShade ) * dim;
     // Night light comes from what is actually up there: the galaxy's own glow where you stand (bright in the
     // bulge, faint in the halo), and shine from lit moons and planets above the horizon, with ring shine
     // when you stand on a ringed world. Exaggerated well past real moonlight so nights read.
@@ -759,7 +789,7 @@ function frame() {
     renderer.render( scene, camera );
     flares.update( dt, camera, [ ...space.systems.values() ].map( ( sys ) => {
         const d = sys.starPos.distanceTo( camera.position );
-        return { pos: sys.starPos, color: starTint.set( sys.starColor ).clone(), bright: sys.lum * Math.pow( 250000 / d, 2 ) * 110 * ( sys === cloudSys ? 1 - 0.95 * cloudShade : 1 ) * ( sys === space.lit ? 1 : 1 - ( space.skyVeil || 0 ) ) };
+        return { pos: sys.starPos, color: starTint.set( sys.starColor ).clone(), bright: sys.lum * Math.pow( 250000 / d, 2 ) * 110 * ( sys === cloudSys ? 1 - 0.95 * cloudShade : 1 ) * ( sys === nearSys ? 1 - eclipse : 1 ) * ( sys === space.lit ? 1 : 1 - ( space.skyVeil || 0 ) ) };
     } ), ( pos ) => {
         if ( player.shell.interior ) return true;
         const dir = V_B.copy( pos ).sub( camera.position ), len = dir.length();
