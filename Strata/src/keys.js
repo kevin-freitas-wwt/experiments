@@ -10,8 +10,6 @@ export const ACTIONS = [
     { id: 'up', keys: [ 'KeyA' ], text: 'jump; rise when swimming or flying' },
     { id: 'down', keys: [ 'KeyZ' ], text: 'descend when flying; flight speed grows with clearance, so space is a minute away' },
     { id: 'fly', keys: [ 'KeyV' ], text: 'toggle flight' },
-    { id: 'crumbs', keys: [ 'KeyB' ], text: 'breadcrumbs on/off' },
-    { id: 'clear', keys: [ 'KeyX' ], text: 'clear the breadcrumb trail' },
     { id: 'airlock', keys: [ 'Enter' ], text: 'use an airlock: board a ship or station at its beacon, or step back out at the door' },
     { id: 'snapshot', keys: [ 'KeyP' ], text: 'save a PNG of the view, no overlays; the address bar always holds a link to where you are' },
     { id: 'mute', keys: [ 'KeyM' ], text: 'sound on/off (wind, surf, hull, the deep)' },

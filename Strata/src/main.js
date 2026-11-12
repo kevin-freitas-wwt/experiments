@@ -4,7 +4,6 @@ import { Shell, InteriorShell, RockFrame } from './shell.js';
 import { PlanetFar } from './pfar.js';
 import { Space } from './space.js';
 import { Player } from './player.js';
-import { Crumbs } from './crumbs.js';
 import { Flares } from './flare.js';
 import { BIOMES, CHUNK, LAVA } from './blocks.js';
 import { tickFades, hole, tileEdge, waterTime, terrainNow, haze, wx, bioGlow, reflection, WATER_MATS, oceanMat } from './materials.js';
@@ -24,7 +23,6 @@ const seed = hashSeed( seedWord );
 const radius = Math.max( 4, Math.min( 14, parseInt( params.get( 'r' ) || '8', 10 ) ) );
 const pose = params.get( 'pose' );
 const at = params.get( 'at' ), inside = params.get( 'in' ), onBody = params.get( 'on' );
-const spacing = Math.max( 1, Math.min( 64, parseFloat( params.get( 'crumb' ) || '8' ) ) );
 if ( params.has( 'stats' ) && params.get( 'stats' ) !== '0' ) document.body.classList.add( 'stats' );
 
 function randomWord() {
@@ -101,7 +99,6 @@ const home = new Shell( scene, pool, seed, radius );
 const world = home.world;
 const space = new Space( scene, pool, seed, radius, sunDir );
 const player = new Player( camera, home, canvas );
-const crumbs = new Crumbs( home.group, spacing );
 const precip = new Precip( scene );
 let rainAmt = 0, prevElev = 0, dawnFog = 0;
 const flares = new Flares();
@@ -116,7 +113,7 @@ const Q_A = new THREE.Quaternion(), SKY_UP = new THREE.Vector3();
 const shineColor = new THREE.Color(), BODY_TINT = { icy: 0xe8f0ff, lush: 0xc8d8ee, rocky: 0xd8d2c8, ember: 0xffa070, gas: 0xd8c8a0 };
 
 const hud = {};
-for ( const id of [ 'alt', 'biome', 'coord', 'chunks', 'seed', 'mode', 'crumbs', 'speed', 'body', 'system', 'st-frame', 'st-draws', 'st-tris', 'st-workers', 'st-mem' ] ) hud[ id ] = document.getElementById( id );
+for ( const id of [ 'alt', 'biome', 'coord', 'chunks', 'seed', 'mode', 'speed', 'body', 'system', 'st-frame', 'st-draws', 'st-tris', 'st-workers', 'st-mem' ] ) hud[ id ] = document.getElementById( id );
 renderer.info.autoReset = false;
 const perf = { frame: 16, js: 0, t0: 0, calls: 0, tris: 0 };
 let cloudShade = 0, cloudSys = null;
@@ -143,8 +140,6 @@ function lockPointer( tries = 8 ) {
     const p = canvas.requestPointerLock();
     if ( p && p.catch ) p.catch( () => { if ( tries > 0 && overlay.classList.contains( 'hidden' ) ) setTimeout( () => lockPointer( tries - 1 ), 300 ); } );
 }
-document.getElementById( 'crumb-spacing' ).value = String( spacing );
-document.getElementById( 'crumb-spacing' ).addEventListener( 'change', ( e ) => { crumbs.spacing = parseFloat( e.target.value ); } );
 // Fraction of one disc (angular radius a) covered by another (radius b) whose centre is `sep` radians away.
 function discOverlap( a, b, sep ) {
     if ( sep >= a + b ) return 0;
@@ -210,7 +205,6 @@ function travel( kind, index = 0, approach = false ) {
         go( approach ? closer( sys.starPos, sys.starRadius, sys.starRadius * 0.6 ) : away( sys.starPos, wp, sys.starRadius * 4 ) );
         lookAt( sys.starPos );
     }
-    crumbs.last = null;
 }
 
 function aimTarget() {
@@ -248,8 +242,6 @@ document.addEventListener( 'keydown', ( e ) => {
         return;
     }
     if ( e.repeat || ! overlay.classList.contains( 'hidden' ) ) return;
-    if ( key( e.code, 'crumbs' ) ) crumbs.toggle();
-    if ( key( e.code, 'clear' ) ) crumbs.clear();
     if ( NAV[ e.code ] ) travel( ...NAV[ e.code ] );
     if ( key( e.code, 'airlock' ) ) useAirlock();
     if ( key( e.code, 'snapshot' ) ) snapshot();
@@ -586,7 +578,7 @@ function frame() {
     // Bodies spin and moons orbit before the player and camera are placed, so a frame riding a planet is not a frame behind it.
     space.update( dt, camera.position, skyMat.uniforms.space.value );
     player.frame++; // bodies moved: the cached world position is stale
-    if ( ! pose ) { manageShells( dt ); player.step( dt, space ); crumbs.step( home.toLocal( player.worldPos ) ); }
+    if ( ! pose ) { manageShells( dt ); player.step( dt, space ); }
     else player.placeCamera();
     if ( camera.position.length() > 50000 ) {
         const delta = camera.position.clone().divideScalar( 1000 ).round().multiplyScalar( 1000 );
@@ -800,7 +792,6 @@ function frame() {
         const n = space.nearest( worldPos );
         hud.body.textContent = n ? `${n.name} (${n.kind}) ${fmtDist( Math.max( 0, n.d ) )}${fmtLight( n.d )}` : '–';
         hud.system.textContent = navSystem ? `${navSystem.name} · ${fmtDist( navSystem.center.distanceTo( worldPos ) )}${fmtLight( navSystem.center.distanceTo( worldPos ) )}` : '–';
-        hud.crumbs.textContent = crumbs.on ? `every ${crumbs.spacing} m · ${crumbs.count}` : crumbs.count ? `off · ${crumbs.count}` : 'off';
         if ( document.body.classList.contains( 'stats' ) ) {
             const m = renderer.info.memory;
             hud[ 'st-frame' ].textContent = `${perf.frame.toFixed( 1 )} ms · ${( 1000 / perf.frame ).toFixed( 0 )} fps · js ${perf.js.toFixed( 1 )} ms`;
@@ -871,4 +862,4 @@ function restoreInterior() {
 }
 frame();
 
-window.__strata = { log, world, home, space, player, crumbs, pool, seed, renderer, scene, camera, flares, reflRT, mirrorCam, sound, wx, precip, haze, travel, enterShell, leaveShell, enterInterior, exitInterior, useAirlock };
+window.__strata = { log, world, home, space, player, pool, seed, renderer, scene, camera, flares, reflRT, mirrorCam, sound, wx, precip, haze, travel, enterShell, leaveShell, enterInterior, exitInterior, useAirlock };
