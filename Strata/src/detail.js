@@ -63,9 +63,9 @@ export class Detail {
                     const ax = c.cx * CHUNK + o.ax, az = c.cz * CHUNK + o.az;
                     const d = V.set( ax + o.w / 2, o.ay + o.h / 2, az + o.d / 2 ).distanceTo( pos ) - Math.hypot( o.w, o.h, o.d ) / 2;
                     if ( d >= NEAR + 20 ) return;
-                    const sk = `${o.type}/${o.seed}`;
+                    const sk = `${o.type}/${o.seed}/${o.mossy ? 'm' : ''}`;
                     let g = structs.get( sk );
-                    if ( g === undefined ) { structs.set( sk, null ); pool.submit( { type: 'detail', what: 'struct', kind: o.type, seed: o.seed }, { priority: 300, tag: 'detail' } ).then( ( r ) => structs.set( sk, geometryOf( r ) ) ); return; }
+                    if ( g === undefined ) { structs.set( sk, null ); pool.submit( { type: 'detail', what: 'struct', kind: o.type, seed: o.seed, mossy: !! o.mossy }, { priority: 300, tag: 'detail' } ).then( ( r ) => structs.set( sk, geometryOf( r ) ) ); return; }
                     if ( ! g || d >= NEAR ) return;
                     keep.add( key );
                     if ( shown.length < 6 ) shown.push( [ ax, o.ay, az ] );

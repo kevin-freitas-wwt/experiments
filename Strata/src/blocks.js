@@ -1,7 +1,7 @@
 export const AIR = 0, STONE = 1, DIRT = 2, GRASS = 3, SAND = 4, WATER = 5,
     SNOW = 6, LOG = 7, LEAF = 8, NEEDLE = 9, GRAVEL = 10, TUNDRA = 11, CLAY = 12,
     ICE = 13, BASALT = 14, LAVA = 15, RUST = 16, CLOUD = 17,
-    PLATE = 18, PANEL = 19, FLOOR = 20, GLASS = 21, LIGHT = 22, CORE = 23, DOOR = 24;
+    PLATE = 18, PANEL = 19, FLOOR = 20, GLASS = 21, LIGHT = 22, CORE = 23, DOOR = 24, MOSS = 25, SANDSTONE = 26;
 
 export const CHUNK = 16, HEIGHT = 384, SEA = 46;
 
@@ -30,6 +30,8 @@ export const PALETTE = {
     [ LIGHT ]:  [ 0xff, 0xf4, 0xd6 ],
     [ CORE ]:   [ 0xff, 0x9a, 0x3a ],
     [ DOOR ]:   [ 0xe0, 0x6a, 0x2a ],
+    [ MOSS ]:   [ 0x60, 0x7a, 0x4c ],
+    [ SANDSTONE ]: [ 0xc4, 0xa8, 0x80 ],
 };
 
 export const BIOMES = [ 'open sea', 'shore', 'plains', 'forest', 'desert', 'tundra', 'taiga', 'highlands', 'snowfield', 'ember field', 'ice sheet', 'lava sea', 'frozen sea', 'cloud deck', 'interior', 'barren highlands', 'vent' ];

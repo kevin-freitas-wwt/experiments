@@ -70,48 +70,63 @@ export function octavesFor( radius, base ) {
     return base + Math.max( 0, Math.round( Math.log2( radius / 4000 ) ) );
 }
 
-// Lakes on living worlds. The unit sphere is cut into cells about 0.06 across; a third of them hold a lake centred
-// on a jittered point, filled to just below the lowest of sixteen rim samples so it never spills, with the bed
-// carved into a shallow bowl so it holds water whatever the ground did. Every level of detail samples the same
-// rim at a fixed octave count, so sphere, tiles and voxels agree on the water line.
-const LAKE_CELL = 0.1, LAKE_OCT = 6;
-function lakeAt( k, v, seed, e ) {
-    const cx = Math.floor( v[ 0 ] / LAKE_CELL ), cy = Math.floor( v[ 1 ] / LAKE_CELL ), cz = Math.floor( v[ 2 ] / LAKE_CELL );
+// Lakes on living worlds. The unit sphere is cut into cells about 0.1 across; each holds one candidate, a jittered
+// point walked downhill (thirty shrinking steps, only ever to lower ground) into a hollow. The water line is the
+// lowest ground on a dense ring around the hollow, less a margin wider than the fine octaves can dip below the
+// coarse ones, so the ground at the ring is always above the water: a lake can only fill a closed basin, its
+// shore is wherever the real ground crosses the line, and a hollow that is not deep enough simply has no lake.
+// The largest of five ring radii that still closes is used, so lakes are as big as their basins allow. Only the
+// heart of the basin is deepened a little, so beds stay natural. Each cell's answer is cached per worker.
+const LAKE_CELL = 0.1, LAKE_OCT = 6, LAKE_MARGIN = 0.008, LAKE_RADII = [ 0.008, 0.012, 0.017, 0.023, 0.03 ];
+const LAKE_CACHE = new Map();
+const unit = ( q ) => { const l = Math.hypot( q[ 0 ], q[ 1 ], q[ 2 ] ); return [ q[ 0 ] / l, q[ 1 ] / l, q[ 2 ] / l ]; };
+function lakeCell( k, cx, cy, cz, seed ) {
+    const key = `${seed}/${cx},${cy},${cz}`;
+    if ( LAKE_CACHE.has( key ) ) return LAKE_CACHE.get( key );
+    let out = null;
     const h = ( n ) => hash3( cx, cy, cz, seed + 500 + n );
-    if ( h( 0 ) > 0.55 ) return null;
-    let c = [ ( cx + 0.35 + h( 1 ) * 0.3 ) * LAKE_CELL, ( cy + 0.35 + h( 2 ) * 0.3 ) * LAKE_CELL, ( cz + 0.35 + h( 3 ) * 0.3 ) * LAKE_CELL ];
-    const cl = Math.hypot( c[ 0 ], c[ 1 ], c[ 2 ] ); c[ 0 ] /= cl; c[ 1 ] /= cl; c[ 2 ] /= cl;
-    const r = LAKE_CELL * ( 0.08 + h( 4 ) * 0.06 );
-    // The centre may walk up to 1.5 r downhill; anything farther than that from the seed point cannot be in the lake.
-    if ( Math.acos( Math.max( -1, Math.min( 1, v[ 0 ] * c[ 0 ] + v[ 1 ] * c[ 1 ] + v[ 2 ] * c[ 2 ] ) ) ) > r * 2.6 ) return null;
+    let c = unit( [ ( cx + 0.3 + h( 1 ) * 0.4 ) * LAKE_CELL, ( cy + 0.3 + h( 2 ) * 0.4 ) * LAKE_CELL, ( cz + 0.3 + h( 3 ) * 0.4 ) * LAKE_CELL ] );
     const eAt = ( p ) => fbm3( p[ 0 ] * k.freq + 10, p[ 1 ] * k.freq, p[ 2 ] * k.freq, seed, LAKE_OCT );
-    // Tangent frame at the centre, then walk the centre downhill a few steps so it sits in a hollow.
-    const ref = Math.abs( c[ 1 ] ) < 0.9 ? [ 0, 1, 0 ] : [ 1, 0, 0 ];
-    const u = [ ref[ 1 ] * c[ 2 ] - ref[ 2 ] * c[ 1 ], ref[ 2 ] * c[ 0 ] - ref[ 0 ] * c[ 2 ], ref[ 0 ] * c[ 1 ] - ref[ 1 ] * c[ 0 ] ], ul = Math.hypot( ...u );
-    u[ 0 ] /= ul; u[ 1 ] /= ul; u[ 2 ] /= ul;
-    const w = [ c[ 1 ] * u[ 2 ] - c[ 2 ] * u[ 1 ], c[ 2 ] * u[ 0 ] - c[ 0 ] * u[ 2 ], c[ 0 ] * u[ 1 ] - c[ 1 ] * u[ 0 ] ];
-    const at = ( p, du, dw ) => { const q = [ p[ 0 ] + u[ 0 ] * du + w[ 0 ] * dw, p[ 1 ] + u[ 1 ] * du + w[ 1 ] * dw, p[ 2 ] + u[ 2 ] * du + w[ 2 ] * dw ], ql = Math.hypot( ...q ); return [ q[ 0 ] / ql, q[ 1 ] / ql, q[ 2 ] / ql ]; };
-    const step = r * 0.25;
-    for ( let i = 0; i < 5; i++ ) {
-        const e0 = eAt( c ), gu = eAt( at( c, step, 0 ) ) - e0, gw = eAt( at( c, 0, step ) ) - e0, gl = Math.hypot( gu, gw ) || 1;
-        c = at( c, -gu / gl * step, -gw / gl * step );
+    const frame = ( c ) => {
+        const ref = Math.abs( c[ 1 ] ) < 0.9 ? [ 0, 1, 0 ] : [ 1, 0, 0 ];
+        const u = unit( [ ref[ 1 ] * c[ 2 ] - ref[ 2 ] * c[ 1 ], ref[ 2 ] * c[ 0 ] - ref[ 0 ] * c[ 2 ], ref[ 0 ] * c[ 1 ] - ref[ 1 ] * c[ 0 ] ] );
+        return [ u, [ c[ 1 ] * u[ 2 ] - c[ 2 ] * u[ 1 ], c[ 2 ] * u[ 0 ] - c[ 0 ] * u[ 2 ], c[ 0 ] * u[ 1 ] - c[ 1 ] * u[ 0 ] ] ];
+    };
+    const at = ( p, u, w, du, dw ) => unit( [ p[ 0 ] + u[ 0 ] * du + w[ 0 ] * dw, p[ 1 ] + u[ 1 ] * du + w[ 1 ] * dw, p[ 2 ] + u[ 2 ] * du + w[ 2 ] * dw ] );
+    for ( let i = 0; i < 30; i++ ) {
+        const [ u, w ] = frame( c ), step = 0.006 * Math.pow( 0.92, i );
+        const e0 = eAt( c ), gu = eAt( at( c, u, w, step * 0.3, 0 ) ) - e0, gw = eAt( at( c, u, w, 0, step * 0.3 ) ) - e0, gl = Math.hypot( gu, gw ) || 1;
+        const nc = at( c, u, w, -gu / gl * step, -gw / gl * step );
+        if ( eAt( nc ) < e0 ) c = nc;
     }
-    const d = Math.acos( Math.max( -1, Math.min( 1, v[ 0 ] * c[ 0 ] + v[ 1 ] * c[ 1 ] + v[ 2 ] * c[ 2 ] ) ) );
-    if ( d > r ) return null;
     const eC = eAt( c );
-    if ( eC < k.seaLevel + 0.02 || eC > k.seaLevel + 0.3 ) return null;
-    let level = eC + 0.05;
-    for ( let i = 0; i < 16; i++ ) {
-        const a = i * Math.PI / 8, ca = Math.cos( a ) * r, sa = Math.sin( a ) * r;
-        const p = [ c[ 0 ] + u[ 0 ] * ca + w[ 0 ] * sa, c[ 1 ] + u[ 1 ] * ca + w[ 1 ] * sa, c[ 2 ] + u[ 2 ] * ca + w[ 2 ] * sa ], pl = Math.hypot( ...p );
-        level = Math.min( level, eAt( [ p[ 0 ] / pl, p[ 1 ] / pl, p[ 2 ] / pl ] ) );
+    if ( eC > k.seaLevel + 0.02 && eC < k.seaLevel + 0.3 ) {
+        const [ u, w ] = frame( c );
+        for ( const r of LAKE_RADII ) {
+            let level = 1e9;
+            for ( let i = 0; i < 32; i++ ) { const a = i * Math.PI / 16; level = Math.min( level, eAt( at( c, u, w, Math.cos( a ) * r, Math.sin( a ) * r ) ) ); }
+            level -= LAKE_MARGIN;
+            if ( level > k.seaLevel + 0.01 && eC < level - 0.004 ) out = { c, r, level };
+        }
     }
-    level -= 0.004;
-    if ( level < k.seaLevel + 0.01 ) return null;
-    // The bed is carved into a bowl below the line, so the lake holds water whatever the ground did here.
-    const t = Math.min( 1, Math.max( 0, ( 1 - d / r ) / 0.45 ) ), bowl = t * t * ( 3 - 2 * t );
-    const bed = Math.min( e, e + ( level - 0.008 - e ) * bowl );
-    return { level, bed };
+    LAKE_CACHE.set( key, out );
+    return out;
+}
+
+export function lakeAt( k, v, seed, e ) {
+    const cx = Math.floor( v[ 0 ] / LAKE_CELL ), cy = Math.floor( v[ 1 ] / LAKE_CELL ), cz = Math.floor( v[ 2 ] / LAKE_CELL );
+    // A centre can walk out of its own cell, so the neighbours' lakes are checked too.
+    for ( let dx = -1; dx <= 1; dx++ ) for ( let dy = -1; dy <= 1; dy++ ) for ( let dz = -1; dz <= 1; dz++ ) {
+        const L = lakeCell( k, cx + dx, cy + dy, cz + dz, seed );
+        if ( ! L ) continue;
+        const d = Math.acos( Math.max( -1, Math.min( 1, v[ 0 ] * L.c[ 0 ] + v[ 1 ] * L.c[ 1 ] + v[ 2 ] * L.c[ 2 ] ) ) );
+        if ( d >= L.r ) continue;
+        // Deepen only the heart of the hollow, so the bed and the shore follow the real ground.
+        const t = Math.min( 1, Math.max( 0, ( 0.5 - d / L.r ) / 0.5 ) ), bowl = t * t * ( 3 - 2 * t ), floor = L.level - 0.012;
+        const bed = e > floor ? e - ( e - floor ) * bowl : e;
+        return { level: L.level, bed };
+    }
+    return null;
 }
 
 // The liquid line (in e units) that applies at a direction: a lake's level anywhere inside its disc, else the sea.
@@ -131,16 +146,21 @@ export function surfaceAt( kind, k, v, seed, radius, octaves ) {
     if ( kind === 'rocky' ) e -= 0.08 * Math.max( 0, 1 - 30 * Math.abs( fbm3( v[ 0 ] * 5, v[ 1 ] * 5, v[ 2 ] * 5, seed + 3, 2 ) ) );
     // Liquid level in e units: the sea, or a river's or lake's own line where one holds water here.
     let level = k.sea ? k.seaLevel : -Infinity;
-    if ( k.rivers && e > k.seaLevel - 0.02 && e < k.seaLevel + 0.14 ) {
-        // Rivers on living worlds: zero crossings of a slow noise. The water runs a little under the smooth
-        // (three-octave) ground, so it follows the valley down to the sea instead of cutting a canyon to sea level.
-        const rv = Math.abs( fbm3( v[ 0 ] * 2.6 + 40, v[ 1 ] * 2.6, v[ 2 ] * 2.6, seed + 53, 3 ) ), RW = 0.006;
-        if ( rv < RW * 2.2 ) {
-            const t = rv < RW ? 1 : 1 - ( rv - RW ) / ( RW * 1.2 ), ease = t * t * ( 3 - 2 * t );
-            const smooth = fbm3( v[ 0 ] * k.freq + 10, v[ 1 ] * k.freq, v[ 2 ] * k.freq, seed, 3 ), line = Math.max( k.seaLevel, smooth - 0.0015 );
-            const bed = Math.min( e, e + ( line - e ) * ease - 0.005 * ease );
-            e = bed;
-            if ( bed < line ) level = Math.max( level, line );
+    if ( k.rivers && e > k.seaLevel - 0.03 && e < k.seaLevel + 0.26 ) {
+        // Valleys on living worlds: the zero set of a slow noise is carved into the lowlands as a V-shaped
+        // valley a few hundred metres wide, and a stream runs along its floor, a little under the smooth
+        // (three-octave) ground so it follows the valley down to the sea. A second noise leaves some valleys dry.
+        const rv = Math.abs( fbm3( v[ 0 ] * 2.6 + 40, v[ 1 ] * 2.6, v[ 2 ] * 2.6, seed + 53, 3 ) ), VW = 0.045, RW = 0.006;
+        if ( rv < VW ) {
+            const low = smoothstep( k.seaLevel + 0.26, k.seaLevel + 0.08, e ), vt = 1 - rv / VW, carve = 0.03 * vt * vt * ( 3 - 2 * vt ) * low;
+            e -= carve;
+            if ( rv < RW * 2.2 && fbm3( v[ 0 ] * 0.9 + 80, v[ 1 ] * 0.9, v[ 2 ] * 0.9, seed + 57, 2 ) > -0.12 ) {
+                const t = rv < RW ? 1 : 1 - ( rv - RW ) / ( RW * 1.2 ), ease = t * t * ( 3 - 2 * t );
+                const smooth = fbm3( v[ 0 ] * k.freq + 10, v[ 1 ] * k.freq, v[ 2 ] * k.freq, seed, 3 ) - 0.03 * low, line = Math.max( k.seaLevel, smooth - 0.0015 );
+                const bed = Math.min( e, e + ( line - e ) * ease - 0.005 * ease );
+                e = bed;
+                if ( bed < line ) level = Math.max( level, line );
+            }
         }
     }
     if ( k.lakes && e > k.seaLevel + 0.005 && e < k.seaLevel + 0.32 ) {

@@ -1,8 +1,8 @@
 import { fbm, ridged, hash2, fbm3, hash3 } from './noise.js';
 import { KINDS, surfaceAt, octavesFor, reliefOf } from './planet.js';
-import { treeOf, treeBlocks, rot90, STRUCTURES, structureOf, rasterize, colourStones, fineTree } from './structures.js';
+import { treeFrom, treeBlocks, rot90, STRUCTURES, structureOf, rasterize, colourStones, fineTree } from './structures.js';
 import { AIR, STONE, DIRT, GRASS, SAND, WATER, SNOW, LOG, LEAF, NEEDLE, GRAVEL, TUNDRA, CLAY, ICE, BASALT, LAVA, RUST, CLOUD,
-    PLATE, PANEL, FLOOR, GLASS, LIGHT, CORE, DOOR, CHUNK, HEIGHT, SEA, PALETTE, isSolid, isLiquid, isOpaque, spawnOf } from './blocks.js';
+    PLATE, PANEL, FLOOR, GLASS, LIGHT, CORE, DOOR, MOSS, CHUNK, HEIGHT, SEA, PALETTE, isSolid, isLiquid, isOpaque, spawnOf } from './blocks.js';
 
 const PAD = 3, P = CHUNK + PAD * 2;
 
@@ -92,10 +92,29 @@ function planetColumn( t ) {
 
 const DENSITY = [ 0, 0, 0.007, 0.08, 0, 0.001, 0.05, 0.012, 0, 0, 0, 0, 0, 0, 0, 0 ];
 
+// Body-fixed keys for surface objects: a planet shell's frame moves when it re-centres, so trees and ruins
+// are keyed on the sphere point under each column (rounded to a metre, or to 16 m cells for structures)
+// rather than on local x, z, and the same tree or temple is found again in the next frame.
+function stableKeys( t, seed ) {
+    if ( ! t || ! t.planet ) return {
+        cell: ( x, z ) => [ x, 0, z ], cellOf: ( x, z, size ) => [ Math.floor( x / size ), 0, Math.floor( z / size ) ],
+        localOf: ( c, size ) => [ c[ 0 ] * size + size / 2, c[ 2 ] * size + size / 2 ], hash: ( c, salt ) => hash3( c[ 0 ], c[ 1 ], c[ 2 ], seed + salt ),
+    };
+    const { up, u, w, radius: R } = t;
+    const dir = ( x, z ) => { const d = [ up[ 0 ] * R + u[ 0 ] * x + w[ 0 ] * z, up[ 1 ] * R + u[ 1 ] * x + w[ 1 ] * z, up[ 2 ] * R + u[ 2 ] * x + w[ 2 ] * z ], l = Math.hypot( ...d ); return [ d[ 0 ] / l, d[ 1 ] / l, d[ 2 ] / l ]; };
+    const dot = ( a, b ) => a[ 0 ] * b[ 0 ] + a[ 1 ] * b[ 1 ] + a[ 2 ] * b[ 2 ];
+    return {
+        cell: ( x, z ) => { const d = dir( x, z ); return [ Math.round( d[ 0 ] * R ), Math.round( d[ 1 ] * R ), Math.round( d[ 2 ] * R ) ]; },
+        cellOf: ( x, z, size ) => { const d = dir( x, z ); return [ Math.round( d[ 0 ] * R / size ), Math.round( d[ 1 ] * R / size ), Math.round( d[ 2 ] * R / size ) ]; },
+        localOf: ( c ) => { const l = Math.hypot( ...c ), d = [ c[ 0 ] / l, c[ 1 ] / l, c[ 2 ] / l ], sc = R / dot( d, up ); return [ sc * dot( d, u ), sc * dot( d, w ) ]; },
+        hash: ( c, salt ) => hash3( c[ 0 ], c[ 1 ], c[ 2 ], seed + salt ),
+    };
+}
+
 // Every voxel of a surface object carries its object's anchor (block coords in the chunk's padded frame) and
 // kind, so the mesh can drop those faces when the fine mesh stands in for them close up.
-function stampTree( vol, tag, px, pz, h, x, z, seed, biome, objects ) {
-    const t = treeOf( x, z, seed, biome ), id = objects.length + 1;
+function stampTree( vol, tag, px, pz, h, t, objects ) {
+    const id = objects.length + 1;
     let any = false;
     for ( const [ dx, dy, dz, b ] of treeBlocks( t.conifer, t.variant ) ) {
         const [ rx, rz ] = rot90( dx, dz, t.rot ), sx = px + rx, sz = pz + rz, y = h + 1 + dy;
@@ -130,15 +149,19 @@ function generate( cx, cz, seed, terrain ) {
         for ( let y = col.h + 1; y <= Math.min( col.sea, HEIGHT - 1 ); y++ ) vol[ base + y ] = col.liquid;
     }
     // Structures first so trees never grow through them.
-    stampRuins( vol, tag, cols, colAt, cx, cz, seed, objects );
+    const keys = stableKeys( terrain, seed );
+    stampRuins( vol, tag, cols, colAt, keys, cx, cz, seed, objects, ! terrain || ! terrain.planet || terrain.planet === 'lush' );
     const organic = ! terrain || ! terrain.planet || KINDS[ terrain.planet ].atmosphere;
     // A clearing of a few blocks around every structure.
-    const clear = objects.filter( ( o ) => o && o.kind === 2 ).map( ( o ) => [ o.ax - 3, o.az - 3, o.ax + o.w + 3, o.az + o.d + 3 ] );
+    const clear = objects.filter( ( o ) => o && o.kind === 2 ).map( ( o ) => [ o.ax - 3, o.az - 3, o.ax + o.w + 3, o.az + o.d + 3 ] ), seen = new Set();
     if ( organic ) for ( let px = 0; px < P; px++ ) for ( let pz = 0; pz < P; pz++ ) {
         const col = cols[ px * P + pz ], x = ox + px, z = oz + pz;
-        if ( ! ( col.h > col.sea + 1 && hash2( x, z, seed + 99 ) < DENSITY[ col.biome ] ) ) continue;
-        if ( clear.some( ( c ) => px >= c[ 0 ] && px < c[ 2 ] && pz >= c[ 1 ] && pz < c[ 3 ] ) ) continue;
-        stampTree( vol, tag, px, pz, col.h, x, z, seed, col.biome, objects );
+        if ( ! ( col.h > col.sea + 1 ) ) continue;
+        const c = keys.cell( x, z ), ck = c.join( ',' );
+        if ( keys.hash( c, 99 ) >= DENSITY[ col.biome ] || seen.has( ck ) ) continue;
+        seen.add( ck );
+        if ( clear.some( ( q ) => px >= q[ 0 ] && px < q[ 2 ] && pz >= q[ 1 ] && pz < q[ 3 ] ) ) continue;
+        stampTree( vol, tag, px, pz, col.h, treeFrom( keys.hash( c, 77 ), keys.hash( c, 76 ), keys.hash( c, 78 ), col.biome ), objects );
     }
     return { vol, tag, cols, objects };
 }
@@ -146,7 +169,7 @@ function generate( cx, cz, seed, terrain ) {
 // Ruins, sparse and seeded, on any solid ground. Rare now: a cairn or a monolith once in many chunks, and once
 // in a few hundred a structure from structures.js (a colonnaded temple, a round tower, an arcade of arches),
 // set on the flattest ground near the chunk's middle, or a crashed hull. Blocks only go into air.
-function stampRuins( vol, tag, cols, colAt, cx, cz, seed, objects ) {
+function stampRuins( vol, tag, cols, colAt, keys, cx, cz, seed, objects, mossy ) {
     const ox = cx * CHUNK - PAD, oz = cz * CHUNK - PAD;
     const set = ( px, y, pz, b, id = 0 ) => {
         if ( px < 0 || pz < 0 || px >= P || pz >= P || y < 0 || y >= HEIGHT ) return;
@@ -167,22 +190,33 @@ function stampRuins( vol, tag, cols, colAt, cx, cz, seed, objects ) {
             for ( let dx = 0; dx < wide; dx++ ) for ( let dz = 0; dz < wide; dz++ ) for ( let y = -2; y <= tall; y++ ) set( px + dx, h + y, pz + dz, BASALT );
         }
     }
-    // Structures spill into neighbouring chunks, so each chunk also stamps those of its eight neighbours;
-    // the footprint's ground is read from the column function so every chunk agrees on the base.
-    for ( let ncx = cx - 1; ncx <= cx + 1; ncx++ ) for ( let ncz = cz - 1; ncz <= cz + 1; ncz++ ) {
-        if ( hash2( ncx, ncz, seed + 310 ) >= 0.0035 ) continue;
-        const type = STRUCTURES[ Math.floor( hash2( ncx, ncz, seed + 312 ) * STRUCTURES.length ) ], sseed = ( seed + ncx * 7919 + ncz * 104729 ) >>> 0;
-        const plan = structureOf( type, sseed ), gx0 = ncx * CHUNK + Math.floor( ( CHUNK - plan.w ) / 2 ), gz0 = ncz * CHUNK + Math.floor( ( CHUNK - plan.d ) / 2 );
+    // Structures live on 16 m body-fixed cells. Every cell under this chunk and its neighbours is rolled, so a
+    // structure spilling across a border is stamped by both sides; the footprint's ground is read from the
+    // column function so every chunk agrees on the base.
+    const cells = new Map();
+    for ( let x = ox - CHUNK; x < ox + P + CHUNK; x += 8 ) for ( let z = oz - CHUNK; z < oz + P + CHUNK; z += 8 ) { const c = keys.cellOf( x, z, CHUNK ); cells.set( c.join( ',' ), c ); }
+    for ( const c of cells.values() ) {
+        if ( keys.hash( c, 310 ) >= 0.0035 ) continue;
+        const type = STRUCTURES[ Math.floor( keys.hash( c, 312 ) * STRUCTURES.length ) ], sseed = Math.floor( keys.hash( c, 313 ) * 2147483647 );
+        const plan = structureOf( type, sseed ), [ lx, lz ] = keys.localOf( c, CHUNK ), gx0 = Math.round( lx - plan.W / 2 ), gz0 = Math.round( lz - plan.D / 2 );
+        if ( gx0 >= ox + P || gx0 + plan.W <= ox || gz0 >= oz + P || gz0 + plan.D <= oz ) continue;
         let lo = 1e9, hi = -1e9, ok = true;
-        for ( let i = 0; i < plan.w && ok; i += 2 ) for ( let j = 0; j < plan.d; j += 2 ) {
-            const c = colAt( gx0 + i, gz0 + j, seed );
-            if ( ! ( c.h > c.sea + 1 ) || c.biome === 14 || c.biome === 16 ) { ok = false; break; }
-            lo = Math.min( lo, c.h ); hi = Math.max( hi, c.h );
+        for ( let i = 0; i < plan.W && ok; i += 2 ) for ( let j = 0; j < plan.D; j += 2 ) {
+            const cc = colAt( gx0 + i, gz0 + j, seed );
+            if ( ! ( cc.h > cc.sea + 1 ) || cc.biome === 14 || cc.biome === 16 ) { ok = false; break; }
+            lo = Math.min( lo, cc.h ); hi = Math.max( hi, cc.h );
         }
         if ( ! ok || hi - lo > 6 ) continue;
         const base = Math.round( ( lo + hi ) / 2 ) + 1, id = objects.length + 1, x0 = gx0 - ox, z0 = gz0 - oz, { blk, X, Y, Z } = rasterize( plan, 1 );
-        for ( let i = 0; i < X; i++ ) for ( let j = 0; j < Y; j++ ) for ( let k = 0; k < Z; k++ ) { const b = blk[ ( i * Y + j ) * Z + k ]; if ( b ) set( x0 + i, base - 4 + j, z0 + k, b, id ); }
-        objects.push( { kind: 2, ax: x0, ay: base, az: z0, type, seed: sseed, w: plan.w, d: plan.d, h: plan.h, own: ncx === cx && ncz === cz } );
+        // On living worlds the low courses go green: a seeded scatter of moss blocks, thickest near the ground.
+        for ( let i = 0; i < X; i++ ) for ( let j = 0; j < Y; j++ ) for ( let k = 0; k < Z; k++ ) {
+            let b = blk[ ( i * Y + j ) * Z + k ];
+            if ( ! b ) continue;
+            if ( mossy && hash3( i, j, k, sseed + 5 ) < Math.max( 0.08, 0.55 - ( j - 3 ) * 0.12 ) ) b = MOSS;
+            set( x0 + i, base - 4 + j, z0 + k, b, id );
+        }
+        const own = Math.floor( Math.round( lx ) / CHUNK ) === cx && Math.floor( Math.round( lz ) / CHUNK ) === cz;
+        objects.push( { kind: 2, ax: x0, ay: base, az: z0, type, seed: sseed, w: plan.W, d: plan.D, h: plan.h, mossy, own } );
     }
     const roll = hash2( cx, cz, seed + 310 );
     if ( roll > 0.9985 ) {
@@ -390,7 +424,7 @@ const FINE = 10;
 
 function detail( data ) {
     if ( data.what === 'tree' ) { const v = fineTree( data.conifer, data.variant, FINE ); return greedyColour( v.col, v.X, v.Y, v.Z, v.ox, v.oy, v.oz ); }
-    const plan = structureOf( data.kind, data.seed ), v = colourStones( rasterize( plan, FINE ), FINE, data.seed );
+    const plan = structureOf( data.kind, data.seed ), v = colourStones( rasterize( plan, FINE ), FINE, data.seed, data.mossy );
     return greedyColour( v.col, v.X, v.Y, v.Z, v.ox, v.oy, v.oz );
 }
 

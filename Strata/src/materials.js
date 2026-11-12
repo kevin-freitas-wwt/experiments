@@ -265,12 +265,14 @@ export function weathered( material ) {
     material.onBeforeCompile = ( shader ) => {
         prev( shader );
         for ( const [ k, u ] of Object.entries( wx ) ) shader.uniforms[ 'wx' + k[ 0 ].toUpperCase() + k.slice( 1 ) ] = u;
+        shader.uniforms.wxSunDir = waterSun.dir; shader.uniforms.wxSunColor = waterSun.color; shader.uniforms.wxSunStrength = waterSun.strength;
         shader.vertexShader = shader.vertexShader
             .replace( '#include <common>', '#include <common>\nvarying vec3 vWxW; varying vec3 vWxN;' )
             .replace( '#include <begin_vertex>', '#include <begin_vertex>\nvWxW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vWxN = normalize( mat3( modelMatrix ) * objectNormal );' );
         shader.fragmentShader = shader.fragmentShader
             .replace( '#include <common>', `#include <common>
                 uniform float wxWet; uniform float wxTime; uniform float wxCaustic; uniform float wxSnowLine; uniform float wxSeason; uniform float wxPolar; uniform float wxSoft; uniform float wxFlat; uniform vec3 wxCenter; uniform float wxR; uniform float wxSeaY; uniform vec3 wxAxis; uniform vec3 wxSky;
+                uniform vec3 wxSunDir; uniform vec3 wxSunColor; uniform float wxSunStrength; float vIce = 0.0;
                 varying vec3 vWxW; varying vec3 vWxN;
                 float wxHash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
                 float wxNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( wxHash( i ), wxHash( i + vec2( 1, 0 ) ), f.x ), mix( wxHash( i + vec2( 0, 1 ) ), wxHash( i + vec2( 1, 1 ) ), f.x ), f.y ); }` )
@@ -298,7 +300,16 @@ export function weathered( material ) {
                         float pool = smoothstep( 0.66, 0.74, wxNoise( vWxW.xz * 0.16 + vWxW.yz * 0.09 ) ) * smoothstep( 0.9, 0.99, wxFace ) * wxWet;
                         diffuseColor.rgb = mix( diffuseColor.rgb, wxSky * 0.85, pool * 0.6 );
                     }
-                }` );
+                    vIce = step( 0.4, diffuseColor.r ) * smoothstep( 0.03, 0.1, diffuseColor.b - diffuseColor.r ) * smoothstep( 0.0, 0.05, diffuseColor.g - diffuseColor.r );
+                }` )
+            // Ice (told by its pale blue) takes a sheen from the sun: a tight glossy lobe plus a broad soft one.
+            .replace( '#include <opaque_fragment>', `
+                if ( vIce > 0.001 && wxSunStrength > 0.001 ) {
+                    vec3 sv = normalize( ( viewMatrix * vec4( wxSunDir, 0.0 ) ).xyz ), hv = normalize( sv + normalize( vViewPosition ) );
+                    float nh = max( dot( normal, hv ), 0.0 );
+                    outgoingLight += wxSunColor * wxSunStrength * vIce * ( pow( nh, 90.0 ) * 0.7 + pow( nh, 8.0 ) * 0.12 );
+                }
+                #include <opaque_fragment>` );
     };
     material.customProgramCacheKey = () => ( prevKey ? prevKey.call( material ) : '' ) + '-wx';
     return material;
