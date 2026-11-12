@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { World } from './world.js';
 import { HEIGHT } from './blocks.js';
-import { KINDS, surfaceAt, octavesFor, reliefOf } from './planet.js';
+import { KINDS, surfaceAt, octavesFor, reliefOf, liquidLevelAt } from './planet.js';
 
 export const BASE = 110;
 
@@ -31,6 +31,7 @@ export class Shell {
             this.zero = rMin - 30;
             if ( rMax - this.zero > HEIGHT - 14 ) this.zero = ( rMin + rMax ) / 2 - ( HEIGHT - 14 ) / 2;
             this.base = this.R0 - this.zero;
+            this.up = up;
             this.group.quaternion.setFromRotationMatrix( new THREE.Matrix4().makeBasis( u, up, w ) );
             this.group.position.copy( up ).multiplyScalar( this.zero );
             terrain = { planet: body.kind, radius: body.radius, seed: body.seed, zero: this.zero, up: up.toArray(), u: u.toArray(), w: w.toArray() };
@@ -43,6 +44,17 @@ export class Shell {
 
     get planet() {
         return !! this.body;
+    }
+
+    // The liquid surface height (shell y) at a shell-local position: a lake's line inside its disc, else the sea.
+    liquidY( local ) {
+        if ( ! this.body ) return null;
+        const k = KINDS[ this.body.kind ];
+        const d = this.body.group.worldToLocal( this.toWorld( local ) ).normalize();
+        const level = liquidLevelAt( k, [ d.x, d.y, d.z ], this.body.seed );
+        if ( level === null ) return null;
+        const r = this.body.radius + level * reliefOf( k, this.body.radius );
+        return Math.round( r * d.dot( this.up ) - this.zero );
     }
 
     toWorld( local, out = new THREE.Vector3() ) {

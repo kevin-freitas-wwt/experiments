@@ -1,4 +1,4 @@
-import { fbm3 } from './noise.js';
+import { fbm3, hash3 } from './noise.js';
 import { PALETTE, STONE, GRASS, SAND, WATER, SNOW, LEAF, NEEDLE, TUNDRA, CLAY, ICE, BASALT, LAVA, RUST, GRAVEL } from './blocks.js';
 
 const mix = ( a, b, t ) => a.map( ( c, i ) => c + ( b[ i ] - c ) * t );
@@ -9,7 +9,7 @@ const smoothstep = ( a, b, x ) => { const t = Math.min( 1, Math.max( 0, ( x - a 
 
 export const KINDS = {
     rocky: { amp: 0.06, freq: 2.2, sea: false, atmosphere: null },
-    lush:  { amp: 0.04, freq: 2.6, sea: true, seaLevel: 0.1, rivers: true, atmosphere: { horizon: 0xdfe8f2, zenith: 0x4f86c6 } },
+    lush:  { amp: 0.04, freq: 2.6, sea: true, seaLevel: 0.1, rivers: true, lakes: true, atmosphere: { horizon: 0xdfe8f2, zenith: 0x4f86c6 } },
     icy:   { amp: 0.03, freq: 3.0, sea: true, seaLevel: -0.2, atmosphere: { horizon: 0xeef3f6, zenith: 0x7f9fbf } },
     ember: { amp: 0.07, freq: 2.0, sea: true, seaLevel: -0.3, atmosphere: null, vents: true },
     // A gas giant's solid core: dim, hot, lava seas under tens of kilometres of sickly cloud. Its visible size is the deck above.
@@ -25,12 +25,12 @@ export function ventField( v, seed ) {
     return fbm3( v[ 0 ] * 3.3 + 70, v[ 1 ] * 3.3, v[ 2 ] * 3.3, seed + 61, 2 );
 }
 
-export function classify( kind, k, v, e, seed, radius = 4000, vent = 0 ) {
+export function classify( kind, k, v, e, seed, radius = 4000, vent = 0, level = k.sea ? k.seaLevel : -Infinity ) {
     if ( vent > VENT_CRATER ) return 16;
-    const wet = k.sea && e < k.seaLevel;
-    const relief = reliefOf( k, radius ), above = ( e - k.seaLevel ) * relief;
+    const wet = e < level;
+    const relief = reliefOf( k, radius ), above = ( e - level ) * relief;
     // Beaches are a few metres of height whatever the world's size, and nothing grows within twelve.
-    const shore = k.sea && ! wet && above < 7;
+    const shore = ! wet && above < 7;
     const patch = fbm3( v[ 0 ] * 6 + 3, v[ 1 ] * 6, v[ 2 ] * 6, seed + 21, 3 );
     const lat = Math.abs( v[ 1 ] ), polar = lat > 0.86 + e * 0.3;
     if ( kind === 'lush' ) {
@@ -70,6 +70,56 @@ export function octavesFor( radius, base ) {
     return base + Math.max( 0, Math.round( Math.log2( radius / 4000 ) ) );
 }
 
+// Lakes on living worlds. The unit sphere is cut into cells about 0.06 across; a third of them hold a lake centred
+// on a jittered point, filled to just below the lowest of sixteen rim samples so it never spills, with the bed
+// carved into a shallow bowl so it holds water whatever the ground did. Every level of detail samples the same
+// rim at a fixed octave count, so sphere, tiles and voxels agree on the water line.
+const LAKE_CELL = 0.1, LAKE_OCT = 6;
+function lakeAt( k, v, seed, e ) {
+    const cx = Math.floor( v[ 0 ] / LAKE_CELL ), cy = Math.floor( v[ 1 ] / LAKE_CELL ), cz = Math.floor( v[ 2 ] / LAKE_CELL );
+    const h = ( n ) => hash3( cx, cy, cz, seed + 500 + n );
+    if ( h( 0 ) > 0.55 ) return null;
+    let c = [ ( cx + 0.35 + h( 1 ) * 0.3 ) * LAKE_CELL, ( cy + 0.35 + h( 2 ) * 0.3 ) * LAKE_CELL, ( cz + 0.35 + h( 3 ) * 0.3 ) * LAKE_CELL ];
+    const cl = Math.hypot( c[ 0 ], c[ 1 ], c[ 2 ] ); c[ 0 ] /= cl; c[ 1 ] /= cl; c[ 2 ] /= cl;
+    const r = LAKE_CELL * ( 0.08 + h( 4 ) * 0.06 );
+    // The centre may walk up to 1.5 r downhill; anything farther than that from the seed point cannot be in the lake.
+    if ( Math.acos( Math.max( -1, Math.min( 1, v[ 0 ] * c[ 0 ] + v[ 1 ] * c[ 1 ] + v[ 2 ] * c[ 2 ] ) ) ) > r * 2.6 ) return null;
+    const eAt = ( p ) => fbm3( p[ 0 ] * k.freq + 10, p[ 1 ] * k.freq, p[ 2 ] * k.freq, seed, LAKE_OCT );
+    // Tangent frame at the centre, then walk the centre downhill a few steps so it sits in a hollow.
+    const ref = Math.abs( c[ 1 ] ) < 0.9 ? [ 0, 1, 0 ] : [ 1, 0, 0 ];
+    const u = [ ref[ 1 ] * c[ 2 ] - ref[ 2 ] * c[ 1 ], ref[ 2 ] * c[ 0 ] - ref[ 0 ] * c[ 2 ], ref[ 0 ] * c[ 1 ] - ref[ 1 ] * c[ 0 ] ], ul = Math.hypot( ...u );
+    u[ 0 ] /= ul; u[ 1 ] /= ul; u[ 2 ] /= ul;
+    const w = [ c[ 1 ] * u[ 2 ] - c[ 2 ] * u[ 1 ], c[ 2 ] * u[ 0 ] - c[ 0 ] * u[ 2 ], c[ 0 ] * u[ 1 ] - c[ 1 ] * u[ 0 ] ];
+    const at = ( p, du, dw ) => { const q = [ p[ 0 ] + u[ 0 ] * du + w[ 0 ] * dw, p[ 1 ] + u[ 1 ] * du + w[ 1 ] * dw, p[ 2 ] + u[ 2 ] * du + w[ 2 ] * dw ], ql = Math.hypot( ...q ); return [ q[ 0 ] / ql, q[ 1 ] / ql, q[ 2 ] / ql ]; };
+    const step = r * 0.25;
+    for ( let i = 0; i < 5; i++ ) {
+        const e0 = eAt( c ), gu = eAt( at( c, step, 0 ) ) - e0, gw = eAt( at( c, 0, step ) ) - e0, gl = Math.hypot( gu, gw ) || 1;
+        c = at( c, -gu / gl * step, -gw / gl * step );
+    }
+    const d = Math.acos( Math.max( -1, Math.min( 1, v[ 0 ] * c[ 0 ] + v[ 1 ] * c[ 1 ] + v[ 2 ] * c[ 2 ] ) ) );
+    if ( d > r ) return null;
+    const eC = eAt( c );
+    if ( eC < k.seaLevel + 0.02 || eC > k.seaLevel + 0.3 ) return null;
+    let level = eC + 0.05;
+    for ( let i = 0; i < 16; i++ ) {
+        const a = i * Math.PI / 8, ca = Math.cos( a ) * r, sa = Math.sin( a ) * r;
+        const p = [ c[ 0 ] + u[ 0 ] * ca + w[ 0 ] * sa, c[ 1 ] + u[ 1 ] * ca + w[ 1 ] * sa, c[ 2 ] + u[ 2 ] * ca + w[ 2 ] * sa ], pl = Math.hypot( ...p );
+        level = Math.min( level, eAt( [ p[ 0 ] / pl, p[ 1 ] / pl, p[ 2 ] / pl ] ) );
+    }
+    level -= 0.004;
+    if ( level < k.seaLevel + 0.01 ) return null;
+    // The bed is carved into a bowl below the line, so the lake holds water whatever the ground did here.
+    const t = Math.min( 1, Math.max( 0, ( 1 - d / r ) / 0.45 ) ), bowl = t * t * ( 3 - 2 * t );
+    const bed = Math.min( e, e + ( level - 0.008 - e ) * bowl );
+    return { level, bed };
+}
+
+// The liquid line (in e units) that applies at a direction: a lake's level anywhere inside its disc, else the sea.
+export function liquidLevelAt( k, v, seed ) {
+    if ( k.lakes ) { const lake = lakeAt( k, v, seed, 1e9 ); if ( lake ) return lake.level; }
+    return k.sea ? k.seaLevel : null;
+}
+
 export function surfaceAt( kind, k, v, seed, radius, octaves ) {
     let e = fbm3( v[ 0 ] * k.freq + 10, v[ 1 ] * k.freq, v[ 2 ] * k.freq, seed, octaves );
     let vent = 0;
@@ -79,13 +129,26 @@ export function surfaceAt( kind, k, v, seed, radius, octaves ) {
         e += cone * 0.45 - smoothstep( VENT_CRATER - 0.01, VENT_CRATER + 0.04, vent ) * 0.14;
     }
     if ( kind === 'rocky' ) e -= 0.08 * Math.max( 0, 1 - 30 * Math.abs( fbm3( v[ 0 ] * 5, v[ 1 ] * 5, v[ 2 ] * 5, seed + 3, 2 ) ) );
+    // Liquid level in e units: the sea, or a river's or lake's own line where one holds water here.
+    let level = k.sea ? k.seaLevel : -Infinity;
     if ( k.rivers && e > k.seaLevel - 0.02 && e < k.seaLevel + 0.14 ) {
-        // Rivers on living worlds: zero crossings of a slow noise, cut just below the sea so it fills them.
+        // Rivers on living worlds: zero crossings of a slow noise. The water runs a little under the smooth
+        // (three-octave) ground, so it follows the valley down to the sea instead of cutting a canyon to sea level.
         const rv = Math.abs( fbm3( v[ 0 ] * 2.6 + 40, v[ 1 ] * 2.6, v[ 2 ] * 2.6, seed + 53, 3 ) ), RW = 0.006;
-        if ( rv < RW * 2.2 ) { const t = rv < RW ? 1 : 1 - ( rv - RW ) / ( RW * 1.2 ), ease = t * t * ( 3 - 2 * t ); e += ( k.seaLevel - 0.01 - e ) * ease; }
+        if ( rv < RW * 2.2 ) {
+            const t = rv < RW ? 1 : 1 - ( rv - RW ) / ( RW * 1.2 ), ease = t * t * ( 3 - 2 * t );
+            const smooth = fbm3( v[ 0 ] * k.freq + 10, v[ 1 ] * k.freq, v[ 2 ] * k.freq, seed, 3 ), line = Math.max( k.seaLevel, smooth - 0.0015 );
+            const bed = Math.min( e, e + ( line - e ) * ease - 0.005 * ease );
+            e = bed;
+            if ( bed < line ) level = Math.max( level, line );
+        }
     }
-    const wet = k.sea && e < k.seaLevel;
-    const r = radius + ( wet ? k.seaLevel : e ) * reliefOf( k, radius );
-    const biome = classify( kind, k, v, e, seed, radius, vent );
-    return { r, rgb: BIOME_RGB[ biome ], biome, e };
+    if ( k.lakes && e > k.seaLevel + 0.005 && e < k.seaLevel + 0.32 ) {
+        const lake = lakeAt( k, v, seed, e );
+        if ( lake ) { e = lake.bed; if ( lake.bed < lake.level ) level = lake.level; }
+    }
+    const wet = e < level;
+    const r = radius + ( wet ? level : e ) * reliefOf( k, radius );
+    const biome = classify( kind, k, v, e, seed, radius, vent, level );
+    return { r, rgb: BIOME_RGB[ biome ], biome, e, wet, level };
 }

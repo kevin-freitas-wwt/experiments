@@ -107,6 +107,8 @@ export const reflection = { map: { value: null }, matrix: { value: new THREE.Mat
 // Night glow of a living sea: main sets it from darkness and the world's kind (lush only).
 export const bioGlow = { value: 0 };
 export const WATER_MATS = new Set();
+// The star as seen from the water: direction, colour and strength, set by main each frame, for the sun path and its glitter.
+export const waterSun = { dir: { value: new THREE.Vector3( 0, 1, 0 ) }, color: { value: new THREE.Color( 0xfff1d6 ) }, strength: { value: 0 } };
 
 // Animated liquid: scrolling ripples bend the normal and sparkle the surface, in the frame's own xz (frameInv, kept
 // current by the World) so a spinning planet does not drag the pattern across its seas; the ripple also distorts the planar reflection, blended in by a Fresnel term biased so a fair
@@ -121,10 +123,11 @@ export function watery( material, tileWave = false ) {
         shader.uniforms.reflMatrix = reflection.matrix;
         shader.uniforms.reflStrength = reflection.strength;
         shader.uniforms.bioGlow = bioGlow;
+        shader.uniforms.sunDirW = waterSun.dir; shader.uniforms.sunColorW = waterSun.color; shader.uniforms.sunStrengthW = waterSun.strength;
         shader.uniforms.frameInv = material.userData.frameInv || ( material.userData.frameInv = { value: new THREE.Matrix4() } );
         shader.vertexShader = shader.vertexShader
-            .replace( '#include <common>', '#include <common>\nuniform mat4 reflMatrix; uniform mat4 frameInv; varying vec4 vRefl; varying vec2 vWaveXZ;' + ( tileWave ? '\nattribute vec2 wave;' : '' ) )
-            .replace( '#include <project_vertex>', '#include <project_vertex>\nvRefl = reflMatrix * modelMatrix * vec4( transformed, 1.0 );\n' + ( tileWave ? 'vWaveXZ = wave;' : 'vWaveXZ = ( frameInv * modelMatrix * vec4( position, 1.0 ) ).xz;' ) );
+            .replace( '#include <common>', '#include <common>\nuniform mat4 reflMatrix; uniform mat4 frameInv; varying vec4 vRefl; varying vec2 vWaveXZ;' + ( tileWave ? '\nattribute vec2 wave; attribute float edge; varying float vEdge;' : '' ) )
+            .replace( '#include <project_vertex>', '#include <project_vertex>\nvRefl = reflMatrix * modelMatrix * vec4( transformed, 1.0 );\n' + ( tileWave ? 'vWaveXZ = wave; vEdge = edge;' : 'vWaveXZ = ( frameInv * modelMatrix * vec4( position, 1.0 ) ).xz;' ) );
         shader.fragmentShader = shader.fragmentShader
             .replace( '#include <opaque_fragment>', `#include <opaque_fragment>
                 if ( reflStrength > 0.0 ) {
@@ -136,9 +139,22 @@ export function watery( material, tileWave = false ) {
                     vec3 refl = texture2DProj( reflMap, rc ).rgb * vec3( 0.9, 0.94, 1.0 );
                     gl_FragColor.rgb = mix( gl_FragColor.rgb, refl, fres );
                     gl_FragColor.a = max( gl_FragColor.a, fres );
-                }` )
+                }
+                if ( sunStrengthW > 0.001 ) {
+                    // The star on the water: a broad path toward it, and glitter where the ripples catch it; far off,
+                    // where the ripples have faded, the path widens into the long streak a low sun lays on a sea.
+                    vec3 sv = normalize( ( viewMatrix * vec4( sunDirW, 0.0 ) ).xyz );
+                    vec3 hv = normalize( sv + normalize( vViewPosition ) );
+                    float nh = max( dot( normal, hv ), 0.0 );
+                    float path = pow( nh, mix( 40.0, 120.0, wFar ) ) * 0.35;
+                    float glint = pow( nh, mix( 200.0, 1400.0, wFar ) ) * ( 0.3 + 0.7 * pow( cells, 2.0 ) ) * 2.5;
+                    vec3 shine = sunColorW * sunStrengthW * ( path + glint );
+                    gl_FragColor.rgb += shine;
+                    gl_FragColor.a = max( gl_FragColor.a, min( 1.0, ( path + glint ) * sunStrengthW ) );
+                }
+                ${ tileWave ? 'gl_FragColor.a *= 1.0 - smoothstep( 0.72, 0.95, vEdge );' : '' }` )
             .replace( '#include <common>', `#include <common>
-                uniform sampler2D reflMap; uniform float reflStrength; uniform float bioGlow; varying vec4 vRefl; varying vec2 vWaveXZ;
+                uniform sampler2D reflMap; uniform float reflStrength; uniform float bioGlow; uniform vec3 sunDirW; uniform vec3 sunColorW; uniform float sunStrengthW; varying vec4 vRefl; varying vec2 vWaveXZ; ${ tileWave ? 'varying float vEdge;' : '' }
                 uniform float time; varying vec2 vCurveXZ;
                 float wave( vec2 p, float t ) {
                     return sin( dot( p, vec2( 0.83, 0.56 ) ) * 1.1 + t * 1.4 ) * 0.45

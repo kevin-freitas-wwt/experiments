@@ -76,11 +76,12 @@ function planetColumn( t ) {
     return ( x, z ) => {
         const d = [ up[ 0 ] * t.radius + u[ 0 ] * x + w[ 0 ] * z, up[ 1 ] * t.radius + u[ 1 ] * x + w[ 1 ] * z, up[ 2 ] * t.radius + u[ 2 ] * x + w[ 2 ] * z ];
         const dl = Math.hypot( ...d ); d[ 0 ] /= dl; d[ 1 ] /= dl; d[ 2 ] /= dl;
-        const { r, biome, e } = surfaceAt( t.planet, k, d, t.seed, t.radius, octavesFor( t.radius, 8 ) );
+        const { r, biome, e, wet, level } = surfaceAt( t.planet, k, d, t.seed, t.radius, octavesFor( t.radius, 8 ) );
         const cosA = d[ 0 ] * up[ 0 ] + d[ 1 ] * up[ 1 ] + d[ 2 ] * up[ 2 ];
-        const sea = seaR > 0 ? Math.round( cosA * seaR - t.zero ) : -1;
-        const wet = seaR > 0 && e < k.seaLevel;
-        const floor = wet ? Math.max( seaR - 14, t.radius + e * reliefOf( k, t.radius ) ) : r;
+        // The liquid line for this column: a lake's own level where one holds water, else the sea.
+        const liquidR = wet ? t.radius + level * reliefOf( k, t.radius ) : seaR;
+        const sea = liquidR > 0 ? Math.round( cosA * liquidR - t.zero ) : -1;
+        const floor = wet ? Math.max( liquidR - 14, t.radius + e * reliefOf( k, t.radius ) ) : r;
         let h = Math.round( cosA * floor - t.zero );
         if ( wet ) h = Math.min( h, sea - 2 );
         h = Math.max( 1, Math.min( HEIGHT - 12, h ) );
@@ -330,10 +331,10 @@ function meshVolume( sx, sy, sz, cell ) {
 // A heightfield tile: land vertices (the bed under any sea) and, where the sea is liquid, a second sheet of
 // water vertices on the sea sphere with the tile's own metre coordinates for its ripples, indexed over the
 // cells whose corners are all wet.
-function tile( { x0, z0, size, step, seed, terrain } ) {
+function tile( { x0, z0, size, step, seed, terrain, range = 1e9 } ) {
     const n = size / step + 1;
     const pos = new Float32Array( n * n * 3 ), col = new Uint8Array( n * n * 3 );
-    const wpos = new Float32Array( n * n * 3 ), wcol = new Uint8Array( n * n * 3 ), wave = new Float32Array( n * n * 2 ), wetAt = new Uint8Array( n * n );
+    const wpos = new Float32Array( n * n * 3 ), wcol = new Uint8Array( n * n * 3 ), wave = new Float32Array( n * n * 2 ), wetAt = new Uint8Array( n * n ), edge = new Float32Array( n * n );
     let anyWet = false;
     const k = terrain ? KINDS[ terrain.planet ] : null, oct = terrain ? octavesFor( terrain.radius, 8 ) : 0;
     const seaR = k && k.sea ? terrain.radius + k.seaLevel * reliefOf( k, terrain.radius ) : -1;
@@ -345,17 +346,22 @@ function tile( { x0, z0, size, step, seed, terrain } ) {
             const { up, u, w, radius } = terrain;
             const d = [ up[ 0 ] * radius + u[ 0 ] * x + w[ 0 ] * z, up[ 1 ] * radius + u[ 1 ] * x + w[ 1 ] * z, up[ 2 ] * radius + u[ 2 ] * x + w[ 2 ] * z ];
             const dl = Math.hypot( ...d ); d[ 0 ] /= dl; d[ 1 ] /= dl; d[ 2 ] /= dl;
-            const { r, biome, e } = surfaceAt( terrain.planet, k, d, seed, radius, oct );
-            wet = seaR > 0 && e < k.seaLevel;
+            const { r, biome, e, wet: isWet, level } = surfaceAt( terrain.planet, k, d, seed, radius, oct );
+            wet = isWet;
+            const liquidR = wet ? radius + level * reliefOf( k, radius ) : seaR;
             liquid = terrain.planet === 'ember' || terrain.planet === 'gas' ? LAVA : terrain.planet === 'icy' ? ICE : WATER;
-            bedDepth = wet ? seaR - Math.max( seaR - 14, radius + e * reliefOf( k, radius ) ) : 0;
-            // Ice is solid and stays a flat sheet in the land mesh; water and lava get their own sheet over a bed.
-            const sheet = wet && liquid !== ICE, rr = wet ? ( sheet ? seaR - bedDepth : seaR ) : r;
+            bedDepth = wet ? liquidR - Math.max( liquidR - 14, radius + e * reliefOf( k, radius ) ) : 0;
+            // Ice is solid and stays a flat sheet in the land mesh; water and lava get their own sheet a hand above the
+            // land mesh, which stays flush with the sphere's sea so the tiles' outer edge never shows as a step.
+            const sheet = wet && liquid !== ICE, rr = wet ? liquidR : r;
             pos[ i * 3 ] = d[ 0 ] * rr; pos[ i * 3 + 1 ] = d[ 1 ] * rr; pos[ i * 3 + 2 ] = d[ 2 ] * rr;
-            const wr = sheet ? seaR : rr;
+            const wr = sheet ? liquidR + 0.3 : rr;
             wpos[ i * 3 ] = d[ 0 ] * wr; wpos[ i * 3 + 1 ] = d[ 1 ] * wr; wpos[ i * 3 + 2 ] = d[ 2 ] * wr;
-            wave[ i * 2 ] = x; wave[ i * 2 + 1 ] = z;
-            if ( sheet ) { wetAt[ i ] = 1; anyWet = true; const wc = PALETTE[ liquid ]; wcol[ i * 3 ] = wc[ 0 ]; wcol[ i * 3 + 1 ] = wc[ 1 ]; wcol[ i * 3 + 2 ] = wc[ 2 ]; wet = false; bedDepth = Math.max( 1, bedDepth ); c = { biome: bedDepth > 6 ? 0 : 1 }; } else c = { biome };
+            wave[ i * 2 ] = x; wave[ i * 2 + 1 ] = z; edge[ i ] = Math.hypot( x, z ) / range;
+            // Under a sheet the bed keeps the old flat-sea tint (liquid colour over sand or gravel), so where the sheet
+            // thins out at the tiles' edge the ground beneath reads as the sphere's sea does.
+            if ( sheet ) { wetAt[ i ] = 1; anyWet = true; const wc = PALETTE[ liquid ]; wcol[ i * 3 ] = wc[ 0 ]; wcol[ i * 3 + 1 ] = wc[ 1 ]; wcol[ i * 3 + 2 ] = wc[ 2 ]; bedDepth = Math.max( 1, bedDepth ); }
+            c = { biome };
         } else {
             c = column( x, z, seed );
             wet = c.h <= SEA;
@@ -375,7 +381,7 @@ function tile( { x0, z0, size, step, seed, terrain } ) {
         const a = gz * n + gx, b = a + 1, cc = a + n, dd = cc + 1;
         if ( wetAt[ a ] && wetAt[ b ] && wetAt[ cc ] && wetAt[ dd ] ) idx.push( a, cc, b, b, cc, dd );
     }
-    return { pos, col, wpos, wcol, wave, widx: new Uint32Array( idx ) };
+    return { pos, col, wpos, wcol, wave, edge, widx: new Uint32Array( idx ) };
 }
 
 function icosphere( detail ) {
@@ -437,8 +443,10 @@ function patch( { kind, radius, seed, center, ang, n } ) {
         const a = ( gx / ( n - 1 ) * 2 - 1 ) * t, b = ( gy / ( n - 1 ) * 2 - 1 ) * t;
         const d = [ cn[ 0 ] + u[ 0 ] * a + w[ 0 ] * b, cn[ 1 ] + u[ 1 ] * a + w[ 1 ] * b, cn[ 2 ] + u[ 2 ] * a + w[ 2 ] * b ];
         const dl = Math.hypot( ...d ); d.forEach( ( x, j ) => d[ j ] = x / dl );
-        const { r, rgb } = surfaceAt( kind, k, d, seed, radius, octavesFor( radius, 8 ) );
-        const rim = ( gx === 0 || gy === 0 || gx === n - 1 || gy === n - 1 ) ? skirt : -0.4;
+        const { r, rgb, wet } = surfaceAt( kind, k, d, seed, radius, octavesFor( radius, 8 ) );
+        // The skirt hides the sphere showing through under the rim on land; over liquid it would cut a dark
+        // step into the sea, so wet rim points stay flush.
+        const rim = ! wet && ( gx === 0 || gy === 0 || gx === n - 1 || gy === n - 1 ) ? skirt : -0.4;
         const rr = r - rim;
         pos[ i * 3 ] = d[ 0 ] * rr; pos[ i * 3 + 1 ] = d[ 1 ] * rr; pos[ i * 3 + 2 ] = d[ 2 ] * rr;
         const j = 0.95 + hash3( gx, gy, Math.round( ang * 1000 ), seed ) * 0.1;

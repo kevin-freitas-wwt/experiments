@@ -60,7 +60,7 @@ export class PlanetFar {
             this.tiles.set( k, { tx, tz, mesh: null, born: 0 } );
             const dx = ( tx + 0.5 ) * size - px, dz = ( tz + 0.5 ) * size - pz;
             const ahead = face && d > 1 ? ( dx * face.x + dz * face.z ) / d : 0;
-            this.pool.submit( { type: 'tile', tx, tz, x0: tx * size, z0: tz * size, size, step: STEP, seed: this.body.seed, terrain: this.terrain }, { priority: 2 + d * ( 1.25 - 0.95 * ahead ) / 100, tag: this.tag } )
+            this.pool.submit( { type: 'tile', tx, tz, x0: tx * size, z0: tz * size, size, step: STEP, seed: this.body.seed, terrain: this.terrain, range: this.range }, { priority: 2 + d * ( 1.25 - 0.95 * ahead ) / 100, tag: this.tag } )
                 .then( ( data ) => this.install( data ) );
         }
         for ( const [ k, t ] of this.tiles ) {
@@ -88,6 +88,7 @@ export class PlanetFar {
             wg.setAttribute( 'position', new THREE.BufferAttribute( data.wpos, 3 ) );
             wg.setAttribute( 'color', new THREE.BufferAttribute( data.wcol, 3, true ) );
             wg.setAttribute( 'wave', new THREE.BufferAttribute( data.wave, 2 ) );
+            wg.setAttribute( 'edge', new THREE.BufferAttribute( data.edge, 1 ) );
             wg.setIndex( new THREE.BufferAttribute( data.widx, 1 ) );
             wg.computeVertexNormals();
             wg.computeBoundingSphere();

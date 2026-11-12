@@ -6,7 +6,7 @@ import { Space } from './space.js';
 import { Player } from './player.js';
 import { Flares } from './flare.js';
 import { BIOMES, CHUNK, LAVA } from './blocks.js';
-import { tickFades, hole, tileEdge, waterTime, terrainNow, haze, wx, bioGlow, reflection, WATER_MATS, oceanMat } from './materials.js';
+import { tickFades, hole, tileEdge, waterTime, terrainNow, haze, wx, bioGlow, waterSun, reflection, WATER_MATS, oceanMat } from './materials.js';
 import { Precip, AURORA_MATS } from './weather.js';
 import { KINDS, reliefOf } from './planet.js';
 import { cloudTime, cloudAt } from './clouds.js';
@@ -354,7 +354,8 @@ const reflOn = params.get( 'refl' ) !== '0';
 function renderReflection() {
     const sh = player.shell;
     if ( ! reflOn ) { reflection.strength.value = 0; return; }
-    const level = sh.planet && sh.seaLevel !== null ? sh.seaLevel + 0.85 : null;
+    const liquidY = sh.planet ? sh.liquidY( player.pos ) : null;
+    const level = liquidY !== null ? liquidY + 0.85 : null;
     reflection.strength.value = 0;
     if ( level === null || player.shell.interior ) return;
     R_N.set( 0, 1, 0 ).applyQuaternion( sh.quaternion( R_Q ) );
@@ -715,6 +716,7 @@ function frame() {
     for ( const m of AURORA_MATS ) m.uniforms.time.value = timer.getElapsed();
     skyMat.uniforms.dusk.value = ( 1 - THREE.MathUtils.smoothstep( Math.abs( elev - 0.03 ), 0, 0.3 ) ) * ( 1 - sp );
     sun.intensity = 2.4 * ( sp + ( 1 - sp ) * THREE.MathUtils.smoothstep( elev, -0.04, 0.12 ) ) * ( 1 - 0.6 * cloudShade ) * dim;
+    waterSun.dir.value.copy( sun.position ).normalize(); waterSun.color.value.copy( sun.color ); waterSun.strength.value = THREE.MathUtils.smoothstep( elev, -0.02, 0.08 ) * ( 1 - 0.9 * cloudShade ) * dim;
     // Night light comes from what is actually up there: the galaxy's own glow where you stand (bright in the
     // bulge, faint in the halo), and shine from lit moons and planets above the horizon, with ring shine
     // when you stand on a ringed world. Exaggerated well past real moonlight so nights read.
