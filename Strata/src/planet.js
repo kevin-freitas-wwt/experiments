@@ -9,7 +9,7 @@ const smoothstep = ( a, b, x ) => { const t = Math.min( 1, Math.max( 0, ( x - a 
 
 export const KINDS = {
     rocky: { amp: 0.06, freq: 2.2, sea: false, atmosphere: null },
-    lush:  { amp: 0.04, freq: 2.6, sea: true, seaLevel: 0.1, rivers: true, lakes: true, atmosphere: { horizon: 0xdfe8f2, zenith: 0x4f86c6 } },
+    lush:  { amp: 0.04, freq: 2.6, sea: true, seaLevel: 0.1, lakes: true, atmosphere: { horizon: 0xdfe8f2, zenith: 0x4f86c6 } },
     icy:   { amp: 0.03, freq: 3.0, sea: true, seaLevel: -0.2, atmosphere: { horizon: 0xeef3f6, zenith: 0x7f9fbf } },
     ember: { amp: 0.07, freq: 2.0, sea: true, seaLevel: -0.3, atmosphere: null, vents: true },
     // A gas giant's solid core: dim, hot, lava seas under tens of kilometres of sickly cloud. Its visible size is the deck above.
@@ -144,25 +144,8 @@ export function surfaceAt( kind, k, v, seed, radius, octaves ) {
         e += cone * 0.45 - smoothstep( VENT_CRATER - 0.01, VENT_CRATER + 0.04, vent ) * 0.14;
     }
     if ( kind === 'rocky' ) e -= 0.08 * Math.max( 0, 1 - 30 * Math.abs( fbm3( v[ 0 ] * 5, v[ 1 ] * 5, v[ 2 ] * 5, seed + 3, 2 ) ) );
-    // Liquid level in e units: the sea, or a river's or lake's own line where one holds water here.
+    // Liquid level in e units: the sea, or a lake's own line where one holds water here.
     let level = k.sea ? k.seaLevel : -Infinity;
-    if ( k.rivers && e > k.seaLevel - 0.03 && e < k.seaLevel + 0.26 ) {
-        // Valleys on living worlds: the zero set of a slow noise is carved into the lowlands as a V-shaped
-        // valley a few hundred metres wide, and a stream runs along its floor, a little under the smooth
-        // (three-octave) ground so it follows the valley down to the sea. A second noise leaves some valleys dry.
-        const rv = Math.abs( fbm3( v[ 0 ] * 2.6 + 40, v[ 1 ] * 2.6, v[ 2 ] * 2.6, seed + 53, 3 ) ), VW = 0.045, RW = 0.006;
-        if ( rv < VW ) {
-            const low = smoothstep( k.seaLevel + 0.26, k.seaLevel + 0.08, e ), vt = 1 - rv / VW, carve = 0.03 * vt * vt * ( 3 - 2 * vt ) * low;
-            e -= carve;
-            if ( rv < RW * 2.2 && fbm3( v[ 0 ] * 0.9 + 80, v[ 1 ] * 0.9, v[ 2 ] * 0.9, seed + 57, 2 ) > -0.12 ) {
-                const t = rv < RW ? 1 : 1 - ( rv - RW ) / ( RW * 1.2 ), ease = t * t * ( 3 - 2 * t );
-                const smooth = fbm3( v[ 0 ] * k.freq + 10, v[ 1 ] * k.freq, v[ 2 ] * k.freq, seed, 3 ) - 0.03 * low, line = Math.max( k.seaLevel, smooth - 0.0015 );
-                const bed = Math.min( e, e + ( line - e ) * ease - 0.005 * ease );
-                e = bed;
-                if ( bed < line ) level = Math.max( level, line );
-            }
-        }
-    }
     if ( k.lakes && e > k.seaLevel + 0.005 && e < k.seaLevel + 0.32 ) {
         const lake = lakeAt( k, v, seed, e );
         if ( lake ) { e = lake.bed; if ( lake.bed < lake.level ) level = lake.level; }
