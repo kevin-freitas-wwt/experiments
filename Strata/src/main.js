@@ -340,7 +340,7 @@ function renderReflection() {
     reflection.strength.value = 0;
     if ( level === null || player.shell.interior ) return;
     R_N.set( 0, 1, 0 ).applyQuaternion( sh.quaternion( R_Q ) );
-    sh.toWorld( R_P.set( player.pos.x, level, player.pos.z ) );
+    sh.toWorld( R_T.set( player.pos.x, level, player.pos.z ), R_P ); // toWorld writes its result into the second argument
     const camAlt = R_V.copy( camera.position ).sub( R_P ).dot( R_N );
     if ( camAlt < 0.2 || camAlt > 6000 ) return;
     reflPlane.setFromNormalAndCoplanarPoint( R_N, R_P );
@@ -566,11 +566,11 @@ function frame() {
     renderer.info.reset();
     player.frame++;
     timer.update();
-    const dt = Math.min( 0.05, timer.getDelta() );
+    const rawDt = timer.getDelta(), dt = Math.min( 0.05, rawDt );
     const worldPos = player.worldPos, homeLocal = home.toLocal( worldPos );
     const face = { x: -Math.sin( player.yaw ), z: -Math.cos( player.yaw ) };
     if ( player.shell.planet || player.shell.interior ) { player.world.update( player.pos.x, player.pos.z, face.x, face.z ); player.world.absorb( 4 ); }
-    tickFades( dt );
+    tickFades( Math.min( 0.5, rawDt ) ); // fades run on wall time so slow frames do not stretch them
     waterTime.value += dt;
     cloudTime.value += dt;
     terrainNow.value = performance.now() / 1000;

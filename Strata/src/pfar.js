@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { planetTileMat, fadeIn, fadeOut } from './materials.js';
+import { planetTileMat, planetWaterMat, fadeIn, fadeOut } from './materials.js';
 
 const N = 33;
 // Shared triangle index for an N x N heightfield tile.
@@ -83,10 +83,25 @@ export class PlanetFar {
         fadeIn( m, 0.8 );
         t.mesh = m; t.born = performance.now();
         this.body.group.add( m );
+        if ( data.wpos ) {
+            const wg = new THREE.BufferGeometry();
+            wg.setAttribute( 'position', new THREE.BufferAttribute( data.wpos, 3 ) );
+            wg.setAttribute( 'color', new THREE.BufferAttribute( data.wcol, 3, true ) );
+            wg.setAttribute( 'wave', new THREE.BufferAttribute( data.wave, 2 ) );
+            wg.setIndex( new THREE.BufferAttribute( data.widx, 1 ) );
+            wg.computeVertexNormals();
+            wg.computeBoundingSphere();
+            const wm = new THREE.Mesh( wg, planetWaterMat );
+            wm.renderOrder = 2;
+            fadeIn( wm, 0.8 );
+            t.water = wm;
+            this.body.group.add( wm );
+        }
     }
 
     drop( t ) {
         if ( t.mesh ) { this.body.group.remove( t.mesh ); t.mesh.geometry.dispose(); }
+        if ( t.water ) { this.body.group.remove( t.water ); t.water.geometry.dispose(); }
     }
 
     // Radius around the player (in frame metres) within which every tile is installed and has settled.
@@ -116,7 +131,7 @@ export class PlanetFar {
         this.dead = true;
         this.pool.cancel( this.tag, () => false );
         let n = 0;
-        for ( const t of this.tiles.values() ) if ( t.mesh ) { n++; fadeOut( t.mesh, 0.8, () => { if ( --n === 0 ) onDone(); } ); }
+        for ( const t of this.tiles.values() ) { if ( t.mesh ) { n++; fadeOut( t.mesh, 0.8, () => { if ( --n === 0 ) onDone(); } ); } if ( t.water ) { n++; fadeOut( t.water, 0.8, () => { if ( --n === 0 ) onDone(); } ); } }
         if ( ! n ) onDone();
     }
 

@@ -111,8 +111,8 @@ export const WATER_MATS = new Set();
 // Animated liquid: scrolling ripples bend the normal and sparkle the surface, in the frame's own xz (frameInv, kept
 // current by the World) so a spinning planet does not drag the pattern across its seas; the ripple also distorts the planar reflection, blended in by a Fresnel term biased so a fair
 // share of sky and land shows even looking straight down.
-export function watery( material ) {
-    const prev = material.onBeforeCompile;
+export function watery( material, tileWave = false ) {
+    const prev = material.onBeforeCompile || ( () => {} );
     WATER_MATS.add( material );
     material.onBeforeCompile = ( shader ) => {
         prev( shader );
@@ -123,8 +123,8 @@ export function watery( material ) {
         shader.uniforms.bioGlow = bioGlow;
         shader.uniforms.frameInv = material.userData.frameInv || ( material.userData.frameInv = { value: new THREE.Matrix4() } );
         shader.vertexShader = shader.vertexShader
-            .replace( '#include <common>', '#include <common>\nuniform mat4 reflMatrix; uniform mat4 frameInv; varying vec4 vRefl; varying vec2 vWaveXZ;' )
-            .replace( '#include <project_vertex>', '#include <project_vertex>\nvRefl = reflMatrix * modelMatrix * vec4( transformed, 1.0 );\nvWaveXZ = ( frameInv * modelMatrix * vec4( position, 1.0 ) ).xz;' );
+            .replace( '#include <common>', '#include <common>\nuniform mat4 reflMatrix; uniform mat4 frameInv; varying vec4 vRefl; varying vec2 vWaveXZ;' + ( tileWave ? '\nattribute vec2 wave;' : '' ) )
+            .replace( '#include <project_vertex>', '#include <project_vertex>\nvRefl = reflMatrix * modelMatrix * vec4( transformed, 1.0 );\n' + ( tileWave ? 'vWaveXZ = wave;' : 'vWaveXZ = ( frameInv * modelMatrix * vec4( position, 1.0 ) ).xz;' ) );
         shader.fragmentShader = shader.fragmentShader
             .replace( '#include <opaque_fragment>', `#include <opaque_fragment>
                 if ( reflStrength > 0.0 ) {
@@ -132,7 +132,7 @@ export function watery( material ) {
                     float cosT = clamp( dot( normal, rv ), 0.0, 1.0 );
                     float fres = mix( 0.4, 0.9, pow( 1.0 - cosT, 3.0 ) ) * reflStrength;
                     vec4 rc = vRefl;
-                    rc.xy += vec2( wx, wz ) * 0.03 * rc.w;
+                    rc.xy += vec2( wx, wz ) * 0.03 * wFar * rc.w;
                     vec3 refl = texture2DProj( reflMap, rc ).rgb * vec3( 0.9, 0.94, 1.0 );
                     gl_FragColor.rgb = mix( gl_FragColor.rgb, refl, fres );
                     gl_FragColor.a = max( gl_FragColor.a, fres );
@@ -141,16 +141,18 @@ export function watery( material ) {
                 uniform sampler2D reflMap; uniform float reflStrength; uniform float bioGlow; varying vec4 vRefl; varying vec2 vWaveXZ;
                 uniform float time; varying vec2 vCurveXZ;
                 float wave( vec2 p, float t ) {
-                    return sin( p.x * 1.1 + t * 1.4 ) * sin( p.y * 0.8 - t * 1.1 ) * 0.5
-                         + sin( ( p.x + p.y ) * 1.9 + t * 2.3 ) * 0.3
-                         + sin( ( p.x * 0.6 - p.y * 1.4 ) * 2.7 - t * 1.7 ) * 0.2;
+                    return sin( dot( p, vec2( 0.83, 0.56 ) ) * 1.1 + t * 1.4 ) * 0.45
+                         + sin( dot( p, vec2( -0.47, 0.88 ) ) * 1.9 + t * 2.3 ) * 0.3
+                         + sin( dot( p, vec2( 0.31, -0.95 ) ) * 2.7 - t * 1.7 ) * 0.25;
                 }` )
             .replace( '#include <color_fragment>', `#include <color_fragment>
                 float w0 = wave( vWaveXZ, time );
-                float ripple = 0.5 + 0.5 * w0;
-                float cells = abs( sin( ( vWaveXZ.x * 2.3 + w0 * 2.0 ) ) * sin( ( vWaveXZ.y * 2.1 - w0 * 2.0 + time * 0.6 ) ) );
-                diffuseColor.rgb *= 0.86 + ripple * 0.22;
-                diffuseColor.rgb += vec3( 0.18, 0.2, 0.22 ) * pow( cells, 6.0 ) * ( 0.4 + 0.6 * ripple );` )
+                // Ripples and sparkle fade out with distance, where they would only alias into noise; the reflection stays.
+                float wFar = 1.0 - smoothstep( 80.0, 600.0, length( vViewPosition ) );
+                float ripple = 0.5 + 0.5 * w0 * wFar;
+                float cells = abs( sin( dot( vWaveXZ, vec2( 0.9, 0.44 ) ) * 2.3 + w0 * 2.0 ) * sin( dot( vWaveXZ, vec2( -0.38, 0.92 ) ) * 2.1 - w0 * 2.0 + time * 0.6 ) );
+                diffuseColor.rgb *= 0.93 + ripple * 0.09;
+                diffuseColor.rgb += vec3( 0.18, 0.2, 0.22 ) * pow( cells, 6.0 ) * ( 0.4 + 0.6 * ripple ) * wFar;` )
             .replace( '#include <emissivemap_fragment>', `#include <emissivemap_fragment>
                 if ( bioGlow > 0.001 ) {
                     // Bioluminescence: plankton light up along the ripple crests in drifting patches.
@@ -162,10 +164,11 @@ export function watery( material ) {
                 float eps = 0.35;
                 float wx = wave( vWaveXZ + vec2( eps, 0.0 ), time ) - w0;
                 float wz = wave( vWaveXZ + vec2( 0.0, eps ), time ) - w0;
-                normal = normalize( normal + vec3( -wx, 0.0, -wz ) * 0.9 );` );
+                normal = normalize( normal + vec3( -wx, 0.0, -wz ) * 0.35 * wFar );` );
     };
-    material.customProgramCacheKey = () => 'curved-water';
-    material.userData.patch = ( m ) => watery( curved( m ) );
+    material.customProgramCacheKey = () => tileWave ? 'tile-water' : 'curved-water';
+    const prevPatch = material.userData.patch;
+    material.userData.patch = tileWave ? ( m ) => watery( prevPatch ? prevPatch( m ) : m, true ) : ( m ) => watery( curved( m ) );
     return material;
 }
 
@@ -327,6 +330,8 @@ export const midTileMat = hazed( weathered( curved( new THREE.MeshLambertMateria
 export const coarseTileMat = hazed( weathered( curved( new THREE.MeshLambertMaterial( { vertexColors: true } ), edgeUniforms() ) ) );
 export const oceanMat = hazed( curved( new THREE.MeshLambertMaterial( { color: 0x2d4e80 } ) ) );
 export const planetTileMat = hazed( weathered( tiled( new THREE.MeshLambertMaterial( { vertexColors: true } ) ) ) );
+// The sea on heightfield tiles: the same ripples and reflection as voxel water, with wave coordinates from the tile.
+export const planetWaterMat = hazed( watery( tiled( new THREE.MeshLambertMaterial( { vertexColors: true, transparent: true, opacity: 0.86, depthWrite: false } ) ), true ) );
 export const bodyMat = hazed( weathered( holed( new THREE.MeshLambertMaterial( { vertexColors: true } ) ) ) );
 export const rockMat = hazed( new THREE.MeshLambertMaterial( { vertexColors: true } ) );
 export const instanceMat = hazed( new THREE.MeshLambertMaterial( { color: 0xffffff } ) );
