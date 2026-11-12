@@ -155,7 +155,7 @@ function lookAt( target ) {
     player.pitch = Math.max( -1.5, Math.min( 1.5, Math.atan2( f.y, Math.hypot( f.x, f.z ) ) ) );
 }
 
-function travel( kind, index = 0, approach = false ) {
+function travel( kind, index = 0, approach = false, spot = null ) {
     const sh = player.shell, stay = approach && kind === 'planet' && sh.planet && sh.body === index;
     if ( ! stay ) leaveShell();
     player.vel.set( 0, 0, 0 );
@@ -183,8 +183,18 @@ function travel( kind, index = 0, approach = false ) {
     } else if ( kind === 'planet' ) {
         const b = typeof index === 'object' ? index : space.nearestSystem( wp ).bodies[ index ];
         if ( ! b ) return;
-        go( approach ? closer( b.pos, space.surfaceRadius( b, wp ), 1.5, true ) : away( b.pos, wp, b.rings ? b.rings.outer * 1.25 : b.size * 2.6 ) );
-        lookAt( b.pos );
+        if ( approach && spot ) {
+            // Straight over the spot under the ring: the height above the ground halves with each click, down to a landing.
+            const alt = wp.distanceTo( b.pos ) - space.surfaceRadius( b, wp ), next = alt > 3 ? alt / 2 : 1.5;
+            const groundR = space.surfaceRadius( b, b.pos.clone().addScaledVector( spot, b.radius ) );
+            if ( next === 1.5 ) player.flying = false;
+            go( b.pos.clone().addScaledVector( spot, groundR + next ) );
+            lookAt( b.pos.clone().addScaledVector( spot, groundR ) );
+            if ( next === 1.5 ) player.pitch = -0.2;
+        } else {
+            go( approach ? closer( b.pos, space.surfaceRadius( b, wp ), 1.5, true ) : away( b.pos, wp, b.rings ? b.rings.outer * 1.25 : b.size * 2.6 ) );
+            lookAt( b.pos );
+        }
     } else if ( kind === 'rock' ) {
         const r = typeof index === 'object' ? index : space.nearestRock( wp );
         go( approach ? closer( r.pos, r.radius, 2, !! r.mesh ) : away( r.pos, wp, r.radius * 4 + 60 ) );
@@ -210,15 +220,23 @@ function travel( kind, index = 0, approach = false ) {
 function aimTarget() {
     const origin = camera.position.clone(), dir = new THREE.Vector3( 0, 0, -1 ).applyQuaternion( camera.quaternion );
     let best = null;
-    const test = ( pos, radius, kind, obj ) => {
+    const test = ( pos, radius, kind, obj, body = null ) => {
         const oc = pos.clone().sub( origin ), t = oc.dot( dir );
         if ( t < radius ) return;
         const miss = oc.lengthSq() - t * t;
         if ( miss > radius * radius ) return;
-        if ( ! best || t < best.t ) best = { t, kind, obj };
+        if ( best && t >= best.t ) return;
+        best = { t, kind, obj };
+        // For a world, the spot on its surface under the ring: where the ray meets its sphere, or the nearest
+        // point of the sphere to the ray when the ring overlaps the limb.
+        if ( body ) {
+            const r = body.size, inside = r * r - miss;
+            const p = inside > 0 ? origin.clone().addScaledVector( dir, t - Math.sqrt( inside ) ) : origin.clone().addScaledVector( dir, t );
+            best.spot = p.sub( pos ).normalize();
+        }
     };
     const p = new THREE.Vector3();
-    for ( const b of space.bodies ) test( b.pos, b.size * 1.08, 'planet', b );
+    for ( const b of space.bodies ) test( b.pos, b.size * 1.08, 'planet', b, b );
     for ( const sys of space.systems.values() ) test( sys.starPos, sys.starRadius * 1.3, 'star', sys );
     for ( const r of space.rocks ) test( r.pos, Math.max( r.radius * 1.6, 25 ), 'rock', r );
     for ( const sh of space.ships ) test( sh.group.getWorldPosition( p ), ( sh.cls === 'capital' ? 55 : sh.cls === 'medium' ? 24 : 12 ) * sh.voxel, 'ship', sh );
@@ -229,7 +247,7 @@ function aimTarget() {
 canvas.addEventListener( 'mousedown', ( e ) => {
     if ( e.button !== 0 || ! player.locked ) return;
     const hit = aimTarget();
-    if ( hit ) travel( hit.kind, hit.obj, true );
+    if ( hit ) travel( hit.kind, hit.obj, true, hit.spot );
 } );
 
 const NAV = { Digit1: [ 'planet', 0 ], Digit2: [ 'planet', 1 ], Digit3: [ 'planet', 2 ], Digit4: [ 'planet', 3 ], Digit5: [ 'planet', 4 ], Digit6: [ 'planet', 5 ], Digit7: [ 'planet', 6 ], Digit8: [ 'rock' ], Digit9: [ 'ship' ], Minus: [ 'station' ], Digit0: [ 'home' ] };
