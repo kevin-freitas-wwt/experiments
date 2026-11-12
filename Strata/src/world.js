@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CHUNK, HEIGHT, AIR, isSolid } from './blocks.js';
 import { terrainMaterials } from './materials.js';
+import { Detail } from './detail.js';
 
 const key = ( cx, cz ) => `${cx},${cz}`;
 const BATCH = 4;
@@ -20,6 +21,7 @@ export class World {
         this.batches = new Map();
         this.dirty = new Set();
         this.mats = terrainMaterials();
+        this.detail = new Detail( this );
     }
 
     // Chunks ahead of the facing direction are generated first; the queue is re-ranked when the view turns.
@@ -84,7 +86,7 @@ export class World {
         this.pending.delete( k );
         const near = ! this.terrain && this.center && Math.abs( data.cx - this.center.cx ) <= 1 && Math.abs( data.cz - this.center.cz ) <= 1;
         const born = near ? -1e9 : performance.now() / 1000;
-        this.chunks.set( k, { cx: data.cx, cz: data.cz, solid: data.solid, water: data.water, fade: born, blocks: data.blocks, biomes: data.biomes, born: performance.now() } );
+        this.chunks.set( k, { cx: data.cx, cz: data.cz, solid: data.solid, water: data.water, fade: born, blocks: data.blocks, biomes: data.biomes, objects: data.objects || [], born: performance.now() } );
         this.touch( data.cx, data.cz );
     }
 
@@ -106,12 +108,14 @@ export class World {
             const old = b.meshes[ part ];
             if ( old ) { this.scene.remove( old ); old.geometry.dispose(); b.meshes[ part ] = null; }
             if ( ! ni ) continue;
-            const pos = new Float32Array( nv * 3 ), col = new Uint8Array( nv * 3 ), nrm = new Int8Array( nv * 3 ), born = new Float32Array( nv ), idx = new Uint32Array( ni );
+            const pos = new Float32Array( nv * 3 ), col = new Uint8Array( nv * 3 ), nrm = new Int8Array( nv * 3 ), born = new Float32Array( nv ), idx = new Uint32Array( ni ), anc = new Int16Array( nv * 4 );
             let vo = 0, io = 0;
             for ( const c of members ) {
                 const p = c[ part ], n = p.pos.length / 3, ox = ( c.cx - b.bx * BATCH ) * CHUNK, oz = ( c.cz - b.bz * BATCH ) * CHUNK;
                 for ( let i = 0; i < n; i++ ) { pos[ ( vo + i ) * 3 ] = p.pos[ i * 3 ] + ox; pos[ ( vo + i ) * 3 + 1 ] = p.pos[ i * 3 + 1 ]; pos[ ( vo + i ) * 3 + 2 ] = p.pos[ i * 3 + 2 ] + oz; }
                 col.set( p.col, vo * 3 ); nrm.set( p.nrm, vo * 3 ); born.fill( c.fade, vo, vo + n );
+                // Anchors come chunk-local; the shader compares them in the world's block frame.
+                if ( p.anc ) for ( let i = 0; i < n; i++ ) { const a = ( vo + i ) * 4, w = p.anc[ i * 4 + 3 ]; anc[ a + 3 ] = w; if ( w ) { anc[ a ] = p.anc[ i * 4 ] + c.cx * CHUNK; anc[ a + 1 ] = p.anc[ i * 4 + 1 ]; anc[ a + 2 ] = p.anc[ i * 4 + 2 ] + c.cz * CHUNK; } }
                 for ( let i = 0; i < p.idx.length; i++ ) idx[ io + i ] = p.idx[ i ] + vo;
                 vo += n; io += p.idx.length;
             }
@@ -120,6 +124,7 @@ export class World {
             g.setAttribute( 'color', new THREE.BufferAttribute( col, 3, true ) );
             g.setAttribute( 'normal', new THREE.BufferAttribute( nrm, 3, true ) );
             g.setAttribute( 'born', new THREE.BufferAttribute( born, 1 ) );
+            g.setAttribute( 'anc', new THREE.BufferAttribute( anc, 4 ) );
             g.setIndex( new THREE.BufferAttribute( idx, 1 ) );
             g.computeBoundingSphere();
             const m = new THREE.Mesh( g, this.mats[ part ] );
@@ -143,6 +148,7 @@ export class World {
     }
 
     dispose() {
+        this.detail.dispose();
         this.pool.cancel( this.tag );
         this.pending.clear();
         this.inbox.length = 0;

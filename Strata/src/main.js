@@ -16,6 +16,7 @@ import { Sound } from './sound.js';
 import { Log } from './log.js';
 import { Signals } from './signals.js';
 import { nearestVent } from './volcano.js';
+import { prepareTrees } from './detail.js';
 
 const params = new URLSearchParams( location.search );
 const seedWord = params.get( 'seed' ) || randomWord();
@@ -94,6 +95,7 @@ const lavaLight = new THREE.PointLight( 0xff6a1a, 0, 2500, 1.2 );
 scene.add( sun, fill, hemi, ambient, moon, lavaLight );
 
 const pool = new Pool();
+prepareTrees( pool );
 // `home` is the free-space frame; the home world itself is a planet of the home system like any other.
 const home = new Shell( scene, pool, seed, radius );
 const world = home.world;
@@ -588,7 +590,7 @@ function frame() {
     const rawDt = timer.getDelta(), dt = Math.min( 0.05, rawDt );
     const worldPos = player.worldPos, homeLocal = home.toLocal( worldPos );
     const face = { x: -Math.sin( player.yaw ), z: -Math.cos( player.yaw ) };
-    if ( player.shell.planet || player.shell.interior ) { player.world.update( player.pos.x, player.pos.z, face.x, face.z ); player.world.absorb( 4 ); }
+    if ( player.shell.planet || player.shell.interior ) { player.world.update( player.pos.x, player.pos.z, face.x, face.z ); player.world.absorb( 4 ); player.world.detail.update( player.pos, pool ); }
     tickFades( Math.min( 0.5, rawDt ) ); // fades run on wall time so slow frames do not stretch them
     waterTime.value += dt;
     cloudTime.value += dt;

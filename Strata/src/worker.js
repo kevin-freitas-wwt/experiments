@@ -1,5 +1,6 @@
 import { fbm, ridged, hash2, fbm3, hash3 } from './noise.js';
 import { KINDS, surfaceAt, octavesFor, reliefOf } from './planet.js';
+import { treeOf, treeBlocks, rot90, STRUCTURES, structureOf, rasterize, colourStones, fineTree } from './structures.js';
 import { AIR, STONE, DIRT, GRASS, SAND, WATER, SNOW, LOG, LEAF, NEEDLE, GRAVEL, TUNDRA, CLAY, ICE, BASALT, LAVA, RUST, CLOUD,
     PLATE, PANEL, FLOOR, GLASS, LIGHT, CORE, DOOR, CHUNK, HEIGHT, SEA, PALETTE, isSolid, isLiquid, isOpaque, spawnOf } from './blocks.js';
 
@@ -91,36 +92,23 @@ function planetColumn( t ) {
 
 const DENSITY = [ 0, 0, 0.007, 0.08, 0, 0.001, 0.05, 0.012, 0, 0, 0, 0, 0, 0, 0, 0 ];
 
-function stampTree( vol, px, pz, h, biome, x, z, seed ) {
-    const r = hash2( x, z, seed + 77 );
-    const conifer = biome === 6 || biome === 7 || ( biome === 2 && r > 0.6 );
-    const set = ( dx, y, dz, b ) => {
-        const sx = px + dx, sz = pz + dz;
-        if ( sx < 0 || sz < 0 || sx >= P || sz >= P || y >= HEIGHT ) return;
+// Every voxel of a surface object carries its object's anchor (block coords in the chunk's padded frame) and
+// kind, so the mesh can drop those faces when the fine mesh stands in for them close up.
+function stampTree( vol, tag, px, pz, h, x, z, seed, biome, objects ) {
+    const t = treeOf( x, z, seed, biome ), id = objects.length + 1;
+    let any = false;
+    for ( const [ dx, dy, dz, b ] of treeBlocks( t.conifer, t.variant ) ) {
+        const [ rx, rz ] = rot90( dx, dz, t.rot ), sx = px + rx, sz = pz + rz, y = h + 1 + dy;
+        if ( sx < 0 || sz < 0 || sx >= P || sz >= P || y >= HEIGHT ) continue;
         const i = ( sx * P + sz ) * HEIGHT + y;
-        if ( vol[ i ] === AIR ) vol[ i ] = b;
-    };
-    if ( conifer ) {
-        const th = 6 + Math.floor( r * 4 );
-        for ( let y = 1; y <= th; y++ ) set( 0, h + y, 0, LOG );
-        for ( let dy = 2; dy <= th + 2; dy++ ) {
-            const rad = Math.max( 0, ( th + 2 - dy ) * 0.42 + ( dy % 2 ) * 0.5 );
-            const ri = Math.ceil( rad );
-            for ( let dx = -ri; dx <= ri; dx++ ) for ( let dz = -ri; dz <= ri; dz++ )
-                if ( dx * dx + dz * dz <= rad * rad + 0.3 ) set( dx, h + dy, dz, NEEDLE );
-        }
-    } else {
-        const th = 4 + Math.floor( r * 3 ), rad = 2.4 + r;
-        for ( let y = 1; y <= th; y++ ) set( 0, h + y, 0, LOG );
-        for ( let dy = -2; dy <= 3; dy++ ) for ( let dx = -3; dx <= 3; dx++ ) for ( let dz = -3; dz <= 3; dz++ ) {
-            const dd = dx * dx + dy * dy * 1.7 + dz * dz;
-            if ( dd <= rad * rad && hash2( x + dx, z + dz + dy * 31, seed + 9 ) > 0.12 ) set( dx, h + th + dy, dz, LEAF );
-        }
+        if ( vol[ i ] === AIR ) { vol[ i ] = b; tag[ i ] = id; any = true; }
     }
+    if ( any ) objects.push( { kind: 1, ax: px, ay: h + 1, az: pz, conifer: t.conifer, variant: t.variant, rot: t.rot } );
+    else objects.push( null );
 }
 
 function generate( cx, cz, seed, terrain ) {
-    const vol = new Uint8Array( P * P * HEIGHT );
+    const vol = new Uint8Array( P * P * HEIGHT ), tag = new Uint16Array( P * P * HEIGHT ), objects = [];
     const cols = new Array( P * P );
     const ox = cx * CHUNK - PAD, oz = cz * CHUNK - PAD;
     if ( terrain && terrain.interior ) {
@@ -130,7 +118,7 @@ function generate( cx, cz, seed, terrain ) {
             cols[ px * P + pz ] = { h: 1, biome: 14, sea: -1 };
             for ( let y = 0; y <= lay.H; y++ ) vol[ base + y ] = lay.blockAt( ox + px, y, oz + pz );
         }
-        return { vol, cols };
+        return { vol, tag, cols, objects };
     }
     const colAt = terrain && terrain.planet ? planetColumn( terrain ) : ( x, z, sd ) => ( { ...column( x, z, sd ), sea: SEA, liquid: WATER } );
     for ( let px = 0; px < P; px++ ) for ( let pz = 0; pz < P; pz++ ) {
@@ -141,41 +129,63 @@ function generate( cx, cz, seed, terrain ) {
         for ( let y = 0; y <= col.h; y++ ) vol[ base + y ] = surface( col.biome, col.h - y, x, z, seed );
         for ( let y = col.h + 1; y <= Math.min( col.sea, HEIGHT - 1 ); y++ ) vol[ base + y ] = col.liquid;
     }
+    // Structures first so trees never grow through them.
+    stampRuins( vol, tag, cols, colAt, cx, cz, seed, objects );
     const organic = ! terrain || ! terrain.planet || KINDS[ terrain.planet ].atmosphere;
+    // A clearing of a few blocks around every structure.
+    const clear = objects.filter( ( o ) => o && o.kind === 2 ).map( ( o ) => [ o.ax - 3, o.az - 3, o.ax + o.w + 3, o.az + o.d + 3 ] );
     if ( organic ) for ( let px = 0; px < P; px++ ) for ( let pz = 0; pz < P; pz++ ) {
         const col = cols[ px * P + pz ], x = ox + px, z = oz + pz;
-        if ( col.h > col.sea + 1 && hash2( x, z, seed + 99 ) < DENSITY[ col.biome ] ) stampTree( vol, px, pz, col.h, col.biome, x, z, seed );
+        if ( ! ( col.h > col.sea + 1 && hash2( x, z, seed + 99 ) < DENSITY[ col.biome ] ) ) continue;
+        if ( clear.some( ( c ) => px >= c[ 0 ] && px < c[ 2 ] && pz >= c[ 1 ] && pz < c[ 3 ] ) ) continue;
+        stampTree( vol, tag, px, pz, col.h, x, z, seed, col.biome, objects );
     }
-    stampRuins( vol, cols, cx, cz, seed );
-    return { vol, cols };
+    return { vol, tag, cols, objects };
 }
 
-// Ruins, sparse and seeded, on any solid ground: cairns on high or bare ground (a stone ring and a stack),
-// monoliths (a basalt pillar, one or two blocks square, nine to fourteen tall) and crashed hulls (a plate-and-
-// panel wreck seven long, half sunk, torn open) once in a few hundred chunks. Blocks only go into air.
-function stampRuins( vol, cols, cx, cz, seed ) {
+// Ruins, sparse and seeded, on any solid ground. Rare now: a cairn or a monolith once in many chunks, and once
+// in a few hundred a structure from structures.js (a colonnaded temple, a round tower, an arcade of arches),
+// set on the flattest ground near the chunk's middle, or a crashed hull. Blocks only go into air.
+function stampRuins( vol, tag, cols, colAt, cx, cz, seed, objects ) {
     const ox = cx * CHUNK - PAD, oz = cz * CHUNK - PAD;
-    const set = ( px, y, pz, b ) => {
+    const set = ( px, y, pz, b, id = 0 ) => {
         if ( px < 0 || pz < 0 || px >= P || pz >= P || y < 0 || y >= HEIGHT ) return;
         const i = ( px * P + pz ) * HEIGHT + y;
-        if ( vol[ i ] === AIR ) vol[ i ] = b;
+        if ( vol[ i ] === AIR ) { vol[ i ] = b; tag[ i ] = id; }
     };
     const land = ( px, pz ) => { const c = cols[ px * P + pz ]; return c && c.h > c.sea + 1 && c.biome !== 14 ? c : null; };
     for ( let px = 0; px < P; px++ ) for ( let pz = 0; pz < P; pz++ ) {
         const col = land( px, pz );
         if ( ! col ) continue;
         const x = ox + px, z = oz + pz, r = hash2( x, z, seed + 301 );
-        if ( r < 0.00012 && ( col.biome === 5 || col.biome === 6 || col.biome === 7 || col.biome === 15 || col.biome === 9 ) ) {
+        if ( r < 0.00003 && ( col.biome === 5 || col.biome === 6 || col.biome === 7 || col.biome === 15 || col.biome === 9 ) ) {
             const h = col.h, n = 2 + Math.floor( hash2( x, z, seed + 302 ) * 3 );
             for ( let dx = -1; dx <= 1; dx++ ) for ( let dz = -1; dz <= 1; dz++ ) if ( ( dx || dz ) && hash2( x + dx, z + dz, seed + 303 ) < 0.7 ) set( px + dx, h + 1, pz + dz, hash2( x + dx, z + dz, seed + 304 ) < 0.5 ? STONE : GRAVEL );
             for ( let y = 1; y <= n; y++ ) set( px, h + y, pz, STONE );
-        } else if ( r > 0.99997 ) {
+        } else if ( r > 0.999992 ) {
             const h = col.h, tall = 9 + Math.floor( hash2( x, z, seed + 305 ) * 6 ), wide = hash2( x, z, seed + 306 ) < 0.4 ? 2 : 1;
             for ( let dx = 0; dx < wide; dx++ ) for ( let dz = 0; dz < wide; dz++ ) for ( let y = -2; y <= tall; y++ ) set( px + dx, h + y, pz + dz, BASALT );
         }
     }
-    // One hull per chunk at most, and rarely: centred, so its seven blocks stay inside the padding.
-    if ( hash2( cx, cz, seed + 310 ) < 0.004 ) {
+    // Structures spill into neighbouring chunks, so each chunk also stamps those of its eight neighbours;
+    // the footprint's ground is read from the column function so every chunk agrees on the base.
+    for ( let ncx = cx - 1; ncx <= cx + 1; ncx++ ) for ( let ncz = cz - 1; ncz <= cz + 1; ncz++ ) {
+        if ( hash2( ncx, ncz, seed + 310 ) >= 0.0035 ) continue;
+        const type = STRUCTURES[ Math.floor( hash2( ncx, ncz, seed + 312 ) * STRUCTURES.length ) ], sseed = ( seed + ncx * 7919 + ncz * 104729 ) >>> 0;
+        const plan = structureOf( type, sseed ), gx0 = ncx * CHUNK + Math.floor( ( CHUNK - plan.w ) / 2 ), gz0 = ncz * CHUNK + Math.floor( ( CHUNK - plan.d ) / 2 );
+        let lo = 1e9, hi = -1e9, ok = true;
+        for ( let i = 0; i < plan.w && ok; i += 2 ) for ( let j = 0; j < plan.d; j += 2 ) {
+            const c = colAt( gx0 + i, gz0 + j, seed );
+            if ( ! ( c.h > c.sea + 1 ) || c.biome === 14 || c.biome === 16 ) { ok = false; break; }
+            lo = Math.min( lo, c.h ); hi = Math.max( hi, c.h );
+        }
+        if ( ! ok || hi - lo > 6 ) continue;
+        const base = Math.round( ( lo + hi ) / 2 ) + 1, id = objects.length + 1, x0 = gx0 - ox, z0 = gz0 - oz, { blk, X, Y, Z } = rasterize( plan, 1 );
+        for ( let i = 0; i < X; i++ ) for ( let j = 0; j < Y; j++ ) for ( let k = 0; k < Z; k++ ) { const b = blk[ ( i * Y + j ) * Z + k ]; if ( b ) set( x0 + i, base - 4 + j, z0 + k, b, id ); }
+        objects.push( { kind: 2, ax: x0, ay: base, az: z0, type, seed: sseed, w: plan.w, d: plan.d, h: plan.h, own: ncx === cx && ncz === cz } );
+    }
+    const roll = hash2( cx, cz, seed + 310 );
+    if ( roll > 0.9985 ) {
         const px = PAD + Math.floor( CHUNK / 2 ), pz = PAD + Math.floor( CHUNK / 2 ), col = land( px, pz );
         if ( col ) {
             const along = hash2( cx, cz, seed + 311 ) < 0.5, h = col.h - 1, hs = seed + cx * 7 + cz * 13;
@@ -190,6 +200,7 @@ function stampRuins( vol, cols, cx, cz, seed ) {
     }
 }
 
+const NO_ANC = [ 0, 0, 0, 0 ];
 const DIRS = [
     { n: [ 1, 0, 0 ], shade: 0.78, u: [ 0, 1, 0 ], v: [ 0, 0, 1 ] },
     { n: [ -1, 0, 0 ], shade: 0.78, u: [ 0, 0, 1 ], v: [ 0, 1, 0 ] },
@@ -202,10 +213,11 @@ const AO = [ 0.5, 0.68, 0.84, 1 ];
 
 class Builder {
     constructor() {
-        this.pos = []; this.col = []; this.nrm = []; this.idx = []; this.count = 0;
+        this.pos = []; this.col = []; this.nrm = []; this.idx = []; this.anc = []; this.count = 0;
     }
-    // A face of block (x,y,z) on side d, spanning w blocks along d.u and h along d.v.
-    quad( x, y, z, d, rgb, ao, w = 1, h = 1 ) {
+    // A face of block (x,y,z) on side d, spanning w blocks along d.u and h along d.v; `anc` is the owning
+    // object's anchor and kind (zeros for terrain).
+    quad( x, y, z, d, rgb, ao, w = 1, h = 1, anc = NO_ANC ) {
         const { n, u, v } = d;
         const cx = x + 0.5 + n[ 0 ] * 0.5 + ( u[ 0 ] * ( w - 1 ) + v[ 0 ] * ( h - 1 ) ) * 0.5;
         const cy = y + 0.5 + n[ 1 ] * 0.5 + ( u[ 1 ] * ( w - 1 ) + v[ 1 ] * ( h - 1 ) ) * 0.5;
@@ -215,6 +227,7 @@ class Builder {
             const [ a, b ] = corners[ i ];
             this.pos.push( cx + ( u[ 0 ] * a * w + v[ 0 ] * b * h ) * 0.5, cy + ( u[ 1 ] * a * w + v[ 1 ] * b * h ) * 0.5, cz + ( u[ 2 ] * a * w + v[ 2 ] * b * h ) * 0.5 );
             this.nrm.push( n[ 0 ], n[ 1 ], n[ 2 ] );
+            this.anc.push( anc[ 0 ], anc[ 1 ], anc[ 2 ], anc[ 3 ] );
             const f = AO[ ao[ i ] ];
             this.col.push( Math.min( 255, rgb[ 0 ] * f ), Math.min( 255, rgb[ 1 ] * f ), Math.min( 255, rgb[ 2 ] * f ) );
         }
@@ -226,16 +239,19 @@ class Builder {
     pack() {
         return {
             pos: new Float32Array( this.pos ), col: new Uint8Array( this.col ),
-            nrm: new Int8Array( this.nrm ), idx: new Uint32Array( this.idx ),
+            nrm: new Int8Array( this.nrm ), idx: new Uint32Array( this.idx ), anc: new Int16Array( this.anc ),
         };
     }
 }
 
 // Greedy mesher: per side and slice, faces with the same colour and an AO pattern constant along the
 // merge axis are joined into one quad. Per-block tone jitter lives in the shader so flats can merge.
-function mesh( vol, cx, cz, seed ) {
+function mesh( vol, tag, objects ) {
     const solid = new Builder(), water = new Builder();
     const at = ( x, y, z ) => ( y < 0 || y >= HEIGHT ) ? AIR : vol[ ( ( x + PAD ) * P + z + PAD ) * HEIGHT + y ];
+    const tagAt = ( x, y, z ) => tag[ ( ( x + PAD ) * P + z + PAD ) * HEIGHT + y ];
+    // Anchors in chunk-local blocks (the padded frame's origin is PAD blocks before the chunk's).
+    const ancs = objects.map( ( o ) => o ? [ o.ax - PAD, o.ay, o.az - PAD, o.kind ] : NO_ANC );
     const occ = ( x, y, z ) => isOpaque( at( x, y, z ) ) ? 1 : 0;
     let yMax = 0;
     for ( let i = 0; i < vol.length; i++ ) if ( vol[ i ] ) { const y = i % HEIGHT; if ( y > yMax ) yMax = y; }
@@ -267,10 +283,11 @@ function mesh( vol, cx, cz, seed ) {
                         const cc = occ( nx + d.u[ 0 ] * ca + d.v[ 0 ] * cb, ny + d.u[ 1 ] * ca + d.v[ 1 ] * cb, nz + d.u[ 2 ] * ca + d.v[ 2 ] * cb );
                         ao[ i ] = s1 && s2 ? 0 : 3 - ( s1 + s2 + cc );
                     }
-                    face = { to: solid, rgb: [ base[ 0 ] * d.shade, base[ 1 ] * d.shade, base[ 2 ] * d.shade ], ao: ao[ 0 ] | ao[ 1 ] << 2 | ao[ 2 ] << 4 | ao[ 3 ] << 6, aov: ao, dy: 0,
+                    const id = tagAt( x, y, z );
+                    face = { to: solid, rgb: [ base[ 0 ] * d.shade, base[ 1 ] * d.shade, base[ 2 ] * d.shade ], ao: ao[ 0 ] | ao[ 1 ] << 2 | ao[ 2 ] << 4 | ao[ 3 ] << 6, aov: ao, dy: 0, id, anc: id ? ancs[ id - 1 ] : NO_ANC,
                         mu: ao[ 0 ] === ao[ 1 ] && ao[ 3 ] === ao[ 2 ], mv: ao[ 0 ] === ao[ 3 ] && ao[ 1 ] === ao[ 2 ] };
                 }
-                if ( face ) { face.key = ( ( src8( face.rgb[ 0 ] ) * 256 + src8( face.rgb[ 1 ] ) ) * 256 + src8( face.rgb[ 2 ] ) ) * 256 + face.ao + ( face.to === water ? 1e10 : 0 ); cells[ a * H + b ] = face; }
+                if ( face ) { face.key = ( ( src8( face.rgb[ 0 ] ) * 256 + src8( face.rgb[ 1 ] ) ) * 256 + src8( face.rgb[ 2 ] ) ) * 256 + face.ao + ( face.to === water ? 1e10 : 0 ) + ( face.id || 0 ) * 2e10; cells[ a * H + b ] = face; }
             }
             for ( let a = 0; a < W; a++ ) for ( let b = 0; b < H; b++ ) {
                 const f = cells[ a * H + b ];
@@ -280,7 +297,7 @@ function mesh( vol, cx, cz, seed ) {
                 if ( f.mv ) outer: for ( ; b + h < H; h++ ) for ( let i = 0; i < w; i++ ) { const g = cells[ ( a + i ) * H + b + h ]; if ( ! g || g.key !== f.key ) break outer; }
                 for ( let i = 0; i < w; i++ ) for ( let j = 0; j < h; j++ ) cells[ ( a + i ) * H + b + j ] = null;
                 p[ axis ] = s; p[ ua ] = a; p[ va ] = b;
-                f.to.quad( p[ 0 ], p[ 1 ] + f.dy, p[ 2 ], d, f.rgb, f.aov || [ 3, 3, 3, 3 ], w, h );
+                f.to.quad( p[ 0 ], p[ 1 ] + f.dy, p[ 2 ], d, f.rgb, f.aov || [ 3, 3, 3, 3 ], w, h, f.anc );
             }
         }
     }
@@ -324,6 +341,57 @@ function meshVolume( sx, sy, sz, cell ) {
         }
     }
     return b.pack();
+}
+
+// Greedy mesh of a colour volume (three bytes per cell, zero for empty) in cell units, origin shifted by
+// (ox, oy, oz) cells: the fine meshes of trees and structures, scaled down to a tenth on the main thread.
+function greedyColour( col, X, Y, Z, ox, oy, oz ) {
+    const b = new Builder(), size = [ X, Y, Z ], p = [ 0, 0, 0 ];
+    const idx = ( x, y, z ) => ( x < 0 || y < 0 || z < 0 || x >= X || y >= Y || z >= Z ) ? -1 : ( ( x * Y + y ) * Z + z ) * 3;
+    const filled = ( x, y, z ) => { const i = idx( x, y, z ); return i >= 0 && ( col[ i ] | col[ i + 1 ] | col[ i + 2 ] ) ? 1 : 0; };
+    const corners = [ [ -1, -1 ], [ 1, -1 ], [ 1, 1 ], [ -1, 1 ] ];
+    for ( const d of DIRS ) {
+        const axis = d.n.findIndex( ( c ) => c !== 0 ), ua = d.u.findIndex( ( c ) => c !== 0 ), va = d.v.findIndex( ( c ) => c !== 0 );
+        const W = size[ ua ], H = size[ va ], cells = new Array( W * H );
+        for ( let s = 0; s < size[ axis ]; s++ ) {
+            cells.fill( null );
+            for ( let a = 0; a < W; a++ ) for ( let bb = 0; bb < H; bb++ ) {
+                p[ axis ] = s; p[ ua ] = a; p[ va ] = bb;
+                const [ x, y, z ] = p, i = idx( x, y, z );
+                if ( ! ( col[ i ] | col[ i + 1 ] | col[ i + 2 ] ) ) continue;
+                const nx = x + d.n[ 0 ], ny = y + d.n[ 1 ], nz = z + d.n[ 2 ];
+                if ( filled( nx, ny, nz ) ) continue;
+                const ao = [ 0, 0, 0, 0 ];
+                for ( let c = 0; c < 4; c++ ) {
+                    const [ ca, cb ] = corners[ c ];
+                    const s1 = filled( nx + d.u[ 0 ] * ca, ny + d.u[ 1 ] * ca, nz + d.u[ 2 ] * ca ), s2 = filled( nx + d.v[ 0 ] * cb, ny + d.v[ 1 ] * cb, nz + d.v[ 2 ] * cb );
+                    const cc = filled( nx + d.u[ 0 ] * ca + d.v[ 0 ] * cb, ny + d.u[ 1 ] * ca + d.v[ 1 ] * cb, nz + d.u[ 2 ] * ca + d.v[ 2 ] * cb );
+                    ao[ c ] = s1 && s2 ? 0 : 3 - ( s1 + s2 + cc );
+                }
+                const rgb = [ col[ i ] * d.shade, col[ i + 1 ] * d.shade, col[ i + 2 ] * d.shade ], aok = ao[ 0 ] | ao[ 1 ] << 2 | ao[ 2 ] << 4 | ao[ 3 ] << 6;
+                cells[ a * H + bb ] = { rgb, ao, key: ( ( col[ i ] * 256 + col[ i + 1 ] ) * 256 + col[ i + 2 ] ) * 256 + aok, mu: ao[ 0 ] === ao[ 1 ] && ao[ 3 ] === ao[ 2 ], mv: ao[ 0 ] === ao[ 3 ] && ao[ 1 ] === ao[ 2 ] };
+            }
+            for ( let a = 0; a < W; a++ ) for ( let bb = 0; bb < H; bb++ ) {
+                const f = cells[ a * H + bb ];
+                if ( ! f ) continue;
+                let w = 1, h = 1;
+                while ( f.mu && a + w < W && cells[ ( a + w ) * H + bb ] && cells[ ( a + w ) * H + bb ].key === f.key ) w++;
+                if ( f.mv ) outer: for ( ; bb + h < H; h++ ) for ( let i = 0; i < w; i++ ) { const g = cells[ ( a + i ) * H + bb + h ]; if ( ! g || g.key !== f.key ) break outer; }
+                for ( let i = 0; i < w; i++ ) for ( let j = 0; j < h; j++ ) cells[ ( a + i ) * H + bb + j ] = null;
+                p[ axis ] = s; p[ ua ] = a; p[ va ] = bb;
+                b.quad( p[ 0 ] - ox, p[ 1 ] - oy, p[ 2 ] - oz, d, f.rgb, f.ao, w, h );
+            }
+        }
+    }
+    return b.pack();
+}
+
+const FINE = 10;
+
+function detail( data ) {
+    if ( data.what === 'tree' ) { const v = fineTree( data.conifer, data.variant, FINE ); return greedyColour( v.col, v.X, v.Y, v.Z, v.ox, v.oy, v.oz ); }
+    const plan = structureOf( data.kind, data.seed ), v = colourStones( rasterize( plan, FINE ), FINE, data.seed );
+    return greedyColour( v.col, v.X, v.Y, v.Z, v.ox, v.oy, v.oz );
 }
 
 // Heightfield tile. On the home world a flat grid; with `terrain` (a planet) the grid is gnomonic in the
@@ -653,12 +721,15 @@ self.onmessage = ( { data } ) => {
     if ( type === 'tile' ) { const t = tile( data ); return self.postMessage( { ...data, ...t }, buffersOf( t ) ); }
     if ( type === 'body' ) { const b = body( data ); return self.postMessage( { ...data, ...b }, buffersOf( b ) ); }
     if ( type === 'patch' ) { const b = patch( data ); return self.postMessage( { ...data, ...b }, buffersOf( b ) ); }
+    if ( type === 'detail' ) { const r = detail( data ); return self.postMessage( { ...data, ...r }, buffersOf( r ) ); }
     if ( type === 'rock' ) { const r = rock( data ); return self.postMessage( { ...data, ...r }, buffersOf( r ) ); }
     if ( type === 'ship' ) { const r = ship( data ); return self.postMessage( { ...data, ...r }, buffersOf( r ) ); }
     if ( type === 'station' ) { const r = station( data ); return self.postMessage( { ...data, ...r }, buffersOf( r ) ); }
     const { cx, cz, seed } = data;
-    const { vol, cols } = generate( cx, cz, seed, data.terrain );
-    const { solid, water } = mesh( vol, cx, cz, seed );
+    const { vol, tag, cols, objects } = generate( cx, cz, seed, data.terrain );
+    const { solid, water } = mesh( vol, tag, objects );
     const { blocks, biomes } = inner( vol, cols );
-    self.postMessage( { ...data, solid, water, blocks, biomes }, [ ...buffersOf( solid ), ...buffersOf( water ), blocks.buffer, biomes.buffer ] );
+    // Only objects anchored inside the chunk proper are reported, so each is listed once across its neighbours.
+    const own = objects.filter( ( o ) => o && ( o.kind === 2 ? o.own : o.ax >= PAD && o.ax < PAD + CHUNK && o.az >= PAD && o.az < PAD + CHUNK ) ).map( ( o ) => ( { ...o, ax: o.ax - PAD, az: o.az - PAD } ) );
+    self.postMessage( { ...data, solid, water, blocks, biomes, objects: own }, [ ...buffersOf( solid ), ...buffersOf( water ), blocks.buffer, biomes.buffer ] );
 };

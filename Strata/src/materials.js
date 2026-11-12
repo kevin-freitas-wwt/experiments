@@ -213,12 +213,40 @@ export function fading( material, die ) {
     return material;
 }
 
+// Near swap: object voxels (trees, ruins) carry their anchor and kind in `anc`; within nearR of the eye (both
+// in the world's own block frame) trees are dropped for their fine meshes, and a structure is dropped once
+// its fine mesh is ready and listed in nearStruct.
+export function nearSwap( material, near ) {
+    const prev = material.onBeforeCompile || ( () => {} ), prevKey = material.customProgramCacheKey;
+    material.onBeforeCompile = ( shader ) => {
+        prev( shader );
+        shader.uniforms.nearEye = near.eye; shader.uniforms.nearR = near.r; shader.uniforms.nearStruct = near.struct; shader.uniforms.nearN = near.n;
+        shader.vertexShader = shader.vertexShader
+            .replace( '#include <common>', '#include <common>\nattribute vec4 anc; uniform vec3 nearEye; uniform float nearR; uniform vec3 nearStruct[ 6 ]; uniform int nearN; varying float vHide;' )
+            .replace( '#include <begin_vertex>', `#include <begin_vertex>
+                vHide = 0.0;
+                if ( anc.w > 0.5 ) {
+                    if ( anc.w < 1.5 ) vHide = distance( anc.xyz + vec3( 0.5, 0.0, 0.5 ), nearEye ) < nearR ? 1.0 : 0.0;
+                    else for ( int i = 0; i < 6; i++ ) if ( i < nearN && distance( nearStruct[ i ], anc.xyz ) < 0.5 ) vHide = 1.0;
+                }` );
+        shader.fragmentShader = shader.fragmentShader
+            .replace( '#include <common>', '#include <common>\nvarying float vHide;' )
+            .replace( '#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif ( vHide > 0.5 ) discard;' );
+    };
+    material.customProgramCacheKey = () => prevKey.call( material ) + '-near';
+    return material;
+}
+
+export function nearUniforms() {
+    return { eye: { value: new THREE.Vector3( 1e9, 1e9, 1e9 ) }, r: { value: 0 }, struct: { value: Array.from( { length: 6 }, () => new THREE.Vector3() ) }, n: { value: 0 } };
+}
+
 // One solid and one water material per world, sharing that world's fade-out uniforms.
 export function terrainMaterials() {
-    const die = { dieAt: { value: -1 }, dieDur: { value: 1 } };
+    const die = { dieAt: { value: -1 }, dieDur: { value: 1 } }, near = nearUniforms();
     return {
-        die,
-        solid: hazed( weathered( fading( curved( new THREE.MeshLambertMaterial( { vertexColors: true } ), null, true ), die ) ) ),
+        die, near,
+        solid: hazed( weathered( fading( nearSwap( curved( new THREE.MeshLambertMaterial( { vertexColors: true } ), null, true ), near ), die ) ) ),
         water: hazed( fading( watery( curved( new THREE.MeshLambertMaterial( { vertexColors: true, transparent: true, opacity: 0.86, depthWrite: false } ) ) ), die ) ),
     };
 }
@@ -350,6 +378,7 @@ export const planetTileMat = hazed( weathered( tiled( new THREE.MeshLambertMater
 export const planetWaterMat = hazed( watery( tiled( new THREE.MeshLambertMaterial( { vertexColors: true, transparent: true, opacity: 0.86, depthWrite: false } ) ), true ) );
 export const bodyMat = hazed( weathered( holed( new THREE.MeshLambertMaterial( { vertexColors: true } ) ) ) );
 export const rockMat = hazed( new THREE.MeshLambertMaterial( { vertexColors: true } ) );
+export const detailMat = hazed( weathered( new THREE.MeshLambertMaterial( { vertexColors: true } ) ) );
 export const instanceMat = hazed( new THREE.MeshLambertMaterial( { color: 0xffffff } ) );
 
 const fades = [];
