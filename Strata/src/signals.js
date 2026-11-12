@@ -113,7 +113,8 @@ export class Signals {
         // Bearing: angle from the view direction, split into turn and climb, so the line reads like a compass call.
         const to = pos.clone().sub( camera.position ).normalize();
         const fwd = new THREE.Vector3( 0, 0, -1 ).applyQuaternion( camera.quaternion );
-        const right = new THREE.Vector3().crossVectors( fwd, up ).normalize();
+        const right = new THREE.Vector3().crossVectors( fwd, up );
+        if ( right.lengthSq() < 1e-6 ) right.set( 1, 0, 0 ).applyQuaternion( camera.quaternion ); else right.normalize();
         const turn = Math.atan2( to.dot( right ), to.dot( fwd ) ) * 180 / Math.PI, climb = Math.asin( Math.max( -1, Math.min( 1, to.dot( up ) ) ) ) * 180 / Math.PI;
         const dist = d < 1000 ? `${d.toFixed( 0 )} m` : d < 100000 ? `${( d / 1000 ).toFixed( 1 )} km` : `${( d / 1000 ).toFixed( 0 )} km`;
         const dirText = Math.abs( turn ) < 6 ? 'ahead' : `${Math.abs( turn ).toFixed( 0 )}° ${turn > 0 ? 'right' : 'left'}`;

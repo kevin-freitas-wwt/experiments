@@ -73,7 +73,7 @@ export function octavesFor( radius, base ) {
 export function surfaceAt( kind, k, v, seed, radius, octaves ) {
     let e = fbm3( v[ 0 ] * k.freq + 10, v[ 1 ] * k.freq, v[ 2 ] * k.freq, seed, octaves );
     let vent = 0;
-    if ( k.vents ) {
+    if ( k.vents && radius >= 8000 ) {
         vent = ventField( v, seed );
         const cone = smoothstep( VENT_RIM, VENT_CRATER - 0.01, vent );
         e += cone * 0.45 - smoothstep( VENT_CRATER - 0.01, VENT_CRATER + 0.04, vent ) * 0.14;

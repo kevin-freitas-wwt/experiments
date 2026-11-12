@@ -84,7 +84,7 @@ function planetColumn( t ) {
         let h = Math.round( cosA * floor - t.zero );
         if ( wet ) h = Math.min( h, sea - 2 );
         h = Math.max( 1, Math.min( HEIGHT - 12, h ) );
-        return { h, biome, sea, liquid: t.planet === 'ember' ? LAVA : t.planet === 'icy' ? ICE : WATER };
+        return { h, biome, sea, liquid: t.planet === 'ember' || t.planet === 'gas' ? LAVA : t.planet === 'icy' ? ICE : WATER };
     };
 }
 
@@ -160,7 +160,7 @@ function stampRuins( vol, cols, cx, cz, seed ) {
         if ( vol[ i ] === AIR ) vol[ i ] = b;
     };
     const land = ( px, pz ) => { const c = cols[ px * P + pz ]; return c && c.h > c.sea + 1 && c.biome !== 14 ? c : null; };
-    for ( let px = PAD; px < P - PAD; px++ ) for ( let pz = PAD; pz < P - PAD; pz++ ) {
+    for ( let px = 0; px < P; px++ ) for ( let pz = 0; pz < P; pz++ ) {
         const col = land( px, pz );
         if ( ! col ) continue;
         const x = ox + px, z = oz + pz, r = hash2( x, z, seed + 301 );
@@ -346,7 +346,7 @@ function tile( { x0, z0, size, step, seed, terrain } ) {
             bedDepth = wet ? seaR - Math.max( seaR - 14, radius + e * reliefOf( k, radius ) ) : 0;
             pos[ i * 3 ] = d[ 0 ] * rr; pos[ i * 3 + 1 ] = d[ 1 ] * rr; pos[ i * 3 + 2 ] = d[ 2 ] * rr;
             c = { biome };
-            liquid = terrain.planet === 'ember' ? LAVA : terrain.planet === 'icy' ? ICE : WATER;
+            liquid = terrain.planet === 'ember' || terrain.planet === 'gas' ? LAVA : terrain.planet === 'icy' ? ICE : WATER;
         } else {
             c = column( x, z, seed );
             wet = c.h <= SEA;

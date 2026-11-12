@@ -192,7 +192,7 @@ function travel( kind, index = 0, approach = false ) {
         lookAt( b.pos );
     } else if ( kind === 'rock' ) {
         const r = typeof index === 'object' ? index : space.nearestRock( wp );
-        go( approach ? closer( r.pos, r.radius, 2, true ) : away( r.pos, wp, r.radius * 4 + 60 ) );
+        go( approach ? closer( r.pos, r.radius, 2, !! r.mesh ) : away( r.pos, wp, r.radius * 4 + 60 ) );
         lookAt( r.pos );
     } else if ( kind === 'ship' ) {
         const sh = typeof index === 'object' ? index : space.nearestShip( wp );
@@ -445,7 +445,8 @@ function enterInterior( vessel ) {
 
 function exitInterior() {
     const shell = player.shell, vessel = shell.vessel;
-    const lock = space.airlockPoint( vessel ), centre = vessel.group.getWorldPosition( new THREE.Vector3() );
+    const centre = vessel.group.getWorldPosition( new THREE.Vector3() );
+    const lock = vessel.airlock ? space.airlockPoint( vessel ) : centre.clone().add( new THREE.Vector3( 0, 14 * vessel.voxel, 0 ) );
     const out = lock.clone().sub( centre ).normalize();
     player.shell = home;
     shell.dispose();
@@ -545,7 +546,6 @@ function manageShells( dt ) {
     }
     hole.r0.value = r0; hole.r1.value = r1;
     if ( player.shell.radial ) {
-    } else if ( player.shell.radial ) {
         const rk = player.shell.rock;
         if ( ! rk.mesh || player.pos.length() > rk.radius * 3 + 80 ) leaveShell();
         return;
@@ -585,6 +585,7 @@ function frame() {
     lastPos.copy( worldPos );
     // Bodies spin and moons orbit before the player and camera are placed, so a frame riding a planet is not a frame behind it.
     space.update( dt, camera.position, skyMat.uniforms.space.value );
+    player.frame++; // bodies moved: the cached world position is stale
     if ( ! pose ) { manageShells( dt ); player.step( dt, space ); crumbs.step( home.toLocal( player.worldPos ) ); }
     else player.placeCamera();
     if ( camera.position.length() > 50000 ) {
@@ -655,7 +656,7 @@ function frame() {
         wx.snowLine.value = b.kind === 'lush' ? relief * ( 0.42 - k.seaLevel ) : 1e9; wx.season.value = relief * 0.1 * Math.sin( season * Math.PI * 2 ); wx.polar.value = relief * 0.45; wx.soft.value = Math.max( 20, relief * 0.04 );
         if ( b.cloud && ! b.decks && hazeBody.d < b.cloud.radius ) {
             overhead = cloudAt( { cloud: b.cloud }, b.group.worldToLocal( V_A.copy( camera.position ) ).normalize(), undefined, true );
-            const lat = V_A.dot( wx.axis.value ), line = wx.snowLine.value + wx.season.value * lat - wx.polar.value * lat * lat;
+            const lat = V_A.y, line = wx.snowLine.value + wx.season.value * lat - wx.polar.value * lat * lat;
             cold = b.kind === 'icy' || hazeBody.d - wx.r.value > line;
         }
     } else { wx.snowLine.value = 1e9; inAir = false; }
@@ -738,11 +739,12 @@ function frame() {
             seen.elev = elev;
             if ( onBody.orbit ) {
                 const host = onBody.orbit.host, he = V_A.copy( host.pos ).sub( worldPos ).normalize().dot( skyUpNow );
-                if ( seen.hostElev !== null && seen.hostElev < -0.02 && he >= 0.02 ) log.moment( `rise-${onBody.system.key}-${onBody.name}`, `${host.name} rises over ${onBody.name}`, `${( host.size / 1000 ).toFixed( 0 )} km across, ${fmtDist( host.pos.distanceTo( worldPos ) )} away`, shareUrl() );
+                const below = he < -0.02 ? true : he >= 0.02 ? false : seen.hostBelow;
+                if ( seen.hostBelow === true && below === false ) log.moment( `rise-${onBody.system.key}-${onBody.name}`, `${host.name} rises over ${onBody.name}`, `${( host.size / 1000 ).toFixed( 0 )} km across, ${fmtDist( host.pos.distanceTo( worldPos ) )} away`, shareUrl() );
                 else if ( onBody.orbit.locked && he > 0.25 ) log.moment( `hangs-${onBody.system.key}-${onBody.name}`, `${host.name} hangs over ${onBody.name}`, `tidally locked: it never sets from here`, shareUrl() );
-                seen.hostElev = he;
-            } else seen.hostElev = null;
-        } else { seen.elev = null; seen.hostElev = null; }
+                seen.hostElev = he; seen.hostBelow = below;
+            } else { seen.hostElev = null; seen.hostBelow = null; }
+        } else { seen.elev = null; seen.hostElev = null; seen.hostBelow = null; }
         if ( sp >= 0.99 && ! seen.inSpace ) { seen.inSpace = true; const n = space.nearest( worldPos ); if ( n ) log.moment( `space-${n.name}`, 'Into the black', `${fmtDist( Math.max( 0, n.d ) )} above ${n.name}`, shareUrl() ); }
         if ( sp < 0.5 ) seen.inSpace = false;
         let inRings = null;

@@ -25,9 +25,10 @@ export class World {
     // Chunks ahead of the facing direction are generated first; the queue is re-ranked when the view turns.
     priority( cx, cz, dx, dz ) {
         const d = Math.hypot( dx, dz );
-        if ( d < 0.5 ) return -1;
+        const base = this.terrain ? -1000 : 0;
+        if ( d < 0.5 ) return base - 1;
         const cos = ( dx * this.face.x + dz * this.face.z ) / d;
-        return d * d * ( 1.25 - 0.95 * cos ) + ( this.terrain ? -1000 : 0 );
+        return d * d * ( 1.25 - 0.95 * cos ) + base;
     }
 
     update( x, z, fx = 0, fz = 0 ) {

@@ -70,7 +70,7 @@ body {
 #prompt:empty { display: none; }
 
 #signal {
-    bottom: 22px;
+    bottom: 50px;
     color: #ffb46a;
     font-family: var(--mono);
     font-size: 11px;

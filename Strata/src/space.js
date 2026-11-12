@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { hash2 } from './noise.js';
 import { bodyMat, rockMat, instanceMat, fadeIn, hazed } from './materials.js';
 import { addClouds } from './clouds.js';
-import { addAuroras } from './weather.js';
+import { addAuroras, AURORA_MATS } from './weather.js';
 import { makeSignals } from './signals.js';
 import { addPlumes } from './volcano.js';
 import { StarField } from './starfield.js';
@@ -278,7 +278,7 @@ class System {
                 i, cls, host, system: this, group: new THREE.Group(), mesh: null, voxel, speed, seed: this.seed * 7 + i,
                 orbitR: ( host.size || host.radius ) * ( 1.35 + this.rnd( i, 40 ) * 0.9 ), angle: this.rnd( i, 41 ) * Math.PI * 2, tilt: ( this.rnd( i, 42 ) - 0.5 ) * 1.2,
             };
-            ship.omega = ship.speed / ship.orbitR;
+            ship.omega = ship.speed / ship.orbitR; ship.cruise = ship.speed;
             // Traffic: a ship orbits for a while, then transfers (straight and fast) to a station to dock or to
             // another world, where it may settle into a low pass a few kilometres over the ground.
             ship.mode = 'orbit'; ship.t = this.rnd( i, 47 ) * 120; ship.legs = 0; ship.target = new THREE.Vector3();
@@ -332,6 +332,7 @@ class System {
         this.starBall.position.sub( delta );
         for ( const b of this.bodies ) { b.pos.sub( delta ); b.group.position.sub( delta ); }
         for ( const rg of this.rings ) rg.rebase( delta );
+        for ( const s of this.ships ) s.group.position.sub( delta ); // a ship in transfer integrates its own position
         for ( const r of this.rocks ) { r.pos.sub( delta ); if ( r.mesh ) { r.mesh.position.sub( delta ); r.frame.position.sub( delta ); } }
         this.rockDirty = true;
     }
@@ -340,7 +341,7 @@ class System {
         this.disposed = true;
         this.scene.remove( this.star, this.starBall, this.rockFar );
         for ( const rg of this.rings ) rg.dispose();
-        for ( const b of this.bodies ) { this.scene.remove( b.group ); b.group.traverse( ( o ) => o.geometry && o.geometry.dispose() ); for ( const g of b.geos.values() ) g.dispose(); }
+        for ( const b of this.bodies ) { if ( b.aurora ) { const i = AURORA_MATS.indexOf( b.aurora ); if ( i >= 0 ) AURORA_MATS.splice( i, 1 ); } this.scene.remove( b.group ); b.group.traverse( ( o ) => o.geometry && o.geometry.dispose() ); for ( const g of b.geos.values() ) g.dispose(); }
         for ( const r of this.rocks ) if ( r.mesh ) { this.scene.remove( r.mesh, r.frame ); r.mesh.geometry.dispose(); }
         for ( const v of [ ...this.ships, ...this.stations ] ) { this.scene.remove( v.group ); v.group.traverse( ( o ) => o.geometry && o.geometry.dispose() ); }
     }
@@ -473,6 +474,7 @@ export class Space {
         }
         const local = body.group.worldToLocal( SCRATCH.copy( camPos ) ).normalize();
         const ang = Math.min( 0.5, Math.max( 0.025, alt / body.radius * 2.2 + 0.015 ) );
+        const centre = local.clone(); // SCRATCH is reused long before the worker answers
         const p = body.patch;
         if ( p && p.userData.center.angleTo( local ) < p.userData.ang * 0.35 && Math.abs( Math.log( ang / p.userData.ang ) ) < 0.3 ) return;
         const stamp = ++body.patchWant;
@@ -485,7 +487,7 @@ export class Space {
             g.computeVertexNormals();
             g.computeBoundingSphere();
             const m = new THREE.Mesh( g, bodyMat );
-            m.userData.center = local.clone();
+            m.userData.center = centre;
             m.userData.ang = ang;
             const old = body.patch;
             body.patch = m;
@@ -548,7 +550,7 @@ export class Space {
             const R = low ? host.size + reliefOf( SURFACE[ host.kind ], host.radius ) + 2000 + rnd( 7 ) * 4000 : host.size * ( 1.35 + rnd( 7 ) * 0.9 );
             let tilt = ( rnd( 8 ) - 0.5 ) * 1.2;
             if ( host === standing && this.standingDir ) tilt = Math.atan2( this.standingDir.y, this.standingDir.z );
-            s.next = { host, orbitR: R, tilt, angle: rnd( 9 ) * Math.PI * 2, speed: low ? 180 + rnd( 10 ) * 260 : s.speed };
+            s.next = { host, orbitR: R, tilt, angle: rnd( 9 ) * Math.PI * 2, speed: low ? 180 + rnd( 10 ) * 260 : ( s.cruise || s.speed ) };
             s.mode = 'transfer'; s.dockAt = null;
             return;
         }
@@ -572,7 +574,7 @@ export class Space {
         s.group.lookAt( TRAFFIC_A.copy( s.group.position ).addScaledVector( TRAFFIC_B, 100 ) );
         if ( s.t > 40 + rnd( 11 ) * 60 ) {
             const host = s.dockAt.host;
-            s.next = { host, orbitR: host.size * ( 1.35 + rnd( 12 ) * 0.9 ), tilt: ( rnd( 13 ) - 0.5 ) * 1.2, angle: rnd( 14 ) * Math.PI * 2, speed: s.speed };
+            s.next = { host, orbitR: host.size * ( 1.35 + rnd( 12 ) * 0.9 ), tilt: ( rnd( 13 ) - 0.5 ) * 1.2, angle: rnd( 14 ) * Math.PI * 2, speed: s.cruise || s.speed };
             s.dockAt = null; s.mode = 'transfer'; s.t = 0; s.legs++;
         }
     }
@@ -655,6 +657,7 @@ export class Space {
                     const sl = b.cloud.mat.uniforms.sunLocal.value.copy( sys.starPos ).sub( b.pos ).normalize().applyQuaternion( TMPQ.copy( b.group.quaternion ).invert() );
                     if ( b.decks ) for ( const deck of b.decks ) deck.mat.uniforms.sunLocal.value.copy( sl );
                     if ( b.aurora ) b.aurora.uniforms.sunLocal.value.copy( sl );
+                    if ( b.plumes ) b.plumes.material.uniforms.sunLocal.value.copy( sl );
                     // A shell's far side must not paint over what lies inside it: outside you see only the
                     // outer faces, inside only the underside.
                     const dc = camPos.distanceTo( b.pos );

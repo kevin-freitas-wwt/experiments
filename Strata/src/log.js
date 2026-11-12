@@ -8,6 +8,7 @@ export class Log {
         this.seedWord = seedWord; this.toastEl = toastEl; this.listEl = listEl; this.countEl = countEl;
         this.entries = [];
         try { this.entries = JSON.parse( localStorage.getItem( KEY ) || '[]' ); } catch {}
+        if ( ! Array.isArray( this.entries ) ) this.entries = [];
         this.visited = new Set( this.entries.filter( ( e ) => e.kind === 'landing' ).map( ( e ) => e.key ) );
         this.toastTimer = 0;
         this.render();

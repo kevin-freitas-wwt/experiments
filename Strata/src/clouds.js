@@ -112,12 +112,13 @@ function addDecks( body, rnd ) {
     const tints = [ 0xc9bd6a, 0xa89a5c, 0x8c7f4e ];
     body.decks = [];
     [ 1.0, 0.86, 0.72 ].forEach( ( f, i ) => {
-        const mat = hazed( cloudMaterial( ( body.seed * 7 + i * 9977 + 131 ) % 1000003, 0.78 + rnd * 0.15, tints[ i ] ) );
+        const seed = ( body.seed * 7 + i * 9977 + 131 ) % 1000003, cover = 0.78 + rnd * 0.15;
+        const mat = hazed( cloudMaterial( seed, cover, tints[ i ] ) );
         mat.uniforms.bands.value = 1 + i * 0.37;
         const radius = body.size * f, mesh = new THREE.Mesh( new THREE.SphereGeometry( radius, 96, 64 ), mat );
         mesh.renderOrder = 4 - i;
         body.group.add( mesh );
-        body.decks.push( { mesh, mat, cover: 0.78 + rnd * 0.15, radius, seed: ( body.seed + i * 977 ) % 1000003 } );
+        body.decks.push( { mesh, mat, cover, radius, seed } );
     } );
     body.cloud = body.decks[ 0 ];
 }

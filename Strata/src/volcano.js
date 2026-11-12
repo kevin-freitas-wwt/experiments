@@ -10,7 +10,7 @@ const V = new THREE.Vector3();
 
 export function findVents( body ) {
     const k = KINDS[ body.kind ];
-    if ( ! k.vents ) return [];
+    if ( ! k.vents || body.radius < 8000 ) return [];
     const n = 4000, found = [], golden = Math.PI * ( 3 - Math.sqrt( 5 ) );
     for ( let i = 0; i < n; i++ ) {
         const y = 1 - ( i + 0.5 ) * 2 / n, r = Math.sqrt( 1 - y * y ), a = golden * i;
@@ -53,7 +53,7 @@ export function addPlumes( body, glow ) {
         vertexShader: `#include <common>
 #include <logdepthbuf_pars_vertex>
 attribute vec3 seed; attribute vec3 base; attribute vec3 up; attribute float hgt;
-uniform float time;
+uniform float time; uniform vec3 sunLocal;
 varying float vS; varying float vLit;
 void main() {
     float s = fract( seed.x + time * ( 0.03 + seed.y * 0.02 ) );
@@ -65,7 +65,7 @@ void main() {
     vec4 mv = viewMatrix * wp;
     gl_PointSize = clamp( ( 0.06 + s * 0.3 ) * hgt * 900.0 / -mv.z, 2.0, 64.0 );
     vS = s;
-    vLit = 0.35 + 0.65 * clamp( dot( normalize( up ), normalize( ( modelMatrix * vec4( normalize( up ), 0.0 ) ).xyz ) ), 0.0, 1.0 );
+    vLit = 0.35 + 0.65 * clamp( dot( normalize( up ), sunLocal ), 0.0, 1.0 );
     gl_Position = projectionMatrix * mv;
     #include <logdepthbuf_vertex>
 }`,
