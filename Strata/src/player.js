@@ -64,7 +64,8 @@ export class Player {
 
     moveTo( shell ) {
         if ( shell === this.shell ) return;
-        const wp = this.worldPos, wf = this.forward(), wv = this.vel.clone().applyQuaternion( this.shell.quaternion( this.q ) );
+        // Velocity lives in the shell's own axes (localQ); the look frame may differ in free space (freeQ).
+        const wp = this.worldPos, wf = this.forward(), wv = this.vel.clone().applyQuaternion( this.shell.localQ( this.q ) );
         if ( shell === this.home ) shell.freeQ = this.shell.quaternion( new THREE.Quaternion() );
         this.euler.set( this.pitch, this.yaw, 0 );
         const camQ = this.frameQ.clone().multiply( this.lookQ.setFromEuler( this.euler ) );
@@ -74,7 +75,7 @@ export class Player {
         const f = wf.applyQuaternion( inv );
         this.yaw = Math.atan2( -f.x, -f.z );
         this.pitch = Math.max( -1.55, Math.min( 1.55, Math.asin( Math.max( -1, Math.min( 1, f.y ) ) ) ) );
-        this.vel.copy( wv.applyQuaternion( inv ) );
+        this.vel.copy( wv.applyQuaternion( shell.localQ( this.q ).invert() ) );
         this.euler.set( this.pitch, this.yaw, 0 );
         this.frameQ.copy( camQ ).multiply( this.lookQ.setFromEuler( this.euler ).invert() );
     }
@@ -157,21 +158,26 @@ export class Player {
         if ( this.any( this.keys.left ) ) { fx -= cos; fz += sin; }
         if ( this.any( this.keys.right ) ) { fx += cos; fz -= sin; }
         const len = Math.hypot( fx, fy, fz ) || 1;
-        const slowing = this.flying && Math.hypot( this.vel.x, this.vel.z ) > speed * 1.05;
-        const accel = this.flying ? ( slowing ? 24 : 6 ) : swim ? 6 : ( this.grounded ? 14 : 3 );
-        this.vel.x += ( fx / len * speed - this.vel.x ) * Math.min( 1, accel * dt );
-        this.vel.z += ( fz / len * speed - this.vel.z ) * Math.min( 1, accel * dt );
-
         const up = this.any( this.keys.up ), dn = this.any( this.keys.down );
         if ( this.flying ) {
-            const target = fy / len * speed + ( up ? speed : 0 ) - ( dn ? speed : 0 );
-            this.vel.y += ( target - this.vel.y ) * Math.min( 1, ( Math.abs( target ) < Math.abs( this.vel.y ) ? 24 : 6 ) * dt );
-        } else if ( swim ) {
-            this.vel.y += ( ( up ? 3.5 : -1.2 ) - this.vel.y ) * Math.min( 1, 4 * dt );
+            // In flight the keys are camera-relative: forward is where you look, up is square to it. Free space keeps
+            // the attitude you left a world with (freeQ), so the wanted velocity is turned into the frame's own axes.
+            const lift = ( up ? speed : 0 ) - ( dn ? speed : 0 );
+            TMP.set( fx / len * speed + sin * sp * lift, fy / len * speed + cp * lift, fz / len * speed + cos * sp * lift );
+            if ( this.shell.freeQ ) TMP.applyQuaternion( this.shell.freeQ );
+            const slowing = TMP.lengthSq() < this.vel.lengthSq() * 0.9;
+            this.vel.lerp( TMP, Math.min( 1, ( slowing ? 24 : 6 ) * dt ) );
         } else {
-            const g = radial ? 4 : GRAVITY, j = radial ? 3.2 : JUMP;
-            this.vel.y = Math.max( -60, this.vel.y - g * dt );
-            if ( up && this.grounded ) this.vel.y = j;
+            const accel = swim ? 6 : ( this.grounded ? 14 : 3 );
+            this.vel.x += ( fx / len * speed - this.vel.x ) * Math.min( 1, accel * dt );
+            this.vel.z += ( fz / len * speed - this.vel.z ) * Math.min( 1, accel * dt );
+            if ( swim ) {
+                this.vel.y += ( ( up ? 3.5 : -1.2 ) - this.vel.y ) * Math.min( 1, 4 * dt );
+            } else {
+                const g = radial ? 4 : GRAVITY, j = radial ? 3.2 : JUMP;
+                this.vel.y = Math.max( -60, this.vel.y - g * dt );
+                if ( up && this.grounded ) this.vel.y = j;
+            }
         }
 
         this.grounded = false;

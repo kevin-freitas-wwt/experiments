@@ -71,6 +71,11 @@ export class Shell {
     // not roll level to anything once you are clear; arriving at a world still realigns to its ground.
     quaternion( out = new THREE.Quaternion() ) {
         if ( this.freeQ ) return out.copy( this.freeQ );
+        return this.localQ( out );
+    }
+
+    // The frame positions and velocity are expressed in (the group's own), whatever the look frame.
+    localQ( out = new THREE.Quaternion() ) {
         this.group.updateWorldMatrix( true, false );
         return this.group.getWorldQuaternion( out );
     }
@@ -133,6 +138,8 @@ export class InteriorShell {
         return this.group.getWorldQuaternion( out );
     }
 
+    localQ( out ) { return this.quaternion( out ); }
+
     dispose() {
         this.world.dispose();
         this.group.removeFromParent();
@@ -179,6 +186,8 @@ export class RockFrame {
         this.group.updateWorldMatrix( true, false );
         return this.group.getWorldQuaternion( out ).multiply( this.q );
     }
+
+    localQ( out ) { return this.quaternion( out ); }
 
     solidAtLocal( p ) {
         const pr = p.clone().applyQuaternion( this.q ), r = this.rock, n = r.size, v = r.voxel;
