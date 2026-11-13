@@ -30,6 +30,8 @@ const PATCH_N = 97;
 export const CELL = 2.4e6;
 
 const SCRATCH = new THREE.Vector3(), AIRLOCK_P = new THREE.Vector3(), TMPQ = new THREE.Quaternion(), TRAFFIC_A = new THREE.Vector3(), TRAFFIC_B = new THREE.Vector3();
+const SURVEY_Y = new THREE.Vector3( 0, 1, 0 ), SURVEY_X = new THREE.Vector3( 1, 0, 0 ), SURVEY_U = new THREE.Vector3(), SURVEY_W = new THREE.Vector3(), SURVEY_T = new THREE.Vector3(), SURVEY_U2 = new THREE.Vector3(), SURVEY_W2 = new THREE.Vector3();
+const SURVEY_Q = new THREE.Quaternion(), SURVEY_I = new THREE.Quaternion(), SURVEY_TRAIL = 120;
 
 const PLACEHOLDER = { lush: 0x55704e, icy: 0xcfd9df, rocky: 0x7f7b73, ember: 0x4a3b36, gas: 0x8f8a58 }, placeholders = {};
 const placeholderMat = ( kind ) => placeholders[ kind ] || ( placeholders[ kind ] = hazed( new THREE.MeshLambertMaterial( { color: PLACEHOLDER[ kind ] } ) ) );
@@ -332,7 +334,10 @@ class System {
         this.starBall.position.sub( delta );
         for ( const b of this.bodies ) { b.pos.sub( delta ); b.group.position.sub( delta ); }
         for ( const rg of this.rings ) rg.rebase( delta );
-        for ( const s of this.ships ) s.group.position.sub( delta ); // a ship in transfer integrates its own position
+        for ( const s of this.ships ) {
+            s.group.position.sub( delta ); // a ship in transfer integrates its own position
+            if ( s.trail ) { const p = s.trail.line.geometry.attributes.position; for ( let i = 0; i < p.count; i++ ) p.setXYZ( i, p.getX( i ) - delta.x, p.getY( i ) - delta.y, p.getZ( i ) - delta.z ); p.needsUpdate = true; }
+        }
         for ( const r of this.rocks ) { r.pos.sub( delta ); if ( r.mesh ) { r.mesh.position.sub( delta ); r.frame.position.sub( delta ); } }
         this.rockDirty = true;
     }
@@ -343,7 +348,7 @@ class System {
         for ( const rg of this.rings ) rg.dispose();
         for ( const b of this.bodies ) { if ( b.aurora ) { const i = AURORA_MATS.indexOf( b.aurora ); if ( i >= 0 ) AURORA_MATS.splice( i, 1 ); } this.scene.remove( b.group ); b.group.traverse( ( o ) => o.geometry && o.geometry.dispose() ); for ( const g of b.geos.values() ) g.dispose(); }
         for ( const r of this.rocks ) if ( r.mesh ) { this.scene.remove( r.mesh, r.frame ); r.mesh.geometry.dispose(); }
-        for ( const v of [ ...this.ships, ...this.stations ] ) { this.scene.remove( v.group ); v.group.traverse( ( o ) => o.geometry && o.geometry.dispose() ); }
+        for ( const v of [ ...this.ships, ...this.stations ] ) { this.scene.remove( v.group ); v.group.traverse( ( o ) => o.geometry && o.geometry.dispose() ); if ( v.trail ) { this.scene.remove( v.trail.line ); v.trail.line.geometry.dispose(); } }
     }
 }
 
@@ -547,6 +552,13 @@ export class Space {
             const standing = this.standingOn && this.standingOn.system === sys ? this.standingOn : null;
             const host = standing && rnd( 4 ) < 0.5 ? standing : sys.bodies[ Math.floor( rnd( 5 ) * sys.bodies.length ) ];
             const low = host === standing || rnd( 6 ) < 0.35;
+            // Most low visits by small and medium ships are surveys: down to a slow pass over the ground itself.
+            if ( low && s.cls !== 'capital' && host.kind !== 'gas' && rnd( 15 ) < 0.75 ) {
+                const dir = this.surveyEntry( host, host === standing ? this.standingDir : null, rnd );
+                s.next = { host, survey: true, dir, alt: 1500 };
+                s.mode = 'transfer'; s.dockAt = null;
+                return;
+            }
             const R = low ? host.size + reliefOf( SURFACE[ host.kind ], host.radius ) + 2000 + rnd( 7 ) * 4000 : host.size * ( 1.35 + rnd( 7 ) * 0.9 );
             let tilt = ( rnd( 8 ) - 0.5 ) * 1.2;
             if ( host === standing && this.standingDir ) tilt = Math.atan2( this.standingDir.y, this.standingDir.z );
@@ -556,12 +568,15 @@ export class Space {
         }
         if ( s.mode === 'transfer' ) {
             if ( s.dockAt ) this.dockPoint( s.dockAt, s.voxel, s.target );
+            else if ( s.next.survey ) this.surveyPoint( s.next.host, s.next.dir, s.next.alt, s.target );
             else this.orbitPoint( s.next, s.next.angle, s.target );
             const to = TRAFFIC_A.copy( s.target ).sub( s.group.position ), dist = to.length();
-            const v = Math.max( 600, dist / 25 ) * dt;
+            // A survey entry slows right down over the last kilometres, so the descent can be watched.
+            const v = ( s.next && s.next.survey ? Math.max( 60, Math.min( dist / 25, 600 ) ) : Math.max( 600, dist / 25 ) ) * dt;
             if ( dist < Math.max( 40, v * 1.5 ) ) {
                 s.group.position.copy( s.target );
                 if ( s.dockAt ) { s.mode = 'dock'; s.t = 0; }
+                else if ( s.next.survey ) this.beginSurvey( s, s.next, rnd );
                 else { Object.assign( s, s.next ); s.omega = s.speed / s.orbitR; s.mode = 'orbit'; s.t = 0; }
                 return;
             }
@@ -569,6 +584,7 @@ export class Space {
             s.group.lookAt( s.target );
             return;
         }
+        if ( s.mode === 'survey' ) return this.survey( sys, s, dt );
         // Docked: ride the station's airlock for a while, nose out, then leave for an orbit of its host.
         this.dockPoint( s.dockAt, s.voxel, s.group.position );
         s.group.lookAt( TRAFFIC_A.copy( s.group.position ).addScaledVector( TRAFFIC_B, 100 ) );
@@ -576,6 +592,111 @@ export class Space {
             const host = s.dockAt.host;
             s.next = { host, orbitR: host.size * ( 1.35 + rnd( 12 ) * 0.9 ), tilt: ( rnd( 13 ) - 0.5 ) * 1.2, angle: rnd( 14 ) * Math.PI * 2, speed: s.cruise || s.speed };
             s.dockAt = null; s.mode = 'transfer'; s.t = 0; s.legs++;
+        }
+    }
+
+    // Surveys: a ship comes down from orbit to a slow pass (25 to 60 m/s) a few tens of metres over the ground,
+    // its route made up as it goes, one leg at a time: a heading change and a few hundred metres to the next
+    // waypoint, now and then a stop to hover (sometimes dropping to a hand above the ground), and after enough
+    // legs a climb back out to orbit. A ship surveying the world you stand on starts a few kilometres from you
+    // and is drawn back toward you when it wanders, so it crosses your sky. Each leaves a fading trail.
+    surveyEntry( host, standingDir, rnd ) {
+        const dir = new THREE.Vector3();
+        if ( standingDir ) {
+            dir.copy( standingDir ).applyQuaternion( TMPQ.copy( host.group.quaternion ).invert() );
+            const away = Math.min( 0.4, 2500 / host.radius ), a = rnd( 16 ) * Math.PI * 2, t = this.tangent( dir, a, TRAFFIC_B );
+            dir.addScaledVector( t, Math.tan( away ) ).normalize();
+        } else dir.set( rnd( 16 ) - 0.5, rnd( 17 ) - 0.5, rnd( 18 ) - 0.5 ).normalize();
+        return dir;
+    }
+
+    // A unit tangent at `dir` turned `heading` radians from a fixed reference around it.
+    tangent( dir, heading, out ) {
+        const ref = Math.abs( dir.y ) < 0.9 ? SURVEY_Y : SURVEY_X;
+        const u = SURVEY_U.crossVectors( ref, dir ).normalize(), w = SURVEY_W.crossVectors( dir, u );
+        return out.copy( u ).multiplyScalar( Math.cos( heading ) ).addScaledVector( w, Math.sin( heading ) );
+    }
+
+    surveyPoint( host, dir, alt, out ) {
+        const r = this.surfaceRadius( host, host.group.localToWorld( out.copy( dir ).multiplyScalar( host.radius ) ) ) + alt;
+        return host.group.localToWorld( out.copy( dir ).multiplyScalar( r ) );
+    }
+
+    beginSurvey( s, next, rnd ) {
+        s.mode = 'survey'; s.host = next.host; s.dir = next.dir.clone(); s.alt = next.alt; s.t = 0;
+        s.heading = rnd( 19 ) * Math.PI * 2; s.spd = 25 + rnd( 20 ) * 35; s.altTarget = 50 + rnd( 21 ) * 90;
+        s.wp = null; s.wpN = 0; s.hover = 0; s.climbing = false;
+        if ( ! s.trail ) {
+            const n = SURVEY_TRAIL, geo = new THREE.BufferGeometry();
+            geo.setAttribute( 'position', new THREE.BufferAttribute( new Float32Array( n * 3 ), 3 ) );
+            geo.setAttribute( 'color', new THREE.BufferAttribute( new Float32Array( n * 3 ), 3 ) );
+            const line = new THREE.Line( geo, new THREE.LineBasicMaterial( { vertexColors: true, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false } ) );
+            line.frustumCulled = false;
+            this.scene.add( line );
+            s.trail = { line, n: 0, t: 0 };
+        }
+        s.trail.n = 0; s.trail.line.visible = true;
+    }
+
+    survey( sys, s, dt ) {
+        const b = s.host, rnd = ( j ) => hash2( s.i * 131 + s.wpN, j, sys.seed + 79 );
+        const standing = this.standingOn === b && this.standingDir ? TRAFFIC_B.copy( this.standingDir ).applyQuaternion( TMPQ.copy( b.group.quaternion ).invert() ) : null;
+        if ( s.hover > 0 ) {
+            s.hover -= dt;
+            if ( s.hover <= 0 ) { s.altTarget = 50 + rnd( 4 ) * 90; s.wp = null; }
+        } else {
+            if ( ! s.wp ) {
+                // The next leg: a turn, a distance, with a pull back toward whoever stands on this world.
+                s.wpN++;
+                let turn = ( rnd( 1 ) - 0.5 ) * 2.2;
+                if ( standing && s.dir.angleTo( standing ) * b.radius > 4000 ) {
+                    const toward = this.tangent( s.dir, 0, SURVEY_T ).copy( standing ).addScaledVector( s.dir, -standing.dot( s.dir ) ).normalize();
+                    const t0 = this.tangent( s.dir, 0, SURVEY_U2 ), t90 = this.tangent( s.dir, Math.PI / 2, SURVEY_W2 );
+                    const want = Math.atan2( toward.dot( t90 ), toward.dot( t0 ) );
+                    turn = ( ( want - s.heading + Math.PI * 3 ) % ( Math.PI * 2 ) ) - Math.PI + ( rnd( 1 ) - 0.5 ) * 0.6;
+                }
+                s.heading += turn;
+                const len = 300 + rnd( 2 ) * 1200, t = this.tangent( s.dir, s.heading, SURVEY_T );
+                s.wp = s.dir.clone().addScaledVector( t, Math.tan( len / b.radius ) ).normalize();
+            }
+            const r = s.group.position.distanceTo( b.pos ), step = s.spd * dt / r, remain = s.dir.angleTo( s.wp );
+            if ( remain <= step * 1.5 ) {
+                s.dir.copy( s.wp ); s.wp = null;
+                const roll = rnd( 3 );
+                if ( s.climbing ) { /* keep going until high enough */ }
+                else if ( s.wpN >= 5 && roll < 0.22 ) { s.climbing = true; s.altTarget = 2500; }
+                else if ( roll < 0.42 ) { s.hover = 8 + rnd( 5 ) * 18; s.altTarget = rnd( 6 ) < 0.5 ? 12 : s.altTarget; }
+            } else {
+                SURVEY_Q.setFromUnitVectors( s.dir, s.wp );
+                SURVEY_Q.slerp( SURVEY_I, 1 - step / remain );
+                s.dir.applyQuaternion( SURVEY_Q ).normalize();
+            }
+        }
+        // Altitude follows the ground under the ship, easing toward the target height.
+        const rate = s.climbing ? 60 : 30, want = ( s.altTarget - s.alt ) * Math.min( 1, dt * 0.7 );
+        s.alt += Math.max( -rate * dt, Math.min( rate * dt, want ) );
+        if ( s.climbing && s.alt > 2300 ) {
+            // Climb straight out: the orbit is entered right above the ship, not across the world.
+            const d = TRAFFIC_A.copy( s.group.position ).sub( b.pos ).normalize();
+            s.next = { host: b, orbitR: b.size * ( 1.35 + rnd( 7 ) * 0.9 ), tilt: Math.atan2( d.y, d.z ), angle: Math.atan2( Math.hypot( d.y, d.z ), d.x ), speed: s.cruise || s.speed };
+            s.mode = 'transfer'; s.dockAt = null; s.t = 0; s.legs++;
+            if ( s.trail ) s.trail.line.visible = false;
+            return;
+        }
+        this.surveyPoint( b, s.dir, s.alt, s.group.position );
+        const ahead = s.wp ? this.surveyPoint( b, SURVEY_T.copy( s.dir ).lerp( s.wp, 0.05 ).normalize(), s.alt, TRAFFIC_A ) : TRAFFIC_A.copy( s.group.position ).addScaledVector( this.tangent( s.dir, s.heading, SURVEY_T ), 50 );
+        s.group.lookAt( ahead );
+        // The trail: a point every half second, fading over about a minute.
+        const tr = s.trail; tr.t += dt;
+        if ( tr.t > 0.5 ) {
+            tr.t = 0;
+            const pos = tr.line.geometry.attributes.position, col = tr.line.geometry.attributes.color, n = SURVEY_TRAIL;
+            if ( tr.n < n ) tr.n++;
+            for ( let i = tr.n - 1; i > 0; i-- ) { pos.setXYZ( i, pos.getX( i - 1 ), pos.getY( i - 1 ), pos.getZ( i - 1 ) ); }
+            pos.setXYZ( 0, s.group.position.x, s.group.position.y, s.group.position.z );
+            for ( let i = 0; i < n; i++ ) { const f = i < tr.n ? Math.pow( 1 - i / n, 1.6 ) : 0; col.setXYZ( i, f * 1.0, f * 0.7, f * 0.45 ); }
+            for ( let i = tr.n; i < n; i++ ) pos.setXYZ( i, s.group.position.x, s.group.position.y, s.group.position.z );
+            pos.needsUpdate = true; col.needsUpdate = true;
         }
     }
 

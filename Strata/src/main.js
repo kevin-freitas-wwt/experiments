@@ -151,8 +151,9 @@ function discOverlap( a, b, sep ) {
     return Math.min( 1, area / ( Math.PI * a * a ) );
 }
 
+// Yaw and pitch are read in the current look frame (a planet's up, or the attitude kept in free space).
 function lookAt( target ) {
-    const f = target.clone().sub( player.worldPos );
+    const f = target.clone().sub( player.worldPos ).applyQuaternion( player.shell.quaternion( Q_A ).invert() );
     player.yaw = Math.atan2( -f.x, -f.z );
     player.pitch = Math.max( -1.5, Math.min( 1.5, Math.atan2( f.y, Math.hypot( f.x, f.z ) ) ) );
 }
