@@ -461,6 +461,7 @@ function exitInterior() {
     const centre = vessel.group.getWorldPosition( new THREE.Vector3() );
     const lock = vessel.airlock ? space.airlockPoint( vessel ) : centre.clone().add( new THREE.Vector3( 0, 14 * vessel.voxel, 0 ) );
     const out = lock.clone().sub( centre ).normalize();
+    home.freeQ = shell.quaternion( new THREE.Quaternion() );
     player.shell = home;
     shell.dispose();
     home.toLocal( lock.clone().addScaledVector( out, 7 ), player.pos );

@@ -65,6 +65,7 @@ export class Player {
     moveTo( shell ) {
         if ( shell === this.shell ) return;
         const wp = this.worldPos, wf = this.forward(), wv = this.vel.clone().applyQuaternion( this.shell.quaternion( this.q ) );
+        if ( shell === this.home ) shell.freeQ = this.shell.quaternion( new THREE.Quaternion() );
         this.euler.set( this.pitch, this.yaw, 0 );
         const camQ = this.frameQ.clone().multiply( this.lookQ.setFromEuler( this.euler ) );
         this.shell = shell;

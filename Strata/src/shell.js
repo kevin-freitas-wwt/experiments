@@ -67,7 +67,10 @@ export class Shell {
         return out.copy( world ).applyMatrix4( this.group.matrixWorld.clone().invert() );
     }
 
+    // Free space has no up of its own: on leaving a world the frame you had is kept (`freeQ`), so the view does
+    // not roll level to anything once you are clear; arriving at a world still realigns to its ground.
     quaternion( out = new THREE.Quaternion() ) {
+        if ( this.freeQ ) return out.copy( this.freeQ );
         this.group.updateWorldMatrix( true, false );
         return this.group.getWorldQuaternion( out );
     }
