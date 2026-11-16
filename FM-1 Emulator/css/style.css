@@ -338,6 +338,16 @@ small {
     font-size: 12px;
 }
 
+.cpu {
+    background: #ecebe5;
+    border-radius: 8px;
+    font: 11px/1.5 var(--mono);
+    margin: 0;
+    overflow-wrap: anywhere;
+    padding: 8px 10px;
+    white-space: pre-wrap;
+}
+
 .warn {
     color: #b3380a;
     font-size: 12px;

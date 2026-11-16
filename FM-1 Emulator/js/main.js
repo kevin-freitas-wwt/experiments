@@ -22,6 +22,40 @@
         el.className = 'status' + ( bad ? ' bad' : '' );
     }
 
+    const run = { cpu: null, live: false, text: '' };
+    function hex( n ) { return '0x' + ( n >>> 0 ).toString( 16 ); }
+    function report() {
+        const c = run.cpu;
+        if ( !c ) return;
+        run.text = [ 'pc    ' + hex( c.pc ), 'sp    ' + hex( c.sr[ 14 ] ), 'steps ' + c.count.toLocaleString(), c.halted ? 'halt  ' + c.halted : run.live ? 'running' : 'stopped' ].join( '\n' );
+        const pre = document.querySelector( '#active .cpu' );
+        if ( pre ) pre.textContent = run.text;
+        $( 'cpu-chip' ).textContent = 'pi32v2 core: ' + ( c.halted ? 'halted' : run.live ? 'running' : 'stopped' );
+    }
+    function frame() {
+        if ( !run.live ) return;
+        const t = performance.now();
+        const c = run.cpu;
+        while ( performance.now() - t < 10 && !c.halted ) for ( let i = 0; i < 20000 && c.step(); i++ );
+        report();
+        if ( c.halted ) { run.live = false; renderActive(); report(); return; }
+        requestAnimationFrame( frame );
+    }
+    async function start( rec ) {
+        await guard( 'Boot', async function() {
+            const buf = await FM1.store.get( rec.id );
+            const image = FM1.pkg.load( buf );
+            const bus = FM1.createBus();
+            run.cpu = FM1.createCpu( bus );
+            FM1.attachPeripherals( bus, run.cpu );
+            FM1.boot( run.cpu, bus, image );
+            run.live = true;
+            renderActive();
+            requestAnimationFrame( frame );
+        } );
+    }
+    function stop() { run.live = false; renderActive(); report(); }
+
     async function refreshLibrary() {
         state.library = await FM1.store.list();
         const want = FM1.pref.get( 'active', null );
@@ -69,10 +103,8 @@
             } );
             el.append( h( 'p', 'big', [ i.label ] ), dl );
             i.notes.forEach( function( n ) { el.append( h( 'p', 'warn', [ n ] ) ); } );
-            const boot = button( 'Boot', function() {}, 'primary' );
-            boot.disabled = true;
-            boot.title = 'Needs the CPU core (milestone 2)';
-            el.append( h( 'div', 'row', [ boot, h( 'span', 'muted', [ 'CPU core arrives in milestone 2' ] ) ] ) );
+            const boot = button( run.live ? 'Stop' : 'Boot', function() { run.live ? stop() : start( a ); }, 'primary' );
+            el.append( h( 'div', 'row', [ boot, h( 'span', 'muted', [ 'CPU runs on the main thread for now' ] ) ] ), h( 'pre', 'cpu', [ run.text || 'CPU off' ] ) );
         }
         $( 'idle-title' ).textContent = a ? a.info.label : 'NO FIRMWARE';
         $( 'idle-sub' ).textContent = a ? 'CPU off' : 'Drop a .fwsc file';

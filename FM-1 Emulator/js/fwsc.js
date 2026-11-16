@@ -60,20 +60,28 @@
     async function parseFirmware( buf, name ) {
         const u8 = new Uint8Array( buf );
         const text = new TextDecoder( 'latin1' ).decode( u8 );
-        const ids = Array.from( new Set( text.match( /FM-1_\d{3}/g ) || [] ) );
+        let pkg = null;
+        try { pkg = FM1.pkg.load( buf ); } catch ( e ) { pkg = { error: e.message }; }
+        const ids = pkg && pkg.identity ? [ pkg.identity ] : Array.from( new Set( text.match( /FM-1_\d{3}/g ) || [] ) );
         const markers = {};
         [ '@JMUA', 'JLUFW', 'AC791N' ].forEach( function( m ) {
             const at = find( u8, m );
             if ( at >= 0 ) markers[ m ] = at;
         } );
         const elf = u8[ 0 ] === 0x7f && u8[ 1 ] === 0x45 && u8[ 2 ] === 0x4c && u8[ 3 ] === 0x46;
-        const format = elf ? 'elf' : ( markers.JLUFW !== undefined || markers[ '@JMUA' ] !== undefined ) ? 'fwsc' : 'bin';
+        const format = elf ? 'elf' : pkg && pkg.kind === 'fwsc' ? 'fwsc' : ( markers.JLUFW !== undefined || markers[ '@JMUA' ] !== undefined ) ? 'fwsc' : 'bin';
         const notes = [];
+        if ( pkg && pkg.error ) notes.push( 'Package: ' + pkg.error );
+        if ( pkg && pkg.files ) {
+            const bad = pkg.files.filter( function( f ) { return f.dataOk === false; } );
+            if ( bad.length ) notes.push( 'CRC mismatch: ' + bad.map( function( f ) { return f.name; } ).join( ', ' ) );
+        }
         if ( format === 'fwsc' && markers.AC791N === undefined ) notes.push( 'CPU tag AC791N not found' );
         if ( format === 'fwsc' && u8.length < 65536 ) notes.push( 'Smaller than 64 KB' );
         if ( format === 'bin' ) notes.push( 'Raw image, no container markers' );
         const m = ids[ 0 ] && ids[ 0 ].match( /_(\d{3})$/ );
         return {
+            entry: pkg && pkg.entry || null,
             cpu: markers.AC791N !== undefined ? 'AC791N' : null,
             format: format,
             id: ids[ 0 ] || null,
