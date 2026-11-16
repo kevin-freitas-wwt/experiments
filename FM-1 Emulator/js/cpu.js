@@ -51,6 +51,43 @@
             : function( c, f ) { return f[ name ] >>> 0; };
     }
 
+
+    function shl3( v, n ) {
+        n &= 63;
+        const x = BigInt( v | 0 ) << BigInt( n );
+        return Number( BigInt.asUintN( 32, x > 0x7fffffffn ? 0x7fffffffn : x < -0x80000000n ? -0x80000000n : x ) );
+    }
+    function cycc( c, d, s, n ) {
+        const carry = c.sr[ 5 ] & 2 ? 1n : 0n;
+        n = ( n & 63 ) % 33;
+        let x = ( carry << 32n ) | BigInt( c.r[ s ] );
+        x = ( ( x >> BigInt( n ) ) | ( x << BigInt( 33 - n ) ) ) & 0x1ffffffffn;
+        c.r[ d ] = Number( x & 0xffffffffn );
+        c.sr[ 5 ] = ( c.sr[ 5 ] & ~2 ) | ( x >> 32n ? 2 : 0 );
+    }
+    function pairGet( c, p ) { return ( BigInt( c.r[ p * 2 + 1 ] ) << 32n ) | BigInt( c.r[ p * 2 ] ); }
+    function pairSet( c, p, v ) { v = BigInt.asUintN( 64, v ); c.r[ p * 2 ] = Number( v & 0xffffffffn ); c.r[ p * 2 + 1 ] = Number( v >> 32n ); }
+    const PAIROPS = {
+        lsl: function( v, n ) { return n > 63 ? 0n : v << BigInt( n ); },
+        lsr: function( v, n ) { return n > 63 ? 0n : v >> BigInt( n ); },
+        asr: function( v, n ) { return BigInt.asIntN( 64, v ) >> BigInt( Math.min( n, 63 ) ); },
+        ror: function( v, n ) { n %= 64; return n ? ( v >> BigInt( n ) ) | ( v << BigInt( 64 - n ) ) : v; },
+        shl3: function( v, n ) {
+            const x = BigInt.asIntN( 64, v ) << BigInt( Math.min( n, 64 ) );
+            return x > 0x7fffffffffffffffn ? 0x7fffffffffffffffn : x < -0x8000000000000000n ? -0x8000000000000000n : x;
+        }
+    };
+    function pairShiftHandler( id ) {
+        const m = /^(lsl|lsr|asr|ror|shl3)\.?(?:pair)?\.?(i|r|pi|pr)(\.p)?$/.exec( id );
+        if ( !m ) return null;
+        const op = PAIROPS[ m[ 1 ] ], imm = m[ 2 ] === 'i' || m[ 2 ] === 'pi', par = !!m[ 3 ];
+        return function( c, f ) {
+            const p = par ? f.p : f.r;
+            const nraw = imm ? f.n : c.r[ par ? f.r : f.s ];
+            pairSet( c, p, op( pairGet( c, p ), imm && nraw === 0 ? 64 : nraw & 127 ) );
+        };
+    }
+
     function flagsAdd( c, a, b, cin ) {
         const s = a + b + cin;
         const r = s >>> 0;
@@ -90,6 +127,9 @@
         const t = insn.syntax.replace( /\s+#$/, '' );
         let m;
 
+        const ps = pairShiftHandler( id );
+        if ( ps ) return ps;
+
         // control and returns
         const simple = {
             nop: function() {}, idle: function( c ) { c.idle = true; }, csync: function() {}, ssync: function() {}, btbclr: function() {},
@@ -98,9 +138,34 @@
             cli: function( c ) { c.sr[ 11 ] &= ~0x200; }, sti: function( c ) { c.sr[ 11 ] |= 0x200; },
             'cli.r': function( c, f ) { c.r[ f.x ] = c.sr[ 11 ]; c.sr[ 11 ] &= ~0x200; },
             'sti.r': function( c, f ) { c.sr[ 11 ] = ( c.sr[ 11 ] & ~0x200 ) | ( c.r[ f.x ] & 0x200 ); },
-            rts: function( c ) { c.next = c.sr[ 3 ]; }, rti: function( c ) { c.next = c.sr[ 0 ]; }, rtx: function( c ) { c.next = c.sr[ 2 ]; }, rte: function( c ) { c.next = c.sr[ 1 ]; },
+            rts: function( c ) { c.next = c.sr[ 3 ]; }, rti: function( c ) { c.next = c.sr[ 0 ]; if ( c.onRti ) c.onRti(); },
+            swi: function( c, f ) { if ( c.raise ) c.raise( 120 + f.n ); }, rtx: function( c ) { c.next = c.sr[ 2 ]; }, rte: function( c ) { c.next = c.sr[ 1 ]; },
             'call.r': function( c, f ) { c.sr[ 3 ] = c.next; c.next = c.r[ f.x ]; },
+            'ld.w.npc': function( c, f ) { c.r[ f.r ] = c.bus.read32( ( ( ( c.pc + 4 + 3 ) & ~3 ) + f.n ) >>> 0 ); },
+            'ld.w.npc.r': function( c, f ) { c.r[ f.r ] = c.bus.read32( ( ( ( c.pc + 4 + 3 ) & ~3 ) + c.r[ f.s ] ) >>> 0 ); },
+            'revs.rr': function( c, f ) { const v = c.r[ f.s ]; c.r[ f.r ] = ( ( ( v & 0xff ) << 8 | ( v >> 8 & 0xff ) ) << 16 >> 16 ) >>> 0; },
+            'xchg.rrr': function( c, f ) { const n = c.r[ f.t ] & 63; const k = n & 32 ? n - 64 : n; const v = c.r[ f.s ]; c.r[ f.r ] = ( k >= 0 ? ( k > 31 ? 0 : v << k ) : ( -k > 31 ? 0 : v >>> -k ) ) >>> 0; },
+            'shl3.rr': function( c, f ) { c.r[ f.d ] = shl3( c.r[ f.d ], c.r[ f.s ] ); },
+            'shl3.rri': function( c, f ) { c.r[ f.d ] = shl3( c.r[ f.s ], f.n ); },
+            'shl3.rri.l': function( c, f ) { c.r[ f.r ] = shl3( c.r[ f.s ], f.n ); },
+            'shl3.rrr': function( c, f ) { c.r[ f.r ] = shl3( c.r[ f.s ], c.r[ f.t ] ); },
+            'cycc.rri': function( c, f ) { cycc( c, f.r, f.s, f.n ); },
+            'cycc.rrr': function( c, f ) { cycc( c, f.r, f.s, c.r[ f.t ] ); },
+            'div.u.rrr': function( c, f ) { const d = c.r[ f.t ]; c.r[ f.r ] = d ? Math.floor( c.r[ f.s ] / d ) >>> 0 : 0; },
+            'div.s.rrr': function( c, f ) { const d = c.r[ f.t ] | 0; c.r[ f.r ] = d ? Math.trunc( ( c.r[ f.s ] | 0 ) / d ) >>> 0 : 0; },
+            'div.u.ppr': function( c, f ) {
+                const d = BigInt( c.r[ f.t ] ), n = ( BigInt( c.r[ f.s * 2 + 1 ] ) << 32n ) | BigInt( c.r[ f.s * 2 ] );
+                const q = d ? n / d : 0n;
+                c.r[ f.r * 2 ] = Number( q & 0xffffffffn ); c.r[ f.r * 2 + 1 ] = Number( ( q >> 32n ) & 0xffffffffn );
+            },
+            'div.s.ppr': function( c, f ) {
+                const d = BigInt( c.r[ f.t ] | 0 ), n = BigInt.asIntN( 64, ( BigInt( c.r[ f.s * 2 + 1 ] ) << 32n ) | BigInt( c.r[ f.s * 2 ] ) );
+                const q = d ? BigInt.asUintN( 64, n / d ) : 0n;
+                c.r[ f.r * 2 ] = Number( q & 0xffffffffn ); c.r[ f.r * 2 + 1 ] = Number( ( q >> 32n ) & 0xffffffffn );
+            },
             'goto.r': function( c, f ) { c.next = c.r[ f.x ]; },
+            tbb: function( c, f ) { c.next = ( c.next + 2 * c.bus.read8( c.next + c.r[ f.x ] ) ) >>> 0; },
+            tbh: function( c, f ) { c.next = ( c.next + 2 * c.bus.read16( c.next + c.r[ f.x ] ) ) >>> 0; },
             'mov.sp_usp': function( c ) { c.sr[ 14 ] = c.sr[ 12 ]; }, 'mov.sp_ssp': function( c ) { c.sr[ 14 ] = c.sr[ 13 ]; },
             'mov.usp_sp': function( c ) { c.sr[ 12 ] = c.sr[ 14 ]; }, 'mov.ssp_sp': function( c ) { c.sr[ 13 ] = c.sr[ 14 ]; },
             'cc.set': function( c, f ) { c.cc = f.v; },
@@ -131,6 +196,7 @@
             'push.rets': function( c ) { c.sr[ 14 ] -= 4; c.bus.write32( c.sr[ 14 ], c.sr[ 3 ] ); },
             'pop.pc': function( c ) { c.next = c.bus.read32( c.sr[ 14 ] ); c.sr[ 14 ] += 4; }
         };
+        if ( FM1.extCompile ) { const x = FM1.extCompile( insn, { flagsAdd: flagsAdd, flagsSub: flagsSub, opr: opr, kindOf: kindOf, N: N, Z: Z, C: C, V: V } ); if ( x ) return x; }
         if ( simple[ id ] ) return simple[ id ];
         if ( id.endsWith( '.p' ) && simple[ id.slice( 0, -2 ) ] ) return simple[ id.slice( 0, -2 ) ];
 
@@ -162,6 +228,24 @@
                     } );
                     c.sr[ 14 ] = a;
                 }
+            };
+        }
+
+        // load/store multiple
+        if ( /^(ldm|stm)\.(post1|post2|pre1|pre2)$/.test( id ) ) {
+            const load = id[ 0 ] === 'l';
+            const pre = /pre/.test( id );
+            const upd = /2$/.test( id );
+            return function( c, f ) {
+                const regs = listRegs( 'rmask', f.n );
+                const base = c.r[ f.r ];
+                let a = pre ? ( base - 4 * regs.length ) >>> 0 : base;
+                const start = a;
+                regs.forEach( function( r ) {
+                    if ( load ) c.r[ r ] = c.bus.read32( a ); else c.bus.write32( a, r === f.r ? base : c.r[ r ] );
+                    a += 4;
+                } );
+                if ( upd && !( load && regs.indexOf( f.r ) >= 0 ) ) c.r[ f.r ] = ( pre ? start : a ) >>> 0;
             };
         }
 
@@ -348,12 +432,13 @@
             return null;
         }
         const rn = reg;
+        const src = opr( insn, rn );
         if ( load ) {
             return function( c, f ) {
                 const a = ea( c, f );
                 const b = c.bus;
                 let v;
-                if ( bytes === 8 ) { c.r[ f[ rn ] ] = b.read32( a ); c.r[ f[ rn ] + 1 ] = b.read32( a + 4 ); if ( post ) post( c, f, a ); return; }
+                if ( bytes === 8 ) { c.r[ f[ rn ] * 2 ] = b.read32( a ); c.r[ f[ rn ] * 2 + 1 ] = b.read32( a + 4 ); if ( post ) post( c, f, a ); return; }
                 if ( bytes === 4 ) v = b.read32( a );
                 else if ( bytes === 2 ) { v = b.read16( a ); if ( signed ) v = ( v << 16 ) >> 16; }
                 else { v = b.read8( a ); if ( signed ) v = ( v << 24 ) >> 24; }
@@ -364,8 +449,8 @@
         return function( c, f ) {
             const a = ea( c, f );
             const b = c.bus;
-            const v = c.r[ f[ rn ] ];
-            if ( bytes === 8 ) { b.write32( a, v ); b.write32( a + 4, c.r[ f[ rn ] + 1 ] ); if ( post ) post( c, f, a ); return; }
+            const v = src( c, f );
+            if ( bytes === 8 ) { b.write32( a, c.r[ f[ rn ] * 2 ] ); b.write32( a + 4, c.r[ f[ rn ] * 2 + 1 ] ); if ( post ) post( c, f, a ); return; }
             if ( bytes === 4 ) b.write32( a, v );
             else if ( bytes === 2 ) b.write16( a, hi ? v >>> 16 : v & 0xffff );
             else b.write8( a, v & 0xff );
@@ -377,7 +462,7 @@
         const cpu = {
             bus: bus, cc: 0, count: 0, halted: null, idle: false, next: 0, pc: 0,
             r: new Uint32Array( 16 ), sr: new Uint32Array( 16 ),
-            cache: new Map(), repEnd: -1, repReg: -1, repStart: 0, repLeft: 0, blockEnd: -1, blockSkip: 0,
+            cache: bus.dcache, repEnd: -1, repReg: -1, repStart: 0, repLeft: 0, blockEnd: -1, blockSkip: 0,
             missing: new Map()
         };
         cpu.sr[ 11 ] = 0x01090700;
@@ -402,7 +487,7 @@
         };
         cpu.startRep = function( words, count, reg ) {
             cpu.repReg = reg === undefined ? -1 : reg;
-            if ( !count ) return;
+            if ( !count ) { cpu.next += words; return; }
             cpu.repStart = cpu.next;
             cpu.repEnd = cpu.next + words;
             cpu.repLeft = count - 1;
@@ -413,7 +498,9 @@
             const d = FM1.isa.decode( bus.fetch, pc );
             if ( d ) {
                 if ( d.insn.exec === undefined ) d.insn.exec = compile( d.insn );
+                d.par = d.insn.id.endsWith( '.p' );
                 if ( bus.cacheable( pc ) ) cpu.cache.set( pc, d );
+                else if ( bus.inRam( pc ) ) { cpu.cache.set( pc, d ); bus.markCode( pc, d.len ); }
             }
             return d;
         };
@@ -429,7 +516,7 @@
             if ( !d ) { cpu.halted = 'undecodable word at ' + cpu.pc.toString( 16 ); return false; }
             cpu.next = cpu.pc + d.len;
             try {
-                const par = /\.p$/.test( d.insn.id );
+                const par = d.par;
                 if ( par ) {
                     const d2 = cpu.decode( cpu.next );
                     if ( !d2 ) throw new Error( 'bad parallel partner' );

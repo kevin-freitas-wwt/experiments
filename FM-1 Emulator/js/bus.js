@@ -14,7 +14,29 @@
         let flash = new Uint8Array( 0 );
         const regs = new Map();
         const seen = new Map();
+        const dcache = new Map();
+        const codePages = new Uint8Array( RAM_SIZE >> 6 );
+        const pageList = new Map();
+        function invalidate( o ) {
+            const page = o >> 6;
+            const list = pageList.get( page );
+            if ( list ) { for ( let i = 0; i < list.length; i++ ) dcache.delete( list[ i ] ); pageList.delete( page ); }
+            codePages[ page ] = 0;
+        }
         const bus = {
+            dcache: dcache,
+            markCode: function( pc, len ) {
+                for ( let o = pc - RAM, e = o + len + 5; o < e; o += 64 ) {
+                    const page = ( o >> 6 ) | 0;
+                    if ( page < 0 || page >= codePages.length ) continue;
+                    codePages[ page ] = 1;
+                    let l = pageList.get( page );
+                    if ( !l ) pageList.set( page, l = [] );
+                    l.push( pc );
+                }
+                const last = ( ( pc - RAM + len + 5 ) >> 6 );
+                if ( last < codePages.length ) codePages[ last ] = 1;
+            },
             flashSize: function() { return flash.length; },
             hooks: [],
             log: [],
@@ -66,6 +88,7 @@
         }
 
         bus.read8 = function( a ) {
+            if ( a >= RAM && a < RAM + RAM_SIZE ) return ram[ a - RAM ];
             const r = region( a );
             if ( r ) return r[ 0 ][ r[ 1 ] ];
             if ( isIo( a ) ) return mmioRead( a, 1 ) & 0xff;
@@ -80,6 +103,7 @@
             return 0;
         };
         bus.read32 = function( a ) {
+            if ( a >= RAM && a < RAM + RAM_SIZE - 3 ) { const o = a - RAM; return ( ram[ o ] | ram[ o + 1 ] << 8 | ram[ o + 2 ] << 16 | ram[ o + 3 ] << 24 ) >>> 0; }
             const r = region( a );
             if ( r ) {
                 const m = r[ 0 ];
@@ -91,12 +115,12 @@
             return 0;
         };
         bus.write8 = function( a, v ) {
-            if ( a >= RAM && a < RAM + RAM_SIZE ) { ram[ a - RAM ] = v; return; }
+            if ( a >= RAM && a < RAM + RAM_SIZE ) { ram[ a - RAM ] = v; if ( codePages[ ( a - RAM ) >> 6 ] ) invalidate( a - RAM ); return; }
             if ( isIo( a ) ) { mmioWrite( a, 1, v & 0xff ); return; }
             bus.unmapped++;
         };
         bus.write16 = function( a, v ) {
-            if ( a >= RAM && a < RAM + RAM_SIZE ) { ram[ a - RAM ] = v; ram[ a - RAM + 1 ] = v >> 8; return; }
+            if ( a >= RAM && a < RAM + RAM_SIZE ) { ram[ a - RAM ] = v; ram[ a - RAM + 1 ] = v >> 8; if ( codePages[ ( a - RAM ) >> 6 ] ) invalidate( a - RAM ); if ( codePages[ ( a - RAM + 1 ) >> 6 ] ) invalidate( a - RAM + 1 ); return; }
             if ( isIo( a ) ) { mmioWrite( a, 2, v & 0xffff ); return; }
             bus.unmapped++;
         };
@@ -104,6 +128,8 @@
             if ( a >= RAM && a < RAM + RAM_SIZE ) {
                 const o = a - RAM;
                 ram[ o ] = v; ram[ o + 1 ] = v >> 8; ram[ o + 2 ] = v >> 16; ram[ o + 3 ] = v >> 24;
+                if ( codePages[ o >> 6 ] ) invalidate( o );
+                if ( codePages[ ( o + 3 ) >> 6 ] ) invalidate( o + 3 );
                 return;
             }
             if ( isIo( a ) ) { mmioWrite( a, 4, v >>> 0 ); return; }
@@ -114,6 +140,7 @@
             return r ? r[ 0 ][ r[ 1 ] ] | r[ 0 ][ r[ 1 ] + 1 ] << 8 : 0;
         };
         bus.cacheable = function( a ) { return a >= FLASH || ( a >= ROM && a < ROM + ROM_SIZE ); };
+        bus.inRam = function( a ) { return a >= RAM && a < RAM + RAM_SIZE; };
         return bus;
     };
 } )();

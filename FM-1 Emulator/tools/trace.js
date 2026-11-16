@@ -2,21 +2,22 @@
 globalThis.window = globalThis;
 const fs = require( 'fs' );
 const path = require( 'path' );
-[ 'isa-data', 'pkg', 'isa', 'bus', 'cpu', 'periph', 'boot' ].forEach( function( n ) { require( path.join( __dirname, '../js/' + n + '.js' ) ); } );
+[ 'isa-data', 'pkg', 'isa', 'bus', 'cpu-ext', 'cpu', 'periph', 'spiflash', 'boot', 'machine' ].forEach( function( n ) { require( path.join( __dirname, '../js/' + n + '.js' ) ); } );
 const buf = fs.readFileSync( process.argv[ 2 ] );
 const image = FM1.pkg.load( buf.buffer.slice( buf.byteOffset, buf.byteOffset + buf.length ) );
-const bus = FM1.createBus();
-const cpu = FM1.createCpu( bus );
-FM1.attachPeripherals( bus, cpu );
-FM1.boot( cpu, bus, image );
+const machine = FM1.createMachine( image );
+const bus = machine.bus;
+const cpu = machine.cpu;
+const hex = function( n ) { return '0x' + ( n >>> 0 ).toString( 16 ); };
 const max = Number( process.argv[ 3 ] || 5e6 );
 const ring = [];
 const t0 = Date.now();
-while ( cpu.count < max && cpu.step() ) {
+while ( cpu.count < max && !cpu.halted ) {
+    machine.step( 1 );
     ring.push( cpu.pc );
     if ( ring.length > 12 ) ring.shift();
 }
-const hex = function( n ) { return '0x' + ( n >>> 0 ).toString( 16 ); };
+console.log( 'cycles', machine.cycles, 'core1 starts', machine.core1Starts || 0, 'core1 pc', hex( machine.cores[ 1 ].cpu.pc ), 'halt1', machine.cores[ 1 ].cpu.halted );
 console.log( 'steps', cpu.count, 'ms', Date.now() - t0, 'pc', hex( cpu.pc ), 'halt:', cpu.halted );
 console.log( 'last pcs', ring.map( hex ).join( ' ' ) );
 const d = cpu.decode( cpu.pc );

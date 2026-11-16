@@ -113,5 +113,5 @@
         } ).replace( /\u0001/g, '{' ).replace( /\u0002/g, '}' );
     }
 
-    FM1.isa = { decode: decode, modimm: modimm, text: text };
+    FM1.isa = { buckets: buckets, decode: decode, modimm: modimm, text: text };
 } )();

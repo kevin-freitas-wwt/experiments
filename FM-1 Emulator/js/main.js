@@ -22,12 +22,12 @@
         el.className = 'status' + ( bad ? ' bad' : '' );
     }
 
-    const run = { cpu: null, live: false, text: '' };
+    const run = { cpu: null, live: false, machine: null, text: '' };
     function hex( n ) { return '0x' + ( n >>> 0 ).toString( 16 ); }
     function report() {
         const c = run.cpu;
         if ( !c ) return;
-        run.text = [ 'pc    ' + hex( c.pc ), 'sp    ' + hex( c.sr[ 14 ] ), 'steps ' + c.count.toLocaleString(), c.halted ? 'halt  ' + c.halted : run.live ? 'running' : 'stopped' ].join( '\n' );
+        run.text = [ 'pc    ' + hex( c.pc ), 'sp    ' + hex( c.sr[ 14 ] ), 'steps ' + ( run.machine ? run.machine.cycles : c.count ).toLocaleString(), c.halted ? 'halt  ' + c.halted : run.live ? 'running' : 'stopped' ].join( '\n' );
         const pre = document.querySelector( '#active .cpu' );
         if ( pre ) pre.textContent = run.text;
         $( 'cpu-chip' ).textContent = 'pi32v2 core: ' + ( c.halted ? 'halted' : run.live ? 'running' : 'stopped' );
@@ -36,7 +36,7 @@
         if ( !run.live ) return;
         const t = performance.now();
         const c = run.cpu;
-        while ( performance.now() - t < 10 && !c.halted ) for ( let i = 0; i < 20000 && c.step(); i++ );
+        while ( performance.now() - t < 10 && !c.halted ) run.machine.step( 20000 );
         report();
         if ( c.halted ) { run.live = false; renderActive(); report(); return; }
         requestAnimationFrame( frame );
@@ -45,10 +45,8 @@
         await guard( 'Boot', async function() {
             const buf = await FM1.store.get( rec.id );
             const image = FM1.pkg.load( buf );
-            const bus = FM1.createBus();
-            run.cpu = FM1.createCpu( bus );
-            FM1.attachPeripherals( bus, run.cpu );
-            FM1.boot( run.cpu, bus, image );
+            run.machine = FM1.createMachine( image );
+            run.cpu = run.machine.cpu;
             run.live = true;
             renderActive();
             requestAnimationFrame( frame );
