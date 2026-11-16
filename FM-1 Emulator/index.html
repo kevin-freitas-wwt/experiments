@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>FM-1 Emulator</title>
+    <meta name="description" content="Browser emulator for the M-VAVE FM-1 pocket FM synth. Load any firmware, run it on an emulated pi32v2 core.">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="FM-1 Emulator">
+    <meta property="og:description" content="Browser emulator for the M-VAVE FM-1 pocket FM synth. Load any firmware, run it on an emulated pi32v2 core.">
+    <meta property="og:image" content="og.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="FM-1 Emulator">
+    <meta name="twitter:image" content="og.png">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f2024'/%3E%3Cpath d='M4 16c3-9 6-9 8 0s5 9 8 0 5-9 8 0' fill='none' stroke='%23ff5a1f' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <header class="top">
+        <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+            <rect width="32" height="32" rx="7"/>
+            <path d="M4 16c3-9 6-9 8 0s5 9 8 0 5-9 8 0"/>
+        </svg>
+        <h1>FM-1 Emulator</h1>
+        <span class="chip" id="cpu-chip">pi32v2 core: not built</span>
+    </header>
+    <main class="layout">
+        <section class="device" id="device" aria-label="FM-1 panel">
+            <div class="device-head">
+                <span class="brand">FM-1</span>
+                <label class="vol">
+                    <span>VOL</span>
+                    <input type="range" id="vol" min="0" max="1023" value="800">
+                </label>
+            </div>
+            <div class="device-mid">
+                <div class="screen">
+                    <canvas id="lcd" width="240" height="240"></canvas>
+                    <div class="idle" id="idle">
+                        <svg viewBox="0 0 64 24" aria-hidden="true"><path d="M2 12c6-16 12-16 15 0s9 16 15 0 9-16 15 0 9 16 15 0"/></svg>
+                        <b id="idle-title">NO FIRMWARE</b>
+                        <span id="idle-sub">Drop a .fwsc file</span>
+                    </div>
+                </div>
+                <div class="controls">
+                    <div class="encs" id="encs"></div>
+                    <div class="btns" id="btns"></div>
+                </div>
+            </div>
+            <div class="keys" id="keys"></div>
+            <p class="hint">Keys: Z row and Q row. Encoders: drag or scroll.</p>
+        </section>
+        <aside class="side">
+            <section class="card" id="active"></section>
+            <section class="card">
+                <h2>Add firmware</h2>
+                <label class="drop" id="drop">
+                    <input type="file" id="file" accept=".fwsc,.bin,.elf" multiple hidden>
+                    <svg viewBox="0 0 48 32" aria-hidden="true"><path d="M24 26V8m0 0-8 8m8-8 8 8M6 28h36"/></svg>
+                    <span>Drop or choose .fwsc, .bin, .elf</span>
+                </label>
+                <form class="row" id="url-form">
+                    <input type="url" id="url" placeholder="https://.../FM-1.fwsc" aria-label="Firmware URL">
+                    <button type="submit">Fetch</button>
+                </form>
+            </section>
+            <section class="card">
+                <h2>Library</h2>
+                <ul class="list" id="library"></ul>
+            </section>
+            <section class="card">
+                <div class="row split">
+                    <h2>GitHub releases</h2>
+                    <button type="button" id="refresh">Refresh</button>
+                </div>
+                <div id="remote"></div>
+                <form class="row" id="repo-form">
+                    <input type="text" id="repo" placeholder="owner/repo" aria-label="Repository">
+                    <button type="submit">Add</button>
+                </form>
+            </section>
+            <p class="status" id="status" role="status"></p>
+        </aside>
+    </main>
+    <script src="js/fwsc.js"></script>
+    <script src="js/store.js"></script>
+    <script src="js/releases.js"></script>
+    <script src="js/display.js"></script>
+    <script src="js/panel.js"></script>
+    <script src="js/main.js"></script>
+</body>
+</html>
