@@ -223,7 +223,12 @@
     const panel = FM1.createPanel();
     const lcd = FM1.createDisplay( $( 'lcd' ) );
     lcd.clear();
-    panel.on( 'key', function( e ) { window.FM1.lastKey = e; } );
+    panel.on( 'key', function( e ) {
+        window.FM1.lastKey = e;
+        const k = run.machine && run.machine.keys;
+        if ( !k ) return;
+        if ( e.down ) k.closed.add( e.id ); else k.closed.delete( e.id );
+    } );
 
     refreshLibrary().then( function() { return FM1.store.persistent(); } ).then( function( ok ) {
         if ( !ok ) status( 'Storage unavailable, library lasts this tab only', true );

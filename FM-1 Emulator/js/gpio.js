@@ -8,6 +8,7 @@
         const regs = new Uint32Array( PORTS * 16 );
         const listeners = [];
         const g = {
+            hook: [],
             in: new Uint16Array( PORTS ).fill( 0xffff ),
             listen: function( port, fn ) { listeners.push( { fn: fn, port: port } ); },
             out: function( port ) { return regs[ port * 16 ] & 0xffff; },
@@ -18,7 +19,7 @@
             read: function( a ) {
                 const p = ( a - BASE ) >> 6;
                 const r = ( ( a - BASE ) & 0x3f ) >> 2;
-                if ( r === 1 ) return g.in[ p ];
+                if ( r === 1 ) return g.hook[ p ] ? g.hook[ p ]( g.in[ p ] ) : g.in[ p ];
                 return regs[ p * 16 + r ];
             },
             write: function( a, size, v ) {

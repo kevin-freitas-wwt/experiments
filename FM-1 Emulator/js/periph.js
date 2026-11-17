@@ -176,7 +176,16 @@
         } );
 
         // advance timers by a number of CPU instructions
+        // one-shot events measured in instructions
+        const events = [];
+        machine.after = function( instr, fn ) { events.push( { fn: fn, left: instr } ); };
+
         machine.tickTimers = function( instr ) {
+            for ( let i = events.length - 1; i >= 0; i-- ) {
+                const e = events[ i ];
+                e.left -= instr;
+                if ( e.left <= 0 ) { events.splice( i, 1 ); e.fn(); }
+            }
             for ( let core = 0; core < 2; core++ ) {
                 const t = ttmr[ core ];
                 if ( !( t.con & 1 ) || !t.prd ) continue;
