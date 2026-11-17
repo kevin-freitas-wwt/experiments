@@ -22,53 +22,63 @@
         el.className = 'status' + ( bad ? ' bad' : '' );
     }
 
-    const run = { audio: null, vol: 0.8, cpu: null, live: false, machine: null, text: '' };
+    const run = { audio: null, cycles: 0, halted: null, live: false, pc: 0, sp: 0, text: '', vol: 0.8, worker: null };
     function hex( n ) { return '0x' + ( n >>> 0 ).toString( 16 ); }
     function report() {
-        const c = run.cpu;
-        if ( !c ) return;
-        run.text = [ 'pc    ' + hex( c.pc ), 'sp    ' + hex( c.sr[ 14 ] ), 'steps ' + ( run.machine ? run.machine.cycles : c.count ).toLocaleString(), c.halted ? 'halt  ' + c.halted : run.live ? 'running' : 'stopped' ].join( '\n' );
+        run.text = [ 'pc    ' + hex( run.pc ), 'sp    ' + hex( run.sp ), 'steps ' + run.cycles.toLocaleString(), run.halted ? 'halt  ' + run.halted : run.live ? 'running' : 'stopped' ].join( '\n' );
         const pre = document.querySelector( '#active .cpu' );
         if ( pre ) pre.textContent = run.text;
-        $( 'cpu-chip' ).textContent = 'pi32v2 core: ' + ( c.halted ? 'halted' : run.live ? 'running' : 'stopped' );
+        $( 'cpu-chip' ).textContent = 'pi32v2 core: ' + ( run.halted ? 'halted' : run.live ? 'running' : 'stopped' );
     }
-    function frame() {
-        if ( !run.live ) return;
-        const t = performance.now();
-        const c = run.cpu;
-        while ( performance.now() - t < 12 && !c.halted ) run.machine.step( 20000 );
-        const L = run.machine.lcd;
-        if ( L.dirty ) {
-            L.dirty = false;
-            lcd.putRgb565( L.fb );
+    function endRun() {
+        run.live = false;
+        if ( run.worker ) { run.worker.terminate(); run.worker = null; }
+        if ( run.audio ) { run.audio.close(); run.audio = null; }
+    }
+    function onWorker( e ) {
+        const m = e.data;
+        if ( m.type === 'frame' ) {
+            lcd.putRgb565( m.fb );
             $( 'idle' ).hidden = true;
+        } else if ( m.type === 'audio' ) {
+            if ( run.audio ) run.audio.push( m.pcm );
+        } else if ( m.type === 'status' ) {
+            run.pc = m.pc;
+            run.sp = m.sp;
+            run.cycles = m.cycles;
+            run.halted = m.halted;
+            if ( m.halted ) { run.live = false; renderActive(); }
+            report();
+        } else if ( m.type === 'error' ) {
+            endRun();
+            status( 'Boot: ' + m.message, true );
+            renderActive();
         }
-        report();
-        if ( c.halted ) { run.live = false; renderActive(); report(); return; }
-        requestAnimationFrame( frame );
     }
     async function start( rec ) {
         await guard( 'Boot', async function() {
             const buf = await FM1.store.get( rec.id );
-            const image = FM1.pkg.load( buf );
-            run.machine = FM1.createMachine( image );
-            run.cpu = run.machine.cpu;
-            if ( run.audio ) run.audio.close();
-            run.audio = null;
+            FM1.pkg.load( buf );
+            endRun();
+            run.halted = null;
+            run.cycles = 0;
+            run.live = true;
+            run.worker = new Worker( 'js/worker.js' );
+            run.worker.onmessage = onWorker;
+            run.worker.postMessage( { type: 'boot', buf: buf.slice( 0 ) } );
             FM1.createAudio().then( function( a ) {
+                if ( !run.live ) { a.close(); return; }
                 run.audio = a;
                 a.volume( run.vol );
-                run.machine.i2s.onblock = function( pcm ) { a.push( pcm ); };
             } ).catch( function() { status( 'Audio unavailable in this browser', true ); } );
-            run.live = true;
             lcd.clear();
             $( 'idle' ).hidden = false;
             $( 'idle-sub' ).textContent = 'Booting';
             renderActive();
-            requestAnimationFrame( frame );
         } );
     }
-    function stop() { run.live = false; if ( run.audio ) { run.audio.close(); run.audio = null; } renderActive(); report(); }
+    function stop() { endRun(); renderActive(); report(); }
+    function post( msg ) { if ( run.worker ) run.worker.postMessage( msg ); }
 
     async function refreshLibrary() {
         state.library = await FM1.store.list();
@@ -118,7 +128,7 @@
             el.append( h( 'p', 'big', [ i.label ] ), dl );
             i.notes.forEach( function( n ) { el.append( h( 'p', 'warn', [ n ] ) ); } );
             const boot = button( run.live ? 'Stop' : 'Boot', function() { run.live ? stop() : start( a ); }, 'primary' );
-            el.append( h( 'div', 'row', [ boot, h( 'span', 'muted', [ 'CPU runs on the main thread for now' ] ) ] ), h( 'pre', 'cpu', [ run.text || 'CPU off' ] ) );
+            el.append( h( 'div', 'row', [ boot, h( 'span', 'muted', [ 'CPU runs in a worker' ] ) ] ), h( 'pre', 'cpu', [ run.text || 'CPU off' ] ) );
         }
         $( 'idle-title' ).textContent = a ? a.info.label : 'NO FIRMWARE';
         $( 'idle-sub' ).textContent = a ? 'CPU off' : 'Drop a .fwsc file';
@@ -231,15 +241,10 @@
     const lcd = FM1.createDisplay( $( 'lcd' ) );
     lcd.clear();
     panel.on( 'volume', function( v ) { run.vol = v / 1023; if ( run.audio ) run.audio.volume( run.vol ); } );
-    panel.on( 'encoder', function( e ) {
-        if ( run.machine ) run.machine.keys.turn( e.id, e.delta );
-    } );
+    panel.on( 'encoder', function( e ) { post( { type: 'encoder', id: e.id, delta: e.delta } ); } );
     panel.on( 'key', function( e ) {
-        window.FM1.lastKey = e;
-        const k = run.machine && run.machine.keys;
-        if ( run.machine && /^note\d+$/.test( e.id ) ) run.machine.midi.note( e.down, 48 + Number( e.id.slice( 4 ) ), 100 );
-        if ( !k ) return;
-        if ( e.down ) k.closed.add( e.id ); else k.closed.delete( e.id );
+        if ( /^note\d+$/.test( e.id ) ) post( { type: 'note', down: e.down, note: 48 + Number( e.id.slice( 4 ) ), vel: 100 } );
+        else post( { type: 'key', id: e.id, down: e.down } );
     } );
 
     refreshLibrary().then( function() { return FM1.store.persistent(); } ).then( function( ok ) {

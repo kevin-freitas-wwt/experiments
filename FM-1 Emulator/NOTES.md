@@ -50,3 +50,8 @@ Clean-room: written from the open pi32v2 instruction table (CC0) and the open m-
 - The dx7 thread (entry 0x1c09548) waits on the I2S event, hands blocks to core 1, and core 1 renders mono floats (512 per block, ping-pong) into the buffers listed at 0x1c0fd40 + 8 and + 12. The I2S tx DMA buffers stay silent in this firmware path.
 - A MIDI note-on (UART) produces a smooth waveform with peak about 0.1. Block length 512 at 44.1 kHz fits the nominal block timing (1114103 timer counts at 96 MHz).
 - i2s.grab() reads those float blocks, converts to Int16 stereo and feeds the AudioWorklet. Real-time playback needs about 64 MIPS, so the page underruns until the emulator speeds up (M5).
+
+## Performance
+- Decode cache is direct-mapped arrays (bus.js), parallel ops reuse scratch arrays, cores step in chunks of 64. About 4.1M to 6.0M instr/s in node with the synth active (8M/s in the browser worker with both cores).
+- The CPU now runs in js/worker.js; the page only draws frames (up to 30 per second), plays audio blocks and sends keys, knobs and notes.
+- Real time needs about 64M instr/s. The remaining cost is the closure-based executors (field lookups by dynamic key). Next step is a block translator for core 1's DSP loops (0x1c03800 to 0x1c03bc0 and 0x1c0bfc0 to 0x1c0c180).

@@ -14,7 +14,22 @@
         let flash = new Uint8Array( 0 );
         const regs = new Map();
         const seen = new Map();
-        const dcache = new Map();
+        // decode cache: direct-mapped arrays per region, same get/set/delete/clear surface as a Map
+        const dc = { flash: [], ram: new Array( RAM_SIZE >> 1 ), rom: new Array( ROM_SIZE >> 1 ) };
+        function slot( pc ) {
+            if ( pc >= FLASH ) return dc.flash;
+            return pc >= ROM ? dc.rom : dc.ram;
+        }
+        function idx( pc ) {
+            if ( pc >= FLASH ) return ( pc - FLASH ) >> 1;
+            return pc >= ROM ? ( pc - ROM ) >> 1 : ( pc - RAM ) >> 1;
+        }
+        const dcache = {
+            clear: function() { dc.flash = []; dc.ram = new Array( RAM_SIZE >> 1 ); dc.rom = new Array( ROM_SIZE >> 1 ); },
+            delete: function( pc ) { slot( pc )[ idx( pc ) ] = undefined; },
+            get: function( pc ) { return slot( pc )[ idx( pc ) ]; },
+            set: function( pc, d ) { slot( pc )[ idx( pc ) ] = d; }
+        };
         const codePages = new Uint8Array( RAM_SIZE >> 6 );
         const pageList = new Map();
         function invalidate( o ) {

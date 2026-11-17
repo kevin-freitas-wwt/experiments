@@ -468,7 +468,7 @@
         const cpu = {
             bus: bus, cc: 0, count: 0, halted: null, idle: false, next: 0, pc: 0,
             r: new Uint32Array( 16 ), sr: new Uint32Array( 16 ),
-            extra: 0, cache: bus.dcache, repEnd: -1, repReg: -1, repStart: 0, repLeft: 0, blockEnd: -1, blockSkip: 0,
+            extra: 0, snap: new Uint32Array( 16 ), after: new Uint32Array( 16 ), cache: bus.dcache, repEnd: -1, repReg: -1, repStart: 0, repLeft: 0, blockEnd: -1, blockSkip: 0,
             missing: new Map()
         };
         cpu.sr[ 11 ] = 0x01090700;
@@ -554,9 +554,11 @@
                 if ( par ) {
                     const d2 = cpu.decode( cpu.next );
                     if ( !d2 ) throw new Error( 'bad parallel partner' );
-                    const snap = cpu.r.slice();
+                    const snap = cpu.snap;
+                    const after = cpu.after;
+                    snap.set( cpu.r );
                     cpu.run( cpu, d.f, d );
-                    const after = cpu.r.slice();
+                    after.set( cpu.r );
                     cpu.r.set( snap );
                     cpu.next += d2.len;
                     const save = cpu.next;

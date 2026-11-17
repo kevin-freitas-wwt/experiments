@@ -66,16 +66,21 @@
             const k1 = cores[ 1 ];
             while ( done < n ) {
                 const chunk = Math.min( 64, n - done );
-                for ( let i = 0; i < chunk; i++ ) {
-                    m.curCore = 0;
-                    if ( k0.running && !c0.halted ) {
+                m.curCore = 0;
+                if ( k0.running && !c0.halted ) {
+                    for ( let i = 0; i < chunk; i++ ) {
                         irqCheck( m, k0 );
                         if ( !c0.idle ) c0.step();
+                        if ( c0.halted ) break;
                     }
-                    if ( k1.running && !k1.cpu.halted ) {
-                        m.curCore = 1;
+                }
+                if ( k1.running && !k1.cpu.halted ) {
+                    m.curCore = 1;
+                    const c1 = k1.cpu;
+                    for ( let i = 0; i < chunk; i++ ) {
                         irqCheck( m, k1 );
-                        if ( !k1.cpu.idle ) k1.cpu.step();
+                        if ( !c1.idle ) c1.step();
+                        if ( c1.halted ) break;
                     }
                 }
                 done += chunk;
