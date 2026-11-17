@@ -33,3 +33,9 @@ Clean-room: written from the open pi32v2 instruction table (CC0) and the open m-
 - I2S 0x12e00 source 11 (js/i2s.js): CON bits 15:12 flip per block, +8 holds the block flags. The ISR only does real work when the block interval matches [base+796] (about 1114103 timer counts), so TTMR_PER_INSTR is 1.5 and the period 742735 instructions.
 - Output is queued to an AudioWorklet (js/audio.js, 48 kHz stereo, 256 frames per block, guessed).
 - Open: the tx buffers stay silent. Core 1 only ever gets one init command (mailbox 0x1c32400); no render commands are posted, and nothing writes the mixer buffer at 0x1c1b3a0. The trigger for rendering is not found yet.
+
+## Synth trigger search (open)
+- Core 1 main loop polls a job byte at 0x1c11400 (1 = job, type at +1). Nothing on core 0 writes it in 250M instructions, with or without MIDI notes, I2S blocks, or any single matrix contact held (all 66 column/row combos probed).
+- The I2S ISR does run its full path and posts to the RTOS, but no render job follows. The LCD shows the OSC page, "001 PIANO 3".
+- The ADC reads only channel 31 in this model, so the volume pot is not an ADC input here.
+- Untested here: GitHub release downloads (the sandbox blocks the API). Felucca, ChoralRootFM1, JIANT and melodee builds are not checked.
