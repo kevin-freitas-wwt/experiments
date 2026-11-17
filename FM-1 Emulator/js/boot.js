@@ -24,6 +24,8 @@
         cpu.halted = null;
         cpu.count = 0;
         cpu.cache.clear();
+        bus.bcache.clear();
+        bus.epoch++;
         return seg;
     };
 } )();

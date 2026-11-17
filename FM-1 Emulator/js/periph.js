@@ -180,6 +180,22 @@
         const events = [];
         machine.after = function( instr, fn ) { events.push( { fn: fn, left: instr } ); };
 
+        // instructions until the next timer or scheduled event could raise an interrupt
+        machine.untilNext = function() {
+            let n = 1e9;
+            for ( let i = 0; i < events.length; i++ ) n = Math.min( n, events[ i ].left );
+            for ( let core = 0; core < 2; core++ ) {
+                const t = ttmr[ core ];
+                if ( ( t.con & 1 ) && t.prd ) n = Math.min( n, Math.max( 1, Math.ceil( ( t.prd - t.cnt ) / FM1.TTMR_PER_INSTR ) ) );
+            }
+            for ( let i = 0; i < timers.length; i++ ) {
+                const t = timers[ i ];
+                if ( !( t.con & 3 ) || !t.prd ) continue;
+                n = Math.min( n, Math.max( 1, Math.ceil( ( t.prd - t.cnt ) * FM1.INSTR_PER_TICK - t.frac ) ) );
+            }
+            return n;
+        };
+
         machine.tickTimers = function( instr ) {
             for ( let i = events.length - 1; i >= 0; i-- ) {
                 const e = events[ i ];

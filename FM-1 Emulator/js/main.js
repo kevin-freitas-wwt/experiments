@@ -22,10 +22,14 @@
         el.className = 'status' + ( bad ? ' bad' : '' );
     }
 
-    const run = { audio: null, cycles: 0, halted: null, live: false, pc: 0, sp: 0, text: '', vol: 0.8, worker: null };
+    const run = { audio: null, blocks: 0, t0: 0, cycles: 0, halted: null, live: false, pc: 0, sp: 0, text: '', vol: 0.8, worker: null };
     function hex( n ) { return '0x' + ( n >>> 0 ).toString( 16 ); }
+    function speed() {
+        const t = ( performance.now() - run.t0 ) / 1000;
+        return run.live && t > 1 ? ( run.blocks * 512 / 44100 / t ).toFixed( 2 ) : '-';
+    }
     function report() {
-        run.text = [ 'pc    ' + hex( run.pc ), 'sp    ' + hex( run.sp ), 'steps ' + run.cycles.toLocaleString(), run.halted ? 'halt  ' + run.halted : run.live ? 'running' : 'stopped' ].join( '\n' );
+        run.text = [ 'pc    ' + hex( run.pc ), 'sp    ' + hex( run.sp ), 'steps ' + run.cycles.toLocaleString(), 'speed ' + speed() + 'x real time', run.halted ? 'halt  ' + run.halted : run.live ? 'running' : 'stopped' ].join( '\n' );
         const pre = document.querySelector( '#active .cpu' );
         if ( pre ) pre.textContent = run.text;
         $( 'cpu-chip' ).textContent = 'pi32v2 core: ' + ( run.halted ? 'halted' : run.live ? 'running' : 'stopped' );
@@ -46,6 +50,7 @@
             run.pc = m.pc;
             run.sp = m.sp;
             run.cycles = m.cycles;
+            run.blocks = m.blocks;
             run.halted = m.halted;
             if ( m.halted ) { run.live = false; renderActive(); }
             report();
@@ -62,6 +67,8 @@
             endRun();
             run.halted = null;
             run.cycles = 0;
+            run.blocks = 0;
+            run.t0 = performance.now();
             run.live = true;
             run.worker = new Worker( 'js/worker.js' );
             run.worker.onmessage = onWorker;

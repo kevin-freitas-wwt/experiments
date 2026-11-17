@@ -55,3 +55,10 @@ Clean-room: written from the open pi32v2 instruction table (CC0) and the open m-
 - Decode cache is direct-mapped arrays (bus.js), parallel ops reuse scratch arrays, cores step in chunks of 64. About 4.1M to 6.0M instr/s in node with the synth active (8M/s in the browser worker with both cores).
 - The CPU now runs in js/worker.js; the page only draws frames (up to 30 per second), plays audio blocks and sends keys, knobs and notes.
 - Real time needs about 64M instr/s. The remaining cost is the closure-based executors (field lookups by dynamic key). Next step is a block translator for core 1's DSP loops (0x1c03800 to 0x1c03bc0 and 0x1c0bfc0 to 0x1c0c180).
+
+## Speed round 2
+- Wait-loop parking (machine.js attachSpin): a core that repeats one loop iteration with identical registers, RAM-only reads and no new writes is parked until an interrupt or another core writes a word it read. The idle `rti` spin on core 0 parks the same way (cpu.js).
+- Translated blocks (cpu.stepBlock): up to 48 decoded instructions run without per-instruction dispatch, ending at unconditional transfers; conditional branches exit the block dynamically. Blocks are keyed by start pc and invalidated by an epoch bump when RAM code pages are written.
+- Key matrix scan interval is 4000 instructions per column phase.
+- Result: 4.1M to 22M cycles/s in node with identical LCD frames and audio. The headless browser run shows about 0.36x real time for audio.
+- Tried scaling the virtual clock (3 counts per instruction, 371k instructions per block): the firmware's boot timing breaks, so reverted.

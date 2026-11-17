@@ -73,7 +73,7 @@
             const b1 = spi.cnt > 1 ? bus.read8( spi.ram + 1 ) : 0xff;
             keys.word = b0 << 8 | b1;
             keys.scans++;
-            machine.after( 400, function() {
+            machine.after( 4000, function() {
                 spi.pnd = true;
                 machine.banks[ 0 ].set( IRQ );
             } );

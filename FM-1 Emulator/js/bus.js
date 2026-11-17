@@ -14,22 +14,24 @@
         let flash = new Uint8Array( 0 );
         const regs = new Map();
         const seen = new Map();
-        // decode cache: direct-mapped arrays per region, same get/set/delete/clear surface as a Map
-        const dc = { flash: [], ram: new Array( RAM_SIZE >> 1 ), rom: new Array( ROM_SIZE >> 1 ) };
-        function slot( pc ) {
-            if ( pc >= FLASH ) return dc.flash;
-            return pc >= ROM ? dc.rom : dc.ram;
+        // direct-mapped caches per region (decoded instructions, translated blocks), Map-like surface
+        function makeCache() {
+            const dc = { flash: [], ram: new Array( RAM_SIZE >> 1 ), rom: new Array( ROM_SIZE >> 1 ) };
+            function arr( pc ) { return pc >= FLASH ? dc.flash : pc >= ROM ? dc.rom : dc.ram; }
+            function idx( pc ) { return pc >= FLASH ? ( pc - FLASH ) >> 1 : pc >= ROM ? ( pc - ROM ) >> 1 : ( pc - RAM ) >> 1; }
+            return {
+                clear: function() { dc.flash.length = 0; dc.ram.fill( undefined ); dc.rom.fill( undefined ); },
+                delete: function( pc ) { arr( pc )[ idx( pc ) ] = undefined; },
+                get: function( pc ) {
+                    if ( pc >= FLASH ) return dc.flash[ ( pc - FLASH ) >> 1 ];
+                    if ( pc >= ROM ) return dc.rom[ ( pc - ROM ) >> 1 ];
+                    return dc.ram[ ( pc - RAM ) >> 1 ];
+                },
+                set: function( pc, d ) { arr( pc )[ idx( pc ) ] = d; }
+            };
         }
-        function idx( pc ) {
-            if ( pc >= FLASH ) return ( pc - FLASH ) >> 1;
-            return pc >= ROM ? ( pc - ROM ) >> 1 : ( pc - RAM ) >> 1;
-        }
-        const dcache = {
-            clear: function() { dc.flash = []; dc.ram = new Array( RAM_SIZE >> 1 ); dc.rom = new Array( ROM_SIZE >> 1 ); },
-            delete: function( pc ) { slot( pc )[ idx( pc ) ] = undefined; },
-            get: function( pc ) { return slot( pc )[ idx( pc ) ]; },
-            set: function( pc, d ) { slot( pc )[ idx( pc ) ] = d; }
-        };
+        const dcache = makeCache();
+        const bcache = makeCache();
         const codePages = new Uint8Array( RAM_SIZE >> 6 );
         const pageList = new Map();
         function invalidate( o ) {
@@ -37,9 +39,12 @@
             const list = pageList.get( page );
             if ( list ) { for ( let i = 0; i < list.length; i++ ) dcache.delete( list[ i ] ); pageList.delete( page ); }
             codePages[ page ] = 0;
+            bus.epoch++;
         }
         const bus = {
+            bcache: bcache,
             dcache: dcache,
+            epoch: 0,
             markCode: function( pc, len ) {
                 for ( let o = pc - RAM, e = o + len + 5; o < e; o += 64 ) {
                     const page = ( o >> 6 ) | 0;
@@ -65,7 +70,7 @@
 
         function note( kind, addr, v ) {
             if ( addr >= 0x01F00000 && addr < 0x01F0B200 ) return;
-            const key = kind + addr.toString( 16 );
+            const key = kind === 'r' ? addr * 2 : addr * 2 + 1;
             if ( !seen.has( key ) ) {
                 seen.set( key, v );
                 if ( bus.log.length < 4000 ) bus.log.push( { addr: addr, kind: kind, pc: bus.pc, v: v } );

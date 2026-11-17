@@ -519,12 +519,83 @@
             const d = FM1.isa.decode( bus.fetch, pc );
             if ( d ) {
                 if ( d.insn.exec === undefined ) d.insn.exec = compile( d.insn );
+                d.pc = pc;
+                d.end = pc + d.len;
                 d.par = d.insn.id.endsWith( '.p' );
+                d.rti = d.insn.id === 'rti';
                 if ( d.loop === undefined ) d.loop = findLoop( d, pc );
                 if ( bus.cacheable( pc ) ) cpu.cache.set( pc, d );
                 else if ( bus.inRam( pc ) ) { cpu.cache.set( pc, d ); bus.markCode( pc, d.len ); }
             }
             return d;
+        };
+
+        // translated blocks: straight-line runs of decoded instructions executed without per-instruction dispatch
+        const ENDERS = /^(rts|rti|rtss|call|goto|callns|syscall|pop\.pc|gotoss)/;
+        function buildBlock( pc ) {
+            const list = [];
+            let p = pc;
+            while ( list.length < 48 ) {
+                const d = cpu.decode( p );
+                if ( !d || d.loop || d.rti ) break;
+                list.push( d );
+                if ( d.par ) {
+                    const d2 = cpu.decode( d.end );
+                    if ( !d2 ) { list.pop(); break; }
+                    d.pair = d2;
+                    p = d2.end;
+                } else p = d.end;
+                if ( ENDERS.test( d.insn.id ) ) break;
+            }
+            return list.length ? { epoch: bus.epoch, list: list } : null;
+        }
+        cpu.stepBlock = function() {
+            if ( cpu.halted ) return 0;
+            if ( cpu.blockEnd >= 0 || cpu.repEnd >= 0 ) { cpu.step(); return 1; }
+            const pc0 = cpu.pc;
+            let b = bus.bcache.get( pc0 );
+            if ( b === undefined || b.epoch !== bus.epoch ) {
+                b = buildBlock( pc0 );
+                if ( b === null ) b = { epoch: bus.epoch, list: null };
+                bus.bcache.set( pc0, b );
+                if ( bus.inRam( pc0 ) && b.list ) bus.markCode( pc0, 4 );
+            }
+            const list = b.list;
+            if ( list === null ) { cpu.step(); return 1; }
+            bus.pc = pc0;
+            let n = 0;
+            let d = null;
+            try {
+                for ( ; n < list.length; ) {
+                    d = list[ n++ ];
+                    cpu.pc = d.pc;
+                    cpu.next = d.end;
+                    if ( d.par ) {
+                        const d2 = d.pair;
+                        const snap = cpu.snap;
+                        const after = cpu.after;
+                        snap.set( cpu.r );
+                        d.insn.exec( cpu, d.f );
+                        after.set( cpu.r );
+                        cpu.r.set( snap );
+                        cpu.next = d2.end;
+                        const save = cpu.next;
+                        d2.insn.exec( cpu, d2.f );
+                        cpu.next = save;
+                        for ( let i = 0; i < 16; i++ ) if ( after[ i ] !== snap[ i ] ) cpu.r[ i ] = after[ i ];
+                    } else d.insn.exec( cpu, d.f );
+                    if ( cpu.next !== ( d.par ? d.pair.end : d.end ) || cpu.repEnd >= 0 || cpu.blockEnd >= 0 || cpu.idle ) break;
+                }
+            } catch ( e ) {
+                const id = d.insn.id;
+                cpu.halted = e.message;
+                cpu.missing.set( id, ( cpu.missing.get( id ) || 0 ) + 1 );
+                cpu.count += n;
+                return n;
+            }
+            cpu.pc = cpu.next >>> 0;
+            cpu.count += n;
+            return n;
         };
         cpu.run = function( c, f, d ) {
             if ( !d.insn.exec ) throw new Error( 'unimplemented ' + d.insn.id );
@@ -537,6 +608,8 @@
             bus.pc = cpu.pc;
             if ( !d ) { cpu.halted = 'undecodable word at ' + cpu.pc.toString( 16 ); return false; }
             cpu.next = cpu.pc + d.len;
+            // an rti that returns to itself is the wait-for-interrupt spin: park the core until one arrives
+            if ( d.rti && ( cpu.sr[ 0 ] & 0x07fffffe ) === cpu.pc && !cpu.irqStack.length ) { cpu.idle = true; return true; }
             if ( d.loop ) {
                 const v = cpu.r[ d.f.r ] | 0, k = d.f.n;
                 const n = k < 0 && v > 0 ? v / -k : k > 0 && v < 0 ? -v / k : 0;
