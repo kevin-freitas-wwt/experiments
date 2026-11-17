@@ -62,7 +62,7 @@
                 const h = bus.hooks[ i ];
                 if ( addr >= h.base && addr < h.base + h.size ) {
                     const v = h.read( addr, size );
-                    if ( v !== undefined ) return v;
+                    if ( v !== undefined ) { note( 'r', addr, v ); return v; }
                 }
             }
             const v = regs.has( addr ) ? regs.get( addr ) : 0;
@@ -74,7 +74,7 @@
         function mmioWrite( addr, size, v ) {
             for ( let i = 0; i < bus.hooks.length; i++ ) {
                 const h = bus.hooks[ i ];
-                if ( addr >= h.base && addr < h.base + h.size && h.write( addr, size, v ) ) return;
+                if ( addr >= h.base && addr < h.base + h.size && h.write( addr, size, v ) ) { note( 'w', addr, v ); return; }
             }
             regs.set( addr, v );
             note( 'w', addr, v );

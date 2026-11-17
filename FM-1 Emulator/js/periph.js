@@ -2,7 +2,7 @@
     const FM1 = window.FM1 = window.FM1 || {};
     const TIMER0 = 0x10400;
     const TIMER_STEP = 0x100;
-    const TIMER_SRC = [ 58, 59, 60, 61, 62, 63 ];
+    const TIMER_SRC = [ 4, 5, 6, 7, 62, 63 ];
 
     // Interrupt controller state for one core. Per-source nibble: bit 0 enable, bits 3:1 priority.
     function irqBank( bus ) {
@@ -47,6 +47,30 @@
         hook( 0x13100, 8,
             function( a ) { return a === 0x13100 ? ( adcCon | ( adcCon & 0x40 ? 0x80 : 0 ) ) >>> 0 : machine.adc[ ( adcCon >> 8 ) & 31 ]; },
             function( a, size, v ) { if ( a === 0x13100 ) adcCon = v; return true; } );
+
+        // CRC16 engine at 0x13500: +4 is seed/result, bytes written to +0 are folded in (CCITT, poly 0x1021)
+        let crc = 0;
+        hook( 0x13500, 8,
+            function( a ) { return a === 0x13504 ? crc : 0; },
+            function( a, size, v ) {
+                if ( a === 0x13504 ) { crc = v & 0xffff; return true; }
+                crc ^= ( v & 0xff ) << 8;
+                for ( let i = 0; i < 8; i++ ) crc = crc & 0x8000 ? ( ( crc << 1 ) ^ 0x1021 ) & 0xffff : ( crc << 1 ) & 0xffff;
+                return true;
+            } );
+
+        // indirect register port at 0x11800: +4 takes (addr << 8 | data) or a read request (bit 14), bit 15 reports done
+        const port = { ctl: 0, cmd: 0, regs: new Uint8Array( 65536 ) };
+        machine.port = port;
+        hook( 0x11800, 8,
+            function( a ) { return a === 0x11800 ? port.ctl : ( port.cmd | 0x8000 ) >>> 0; },
+            function( a, size, v ) {
+                if ( a === 0x11800 ) { port.ctl = v; return true; }
+                const addr = ( v >> 8 ) & 0xffff;
+                if ( v & 0x4000 ) port.cmd = ( v & ~0xff ) | port.regs[ addr ];
+                else { port.regs[ addr ] = v & 0xff; port.cmd = v; }
+                return true;
+            } );
 
         // placeholder blocks: a DMA unit at 0x30F00 (done bit 20) and a serial unit at 0x31000 (busy bit 17 clears at once)
         const stub = new Map();
@@ -100,6 +124,29 @@
                 return true;
             } );
 
+        // per-core tick timer (source 3): CON byte at +0xEC (bit 0 enable, bit 6 clears pending, bit 7 pending), CNT +0xF0, PRD +0xF4
+        const ttmr = [ 0, 1 ].map( function() { return { con: 0, cnt: 0, prd: 0, frac: 0 }; } );
+        machine.ttmr = ttmr;
+        [ 0, 1 ].forEach( function( core ) {
+            const t = ttmr[ core ];
+            const base = 0x01EEF0EC + core * 0x200;
+            hook( base, 12,
+                function( a ) {
+                    const r = a - base;
+                    if ( r < 4 ) return ( ( t.con | ( t.pend ? 0x80 : 0 ) ) >>> ( r * 8 ) ) >>> 0;
+                    return r < 8 ? t.cnt >>> 0 : t.prd >>> 0;
+                },
+                function( a, size, v ) {
+                    const r = a - base;
+                    if ( r < 4 ) {
+                        if ( v & 0x40 ) { t.pend = false; banks[ core ].clr( 3 ); }
+                        t.con = v & 0x3f;
+                    } else if ( r < 8 ) t.cnt = v >>> 0;
+                    else t.prd = v >>> 0;
+                    return true;
+                } );
+        } );
+
         timers.forEach( function( t, n ) {
             const base = TIMER0 + n * TIMER_STEP;
             hook( base, 16,
@@ -120,6 +167,12 @@
 
         // advance timers by a number of CPU instructions
         machine.tickTimers = function( instr ) {
+            for ( let core = 0; core < 2; core++ ) {
+                const t = ttmr[ core ];
+                if ( !( t.con & 1 ) || !t.prd ) continue;
+                t.cnt += instr * FM1.TTMR_PER_INSTR;
+                if ( t.cnt >= t.prd ) { t.cnt %= t.prd; t.pend = true; banks[ core ].set( 3 ); }
+            }
             for ( let n = 0; n < timers.length; n++ ) {
                 const t = timers[ n ];
                 if ( !( t.con & 3 ) || !t.prd ) continue;
@@ -137,5 +190,6 @@
         };
     };
 
-    FM1.INSTR_PER_TICK = 32;
+    FM1.INSTR_PER_TICK = 3.2;
+    FM1.TTMR_PER_INSTR = 16;
 } )();

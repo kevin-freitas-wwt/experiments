@@ -1,7 +1,6 @@
 ( function() {
     const FM1 = window.FM1 = window.FM1 || {};
     const SPI0 = 0x11C00;
-    const GPIO_D_OUT = 0x500C0;
     const SIZE = 0x1000000;
 
     // SPI0 master wired to a NOR flash (chip select on PD0, active low). Only the commands the firmware uses.
@@ -103,24 +102,13 @@
                 return true;
             } );
 
-        // GPIO port D output: chip select on bit 0
-        const gpio = new Map();
-        hook( 0x50000, 0x200,
-            function( a ) {
-                const r = a & 0x3f;
-                if ( r === 4 ) return 0xffff;
-                return gpio.has( a ) ? gpio.get( a ) : 0;
-            },
-            function( a, size, v ) {
-                gpio.set( a, v );
-                if ( a === GPIO_D_OUT ) {
-                    const sel = !( v & 1 );
-                    if ( cs && !sel ) deselect();
-                    if ( !cs && sel ) { cmd = -1; n = 0; }
-                    cs = sel;
-                }
-                return true;
-            } );
+        // chip select on PD0 (port 3), active low
+        machine.gpio.listen( 3, function( v ) {
+            const sel = !( v & 1 );
+            if ( cs && !sel ) deselect();
+            if ( !cs && sel ) { cmd = -1; n = 0; }
+            cs = sel;
+        } );
 
         machine.flash = flash;
     };

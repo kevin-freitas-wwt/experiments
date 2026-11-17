@@ -4,6 +4,7 @@
 
     function irqCheck( machine, core ) {
         const c = core.cpu;
+        if ( c.shadow ) { c.shadow = false; return; }
         if ( !machine.banks[ core.id ].n || ( c.sr[ 11 ] & 0x300 ) !== 0x300 ) return;
         const s = machine.banks[ core.id ].best( core.prio );
         if ( s < 0 ) return;
@@ -27,7 +28,10 @@
         } );
         const m = { bus: bus, cores: cores, cpu: cores[ 0 ].cpu, cycles: 0 };
         FM1.attachPeripherals( bus, m );
+        FM1.attachGpio( bus, m );
+        FM1.attachLcd( bus, m );
         FM1.attachSpiFlash( bus, m );
+        FM1.attachP33( bus, m );
         m.holdCore1 = function() { cores[ 1 ].running = false; };
         m.startCore1 = function() {
             const c = cores[ 1 ];
@@ -72,8 +76,11 @@
                     }
                 }
                 done += chunk;
-                m.cycles += chunk;
-                m.tickTimers( chunk );
+                const ex = c0.extra + k1.cpu.extra;
+                c0.extra = 0;
+                k1.cpu.extra = 0;
+                m.cycles += chunk + ex;
+                m.tickTimers( chunk + ex );
                 if ( c0.halted ) break;
                 if ( c0.idle && !k1.running ) { m.tickTimers( 512 ); m.cycles += 512; }
             }

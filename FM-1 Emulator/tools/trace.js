@@ -2,7 +2,7 @@
 globalThis.window = globalThis;
 const fs = require( 'fs' );
 const path = require( 'path' );
-[ 'isa-data', 'pkg', 'isa', 'bus', 'cpu-ext', 'cpu', 'periph', 'spiflash', 'boot', 'machine' ].forEach( function( n ) { require( path.join( __dirname, '../js/' + n + '.js' ) ); } );
+[ 'isa-data', 'pkg', 'isa', 'bus', 'cpu-ext', 'cpu', 'periph', 'gpio', 'lcd', 'spiflash', 'p33', 'boot', 'machine' ].forEach( function( n ) { require( path.join( __dirname, '../js/' + n + '.js' ) ); } );
 const buf = fs.readFileSync( process.argv[ 2 ] );
 const image = FM1.pkg.load( buf.buffer.slice( buf.byteOffset, buf.byteOffset + buf.length ) );
 const machine = FM1.createMachine( image );

@@ -135,9 +135,9 @@
             nop: function() {}, idle: function( c ) { c.idle = true; }, csync: function() {}, ssync: function() {}, btbclr: function() {},
             trigger: function() {}, lockclr: function() {}, lockset: function() {}, sevl: function() {}, sevg: function() {}, wfe: function() {},
             pfetch: function() {}, iflush: function() {}, flush: function() {}, flushinv: function() {},
-            cli: function( c ) { c.sr[ 11 ] &= ~0x200; }, sti: function( c ) { c.sr[ 11 ] |= 0x200; },
+            cli: function( c ) { c.sr[ 11 ] &= ~0x200; }, sti: function( c ) { c.sr[ 11 ] |= 0x200; c.shadow = true; },
             'cli.r': function( c, f ) { c.r[ f.x ] = c.sr[ 11 ]; c.sr[ 11 ] &= ~0x200; },
-            'sti.r': function( c, f ) { c.sr[ 11 ] = ( c.sr[ 11 ] & ~0x200 ) | ( c.r[ f.x ] & 0x200 ); },
+            'sti.r': function( c, f ) { c.sr[ 11 ] = ( c.sr[ 11 ] & ~0x200 ) | ( c.r[ f.x ] & 0x200 ); c.shadow = true; },
             rts: function( c ) { c.next = c.sr[ 3 ]; }, rti: function( c ) { c.next = c.sr[ 0 ]; if ( c.onRti ) c.onRti(); },
             swi: function( c, f ) { if ( c.raise ) c.raise( 120 + f.n ); }, rtx: function( c ) { c.next = c.sr[ 2 ]; }, rte: function( c ) { c.next = c.sr[ 1 ]; },
             'call.r': function( c, f ) { c.sr[ 3 ] = c.next; c.next = c.r[ f.x ]; },
@@ -198,7 +198,13 @@
         };
         if ( FM1.extCompile ) { const x = FM1.extCompile( insn, { flagsAdd: flagsAdd, flagsSub: flagsSub, opr: opr, kindOf: kindOf, N: N, Z: Z, C: C, V: V } ); if ( x ) return x; }
         if ( simple[ id ] ) return simple[ id ];
-        if ( id.endsWith( '.p' ) && simple[ id.slice( 0, -2 ) ] ) return simple[ id.slice( 0, -2 ) ];
+        if ( id.endsWith( '.p' ) && simple[ id.slice( 0, -2 ) ] ) {
+            const base = simple[ id.slice( 0, -2 ) ];
+            return function( c, f ) {
+                if ( f.d !== undefined && f.r === undefined ) { f.r = f.d; if ( f.a !== undefined ) f.s = f.a; if ( f.b !== undefined ) f.t = f.b; }
+                return base( c, f );
+            };
+        }
 
         // push and pop families
         if ( /^(push|pop)\./.test( id ) && !/\.c$/.test( id ) ) {
@@ -462,7 +468,7 @@
         const cpu = {
             bus: bus, cc: 0, count: 0, halted: null, idle: false, next: 0, pc: 0,
             r: new Uint32Array( 16 ), sr: new Uint32Array( 16 ),
-            cache: bus.dcache, repEnd: -1, repReg: -1, repStart: 0, repLeft: 0, blockEnd: -1, blockSkip: 0,
+            extra: 0, cache: bus.dcache, repEnd: -1, repReg: -1, repStart: 0, repLeft: 0, blockEnd: -1, blockSkip: 0,
             missing: new Map()
         };
         cpu.sr[ 11 ] = 0x01090700;
@@ -492,6 +498,21 @@
             cpu.repEnd = cpu.next + words;
             cpu.repLeft = count - 1;
         };
+        // counted busy loops (add r += k; bnez r, optionally preceded by a nop) finish in one step
+        function findLoop( d, pc ) {
+            if ( !/^add\.ri\./.test( d.insn.id ) || !d.f || d.f.r === undefined || !d.f.n ) return null;
+            const d2 = FM1.isa.decode( bus.fetch, pc + d.len );
+            if ( !d2 || d2.insn.id !== 'bnez' || d2.f.r !== d.f.r ) return null;
+            const after = pc + d.len + d2.len;
+            const target = after + d2.f.n;
+            let per = 2;
+            if ( target !== pc ) {
+                const d0 = FM1.isa.decode( bus.fetch, pc - 2 );
+                if ( target !== pc - 2 || !d0 || d0.insn.id !== 'nop' ) return null;
+                per = 3;
+            }
+            return { after: after, per: per };
+        }
         cpu.decode = function( pc ) {
             const cached = cpu.cache.get( pc );
             if ( cached ) return cached;
@@ -499,6 +520,7 @@
             if ( d ) {
                 if ( d.insn.exec === undefined ) d.insn.exec = compile( d.insn );
                 d.par = d.insn.id.endsWith( '.p' );
+                if ( d.loop === undefined ) d.loop = findLoop( d, pc );
                 if ( bus.cacheable( pc ) ) cpu.cache.set( pc, d );
                 else if ( bus.inRam( pc ) ) { cpu.cache.set( pc, d ); bus.markCode( pc, d.len ); }
             }
@@ -515,6 +537,18 @@
             bus.pc = cpu.pc;
             if ( !d ) { cpu.halted = 'undecodable word at ' + cpu.pc.toString( 16 ); return false; }
             cpu.next = cpu.pc + d.len;
+            if ( d.loop ) {
+                const v = cpu.r[ d.f.r ] | 0, k = d.f.n;
+                const n = k < 0 && v > 0 ? v / -k : k > 0 && v < 0 ? -v / k : 0;
+                if ( n >= 4 && n === Math.floor( n ) ) {
+                    cpu.r[ d.f.r ] = 0;
+                    cpu.sr[ 5 ] = ( cpu.sr[ 5 ] & ~15 ) | 4;
+                    cpu.pc = d.loop.after;
+                    cpu.count += n * d.loop.per;
+                    cpu.extra += n * d.loop.per;
+                    return true;
+                }
+            }
             try {
                 const par = d.par;
                 if ( par ) {
