@@ -223,6 +223,9 @@
     const panel = FM1.createPanel();
     const lcd = FM1.createDisplay( $( 'lcd' ) );
     lcd.clear();
+    panel.on( 'encoder', function( e ) {
+        if ( run.machine ) run.machine.keys.turn( e.id, e.delta );
+    } );
     panel.on( 'key', function( e ) {
         window.FM1.lastKey = e;
         const k = run.machine && run.machine.keys;
