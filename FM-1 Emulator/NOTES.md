@@ -39,3 +39,9 @@ Clean-room: written from the open pi32v2 instruction table (CC0) and the open m-
 - The I2S ISR does run its full path and posts to the RTOS, but no render job follows. The LCD shows the OSC page, "001 PIANO 3".
 - The ADC reads only channel 31 in this model, so the volume pot is not an ADC input here.
 - Untested here: GitHub release downloads (the sandbox blocks the API). Felucca, ChoralRootFM1, JIANT and melodee builds are not checked.
+
+## Second pass at the render trigger (still open)
+- "dx7_cpu0" and "app_core" are thread names in a table at 0x2043a86 and 0x2043a98. The init path at 0x20209e0 creates the dx7 thread with an event object at base+3700 (0x1c34d54). The I2S ISR posts to that event on every block (1c01914 then 20580ec), but the object's waiter list stays empty, so no thread is blocked on it.
+- TIMER1 (source 5, handler 0x202ab4a) is the RTOS software-timer queue, not audio.
+- Core 1 has two job paths: byte 0x1c11400 and per-channel slots (576 bytes each from 0x1c48b40, flag at +0x80). Neither is written by core 0 in 250M instructions.
+- Next idea: find the dx7 thread's entry from the create call at 0x20209ea (args: name, prio 30, stack 768) and check whether that thread ever runs. Compare against the DX7.bin overlay load path.
