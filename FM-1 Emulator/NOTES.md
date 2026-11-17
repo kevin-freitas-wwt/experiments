@@ -26,3 +26,10 @@ Clean-room: written from the open pi32v2 instruction table (CC0) and the open m-
 - SPI1 0x11D00 LCD: CS PC7, D/C PC8; DMA control 0x2021 swaps bytes in each 16 bit pixel; ST7789 init then 240x240 RGB565 big endian. Interrupt source 20 is the SPI1 ISR (not wired yet).
 - '.p' parallel forms use fields d/a/b; the fallback maps them onto r/s/t.
 - Boot takes about 115M cycles of idle waiting (time warped) before the UI appears.
+
+## Audio and input status
+- Encoders and keys are contacts in the SPI2-scanned matrix (js/keys.js). Encoder counts live in RAM at base 0x1c33ee0 + 5272 + 20 * n (+0 down, +4 up).
+- MIDI in: UART0 0x12100, bytes go to the RX DMA buffer (+0x1C), count at +0x28, source 20 (js/uart.js). The firmware ring takes the bytes.
+- I2S 0x12e00 source 11 (js/i2s.js): CON bits 15:12 flip per block, +8 holds the block flags. The ISR only does real work when the block interval matches [base+796] (about 1114103 timer counts), so TTMR_PER_INSTR is 1.5 and the period 742735 instructions.
+- Output is queued to an AudioWorklet (js/audio.js, 48 kHz stereo, 256 frames per block, guessed).
+- Open: the tx buffers stay silent. Core 1 only ever gets one init command (mailbox 0x1c32400); no render commands are posted, and nothing writes the mixer buffer at 0x1c1b3a0. The trigger for rendering is not found yet.

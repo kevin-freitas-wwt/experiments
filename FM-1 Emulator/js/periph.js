@@ -210,5 +210,5 @@
     };
 
     FM1.INSTR_PER_TICK = 3.2;
-    FM1.TTMR_PER_INSTR = 16;
+    FM1.TTMR_PER_INSTR = 1.5;
 } )();

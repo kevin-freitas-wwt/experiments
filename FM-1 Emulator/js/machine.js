@@ -31,6 +31,8 @@
         FM1.attachGpio( bus, m );
         FM1.attachLcd( bus, m );
         FM1.attachKeys( bus, m );
+        FM1.attachI2s( bus, m );
+        FM1.attachUart( bus, m );
         FM1.attachSpiFlash( bus, m );
         FM1.attachP33( bus, m );
         m.holdCore1 = function() { cores[ 1 ].running = false; };

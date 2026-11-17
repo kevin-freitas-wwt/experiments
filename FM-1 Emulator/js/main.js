@@ -22,7 +22,7 @@
         el.className = 'status' + ( bad ? ' bad' : '' );
     }
 
-    const run = { cpu: null, live: false, machine: null, text: '' };
+    const run = { audio: null, vol: 0.8, cpu: null, live: false, machine: null, text: '' };
     function hex( n ) { return '0x' + ( n >>> 0 ).toString( 16 ); }
     function report() {
         const c = run.cpu;
@@ -53,6 +53,13 @@
             const image = FM1.pkg.load( buf );
             run.machine = FM1.createMachine( image );
             run.cpu = run.machine.cpu;
+            if ( run.audio ) run.audio.close();
+            run.audio = null;
+            FM1.createAudio().then( function( a ) {
+                run.audio = a;
+                a.volume( run.vol );
+                run.machine.i2s.onblock = function( pcm ) { a.push( pcm ); };
+            } ).catch( function() { status( 'Audio unavailable in this browser', true ); } );
             run.live = true;
             lcd.clear();
             $( 'idle' ).hidden = false;
@@ -61,7 +68,7 @@
             requestAnimationFrame( frame );
         } );
     }
-    function stop() { run.live = false; renderActive(); report(); }
+    function stop() { run.live = false; if ( run.audio ) { run.audio.close(); run.audio = null; } renderActive(); report(); }
 
     async function refreshLibrary() {
         state.library = await FM1.store.list();
@@ -223,12 +230,14 @@
     const panel = FM1.createPanel();
     const lcd = FM1.createDisplay( $( 'lcd' ) );
     lcd.clear();
+    panel.on( 'volume', function( v ) { run.vol = v / 1023; if ( run.audio ) run.audio.volume( run.vol ); } );
     panel.on( 'encoder', function( e ) {
         if ( run.machine ) run.machine.keys.turn( e.id, e.delta );
     } );
     panel.on( 'key', function( e ) {
         window.FM1.lastKey = e;
         const k = run.machine && run.machine.keys;
+        if ( run.machine && /^note\d+$/.test( e.id ) ) run.machine.midi.note( e.down, 48 + Number( e.id.slice( 4 ) ), 100 );
         if ( !k ) return;
         if ( e.down ) k.closed.add( e.id ); else k.closed.delete( e.id );
     } );
