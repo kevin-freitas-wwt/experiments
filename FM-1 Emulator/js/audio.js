@@ -1,6 +1,6 @@
 ( function() {
     const FM1 = window.FM1 = window.FM1 || {};
-    const RATE = 48000;
+    const RATE = 44100;
     const WORKLET = [
         'class Out extends AudioWorkletProcessor {',
         '    constructor() {',

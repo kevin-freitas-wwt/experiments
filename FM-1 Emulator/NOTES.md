@@ -45,3 +45,8 @@ Clean-room: written from the open pi32v2 instruction table (CC0) and the open m-
 - TIMER1 (source 5, handler 0x202ab4a) is the RTOS software-timer queue, not audio.
 - Core 1 has two job paths: byte 0x1c11400 and per-channel slots (576 bytes each from 0x1c48b40, flag at +0x80). Neither is written by core 0 in 250M instructions.
 - Next idea: find the dx7 thread's entry from the create call at 0x20209ea (args: name, prio 30, stack 768) and check whether that thread ever runs. Compare against the DX7.bin overlay load path.
+
+## Synth output found
+- The dx7 thread (entry 0x1c09548) waits on the I2S event, hands blocks to core 1, and core 1 renders mono floats (512 per block, ping-pong) into the buffers listed at 0x1c0fd40 + 8 and + 12. The I2S tx DMA buffers stay silent in this firmware path.
+- A MIDI note-on (UART) produces a smooth waveform with peak about 0.1. Block length 512 at 44.1 kHz fits the nominal block timing (1114103 timer counts at 96 MHz).
+- i2s.grab() reads those float blocks, converts to Int16 stereo and feeds the AudioWorklet. Real-time playback needs about 64 MIPS, so the page underruns until the emulator speeds up (M5).

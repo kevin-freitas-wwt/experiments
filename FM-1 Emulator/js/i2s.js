@@ -6,18 +6,27 @@
     // I2S output: the DMA ping-pong buffers are completed on a fixed instruction period and queued for audio output.
     FM1.attachI2s = function( bus, machine ) {
         const r = { regs: new Map(), flags: 0, on: false };
-        const i2s = { frames: 256, onblock: null, blocks: 0, period: 742735, out: [], tx: [ 0, 0 ], half: 0 };
+        const i2s = { frames: 512, onblock: null, blocks: 0, period: 742735, out: [], tx: [ 0, 0 ], half: 0 };
         machine.i2s = i2s;
+
+        // V1.6 keeps the synth output as two mono float blocks of 512 samples (44.1 kHz); the I2S tx DMA buffers stay empty
+        i2s.grab = function() {
+            const pcm = new Int16Array( i2s.frames * 2 );
+            const a = bus.read32( 0x1C0FD40 + 8 + i2s.half * 4 );
+            if ( !bus.inRam( a ) ) return pcm;
+            const dv = new DataView( new ArrayBuffer( 4 ) );
+            for ( let i = 0; i < i2s.frames; i++ ) {
+                dv.setUint32( 0, bus.read32( a + i * 4 ) );
+                const f = dv.getFloat32( 0 );
+                pcm[ i * 2 ] = pcm[ i * 2 + 1 ] = isFinite( f ) ? Math.max( -32768, Math.min( 32767, Math.round( f * 32767 ) ) ) : 0;
+            }
+            return pcm;
+        };
 
         function tick() {
             if ( !r.on ) return;
             i2s.blocks++;
-            if ( i2s.onblock ) {
-                const a = i2s.tx[ i2s.half ];
-                const pcm = new Int16Array( i2s.frames * 2 );
-                for ( let i = 0; i < pcm.length; i++ ) pcm[ i ] = bus.read16( a + i * 2 ) << 16 >> 16;
-                i2s.onblock( pcm );
-            }
+            if ( i2s.onblock ) i2s.onblock( i2s.grab() );
             i2s.half ^= 1;
             r.flags = 0xf0;
             r.regs.set( BASE, ( ( r.regs.get( BASE ) || 0 ) ^ 0xf000 ) & 0xffff );
