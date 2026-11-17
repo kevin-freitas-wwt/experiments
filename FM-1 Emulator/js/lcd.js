@@ -6,7 +6,7 @@
     // SPI1 master driving an ST7789 panel: CS on PC7, D/C on PC8, backlight on PA2 (active low).
     FM1.attachLcd = function( bus, machine ) {
         const fb = new Uint16Array( W * W );
-        const lcd = { fb: fb, frames: 0, on: false, backlight: false, writes: 0, dirty: false, madctl: 0 };
+        const lcd = { cmds: {}, bytes: 0, fb: fb, frames: 0, on: false, backlight: false, writes: 0, dirty: false, madctl: 0 };
         const spi = { con: 0, baud: 0, buf: 0, cnt: 0, done: false, ram: 0 };
         const win = { x0: 0, x1: W - 1, y0: 0, y1: W - 1, x: 0, y: 0 };
         let cs = false;
@@ -28,6 +28,7 @@
             } else if ( ++win.x > win.x1 ) { win.x = win.x0; if ( ++win.y > win.y1 ) win.y = win.y0; }
         }
         function command( b ) {
+            lcd.cmds[ b ] = ( lcd.cmds[ b ] || 0 ) + 1;
             cmd = b;
             idx = 0;
             hi = -1;
@@ -37,6 +38,7 @@
             if ( b === 0x01 ) { fb.fill( 0 ); lcd.dirty = true; }
         }
         function data( b ) {
+            lcd.bytes++;
             if ( cmd === 0x2a || cmd === 0x2b ) {
                 par[ idx & 3 ] = b;
                 if ( ++idx === 4 ) {
@@ -81,7 +83,12 @@
                 else if ( r === 12 ) spi.ram = v;
                 else {
                     spi.cnt = v & 0xffff;
-                    if ( !( spi.con & 0x1000 ) ) for ( let i = 0; i < spi.cnt; i++ ) xfer( bus.read8( spi.ram + i ) );
+                    lcd.cons = lcd.cons || {};
+                    lcd.cons[ cmd + ':' + spi.con.toString( 16 ) + ':' + ( spi.cnt > 64 ? 'big' : 'small' ) ] = 1;
+                    if ( !( spi.con & 0x1000 ) ) {
+                        const swap = spi.con & 0x2000 ? 1 : 0;
+                        for ( let i = 0; i < spi.cnt; i++ ) xfer( bus.read8( spi.ram + ( i ^ swap ) ) );
+                    }
                     spi.done = true;
                 }
                 return true;

@@ -48,6 +48,16 @@
             function( a ) { return a === 0x13100 ? ( adcCon | ( adcCon & 0x40 ? 0x80 : 0 ) ) >>> 0 : machine.adc[ ( adcCon >> 8 ) & 31 ]; },
             function( a, size, v ) { if ( a === 0x13100 ) adcCon = v; return true; } );
 
+        // audio clock block at 0x20000: writing 1 to +0x1C latches a counter into +0x20 and self-clears
+        const aud = new Map();
+        hook( 0x20000, 0x200,
+            function( a ) {
+                if ( a === 0x2001C ) return 0;
+                if ( a === 0x20020 ) return machine.cycles >>> 0;
+                return aud.get( a ) || 0;
+            },
+            function( a, size, v ) { aud.set( a, v ); return true; } );
+
         // CRC16 engine at 0x13500: +4 is seed/result, bytes written to +0 are folded in (CCITT, poly 0x1021)
         let crc = 0;
         hook( 0x13500, 8,

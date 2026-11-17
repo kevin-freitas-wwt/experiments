@@ -36,7 +36,13 @@
         if ( !run.live ) return;
         const t = performance.now();
         const c = run.cpu;
-        while ( performance.now() - t < 10 && !c.halted ) run.machine.step( 20000 );
+        while ( performance.now() - t < 12 && !c.halted ) run.machine.step( 20000 );
+        const L = run.machine.lcd;
+        if ( L.dirty ) {
+            L.dirty = false;
+            lcd.putRgb565( L.fb );
+            $( 'idle' ).hidden = true;
+        }
         report();
         if ( c.halted ) { run.live = false; renderActive(); report(); return; }
         requestAnimationFrame( frame );
@@ -48,6 +54,9 @@
             run.machine = FM1.createMachine( image );
             run.cpu = run.machine.cpu;
             run.live = true;
+            lcd.clear();
+            $( 'idle' ).hidden = false;
+            $( 'idle-sub' ).textContent = 'Booting';
             renderActive();
             requestAnimationFrame( frame );
         } );
