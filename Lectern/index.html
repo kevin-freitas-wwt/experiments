@@ -449,6 +449,10 @@
             text-align: var(--align);
         }
 
+        .reader[data-cam="1"] .text {
+            text-shadow: 0 0 .3em var(--bg), 0 0 .6em var(--bg);
+        }
+
         .text p {
             margin: 0 0 .8em;
             white-space: pre-line;
@@ -591,6 +595,189 @@
         .stepper small {
             color: var(--muted);
             font-size: .75rem;
+        }
+
+        .cam {
+            height: 100%;
+            inset: 0;
+            object-fit: cover;
+            pointer-events: none;
+            position: absolute;
+            width: 100%;
+        }
+
+        .cam[data-mirror="1"] {
+            transform: scaleX( -1 );
+        }
+
+        .r-tools {
+            align-items: center;
+            display: flex;
+            gap: .25rem;
+        }
+
+        .r-top .icon-btn[aria-pressed="true"] {
+            color: var(--tally-hi);
+        }
+
+        .rec {
+            align-items: center;
+            background: transparent;
+            border: 2px solid var(--text);
+            border-radius: 50%;
+            cursor: pointer;
+            display: inline-flex;
+            flex: none;
+            height: 44px;
+            justify-content: center;
+            padding: 0;
+            width: 44px;
+        }
+
+        .rec::before {
+            background: var(--tally-hi);
+            border-radius: 50%;
+            content: "";
+            height: 20px;
+            transition: border-radius .15s, height .15s, width .15s;
+            width: 20px;
+        }
+
+        .reader[data-rec="1"] .rec {
+            border-color: var(--tally-hi);
+        }
+
+        .reader[data-rec="1"] .rec::before {
+            border-radius: 4px;
+            height: 16px;
+            width: 16px;
+        }
+
+        .rec-badge {
+            align-items: center;
+            background: rgb(0 0 0 / .65);
+            border-radius: 999px;
+            color: #ffffff;
+            display: none;
+            font-variant-numeric: tabular-nums;
+            font-weight: 700;
+            gap: .5rem;
+            left: 50%;
+            padding: .25rem .85rem;
+            pointer-events: none;
+            position: absolute;
+            top: calc( 64px + env(safe-area-inset-top) );
+            transform: translateX( -50% );
+            z-index: 2;
+        }
+
+        .rec-badge::before {
+            animation: pulse 1.2s ease-in-out infinite;
+            background: #ff5a4d;
+            border-radius: 50%;
+            content: "";
+            height: 10px;
+            width: 10px;
+        }
+
+        .reader[data-rec="1"] .rec-badge {
+            display: flex;
+        }
+
+        @keyframes pulse {
+            50% {
+                opacity: .3;
+            }
+        }
+
+        .toast {
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            bottom: calc( 110px + env(safe-area-inset-bottom) );
+            box-shadow: 0 6px 24px rgb(0 0 0 / .35);
+            left: 50%;
+            max-width: min( 90vw, 420px );
+            opacity: 0;
+            padding: .7rem 1rem;
+            pointer-events: none;
+            position: absolute;
+            transform: translateX( -50% );
+            transition: opacity .2s;
+            width: max-content;
+            z-index: 7;
+        }
+
+        .toast[data-show="true"] {
+            opacity: 1;
+        }
+
+        .select {
+            background: var(--bg);
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            min-height: 44px;
+            padding: 0 .75rem;
+            width: 100%;
+        }
+
+        .note {
+            color: var(--muted);
+            font-size: .9rem;
+            margin: 0 0 .9rem;
+        }
+
+        .note:empty {
+            display: none;
+        }
+
+        .review {
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            color: var(--text);
+            max-width: min( 94vw, 640px );
+            padding: 1rem;
+            width: 100%;
+        }
+
+        .review::backdrop {
+            background: rgb(0 0 0 / .7);
+        }
+
+        .review h2 {
+            font-size: 1.125rem;
+            margin: 0 0 .75rem;
+        }
+
+        .review video {
+            background: #000000;
+            border-radius: 8px;
+            display: block;
+            max-height: 58dvh;
+            width: 100%;
+        }
+
+        .review-meta {
+            color: var(--muted);
+            margin: .6rem 0 0;
+        }
+
+        .review-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .75rem;
+            justify-content: flex-end;
+            margin-top: 1rem;
+        }
+
+        a.btn {
+            text-decoration: none;
+        }
+
+        .seg button:disabled {
+            cursor: not-allowed;
+            opacity: .45;
         }
 
         /* Settings sheet */
@@ -762,6 +949,19 @@
         }
 
         @media (max-width: 420px) {
+            .r-top .btn span {
+                display: none;
+            }
+
+            .stepper .icon-btn {
+                height: 40px;
+                width: 40px;
+            }
+
+            .stepper output {
+                min-width: 3.2rem;
+            }
+
             .dock {
                 gap: .4rem;
                 padding-left: max(.5rem, env(safe-area-inset-left));
@@ -775,6 +975,10 @@
             .r-top,
             .sheet {
                 transition-duration: .01s;
+            }
+
+            .rec-badge::before {
+                animation: none;
             }
         }
     </style>
@@ -795,6 +999,9 @@
             <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
             <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
             <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></symbol>
+            <symbol id="i-cam" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M15 10l6-3v10l-6-3"/></symbol>
+            <symbol id="i-cam-off" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M15 10l6-3v10l-6-3"/><path d="M3 3l18 18"/></symbol>
+            <symbol id="i-swap" viewBox="0 0 24 24"><path d="M17 3l3 3-3 3"/><path d="M20 6H8a4 4 0 0 0-4 4v1"/><path d="M7 21l-3-3 3-3"/><path d="M4 18h12a4 4 0 0 0 4-4v-1"/></symbol>
         </defs>
     </svg>
 
@@ -865,6 +1072,7 @@
     <section class="reader" id="reader" data-ui="shown" data-focus="1" hidden aria-label="Teleprompter">
         <div class="progress" aria-hidden="true"><i id="bar"></i></div>
         <div class="stage" id="stage">
+            <video class="cam" id="cam" playsinline muted autoplay hidden></video>
             <div class="orient">
                 <div class="band"></div>
                 <div class="col" id="col"><div class="text" id="text"></div></div>
@@ -873,19 +1081,31 @@
         </div>
 
         <header class="r-top">
-            <button class="btn" id="exit">
-                <svg class="icon"><use href="#i-back"/></svg>Edit script
+            <button class="btn" id="exit" aria-label="Edit script">
+                <svg class="icon"><use href="#i-back"/></svg><span>Edit script</span>
             </button>
-            <span class="remain" id="remain"></span>
-            <button class="icon-btn" id="fs" aria-label="Full screen" hidden>
-                <svg class="icon"><use href="#i-expand"/></svg>
-            </button>
+            <div class="r-tools">
+                <span class="remain" id="remain"></span>
+                <button class="icon-btn" id="camFlip" aria-label="Switch camera" hidden>
+                    <svg class="icon"><use href="#i-swap"/></svg>
+                </button>
+                <button class="icon-btn" id="camBtn" aria-label="Camera" aria-pressed="false">
+                    <svg class="icon"><use href="#i-cam-off"/></svg>
+                </button>
+                <button class="icon-btn" id="fs" aria-label="Full screen" hidden>
+                    <svg class="icon"><use href="#i-expand"/></svg>
+                </button>
+            </div>
         </header>
+
+        <div class="rec-badge" role="timer" aria-label="Recording time"><span id="recTime">0:00</span></div>
+        <div class="toast" id="toast" role="status" data-show="false"></div>
 
         <footer class="dock">
             <button class="icon-btn" id="restart" aria-label="Restart from the top">
                 <svg class="icon"><use href="#i-restart"/></svg>
             </button>
+            <button class="rec" id="rec" aria-label="Record"></button>
             <button class="play" id="play" aria-label="Play">
                 <svg class="icon"><use href="#i-play"/></svg>
             </button>
@@ -945,6 +1165,46 @@
                 </div>
             </div>
 
+            <h3>Camera</h3>
+            <div class="row">
+                <span id="l-cam">Show camera behind the text</span>
+                <div class="seg" role="group" aria-labelledby="l-cam" data-setting="cam">
+                    <button data-value="0">Off</button><button data-value="1">On</button>
+                </div>
+            </div>
+            <div class="row">
+                <label for="camSel">Camera</label>
+                <select class="select" id="camSel"></select>
+            </div>
+            <div class="row">
+                <div class="row-head"><label for="cam-op">Camera brightness</label><output id="camOpOut"></output></div>
+                <input id="cam-op" type="range" min="10" max="80" step="5">
+            </div>
+            <div class="row">
+                <span id="l-cm">Preview mirroring</span>
+                <div class="seg" role="group" aria-labelledby="l-cm" data-setting="camMirror">
+                    <button data-value="auto">Auto</button><button data-value="1">Mirrored</button><button data-value="0">Normal</button>
+                </div>
+            </div>
+            <div class="row">
+                <span id="l-res">Recording quality</span>
+                <div class="seg" role="group" aria-labelledby="l-res" data-setting="res">
+                    <button data-value="720">720p</button><button data-value="1080">1080p</button>
+                </div>
+            </div>
+            <div class="row">
+                <span id="l-mic">Record sound</span>
+                <div class="seg" role="group" aria-labelledby="l-mic" data-setting="mic">
+                    <button data-value="0">Off</button><button data-value="1">On</button>
+                </div>
+            </div>
+            <div class="row">
+                <label for="micSel">Microphone</label>
+                <select class="select" id="micSel"></select>
+            </div>
+            <p class="note" id="camNote" aria-live="polite"></p>
+            <p class="note">Recordings contain the camera and sound only, never the script. Mirroring changes the preview, not the video file.</p>
+
             <h3>Mirror rig</h3>
             <div class="row">
                 <span id="l-mirror">Mirror left to right</span>
@@ -973,10 +1233,21 @@
                 <kbd>&uarr;</kbd> <kbd>&darr;</kbd> speed<br>
                 <kbd>&larr;</kbd> <kbd>&rarr;</kbd> previous or next paragraph<br>
                 <kbd>Page up</kbd> <kbd>Page down</kbd> jump half a screen<br>
-                <kbd>Home</kbd> restart, <kbd>F</kbd> full screen, <kbd>M</kbd> mirror, <kbd>Esc</kbd> back
+                <kbd>R</kbd> record, <kbd>C</kbd> camera, <kbd>Home</kbd> restart<br>
+                <kbd>F</kbd> full screen, <kbd>M</kbd> mirror, <kbd>Esc</kbd> back
             </p>
         </aside>
     </div>
+
+    <dialog class="review" id="review" aria-labelledby="reviewTitle">
+        <h2 id="reviewTitle">Recording ready</h2>
+        <video id="reviewVideo" controls playsinline></video>
+        <p class="review-meta" id="reviewMeta"></p>
+        <div class="review-actions">
+            <button class="btn" id="discardRec">Discard</button>
+            <a class="btn primary" id="saveRec">Save video</a>
+        </div>
+    </dialog>
 
     <script>
         const $ = ( sel ) => document.querySelector( sel );
@@ -1031,12 +1302,19 @@
 
         const S = Object.assign( {
             align: "left",
+            cam: "0",
+            camId: "",
+            camMirror: "auto",
+            camOp: 35,
             col: null,
             countdown: "3",
             flip: "0",
             focus: "1",
             lh: 1.5,
+            mic: "1",
+            micId: "",
             mirror: "0",
+            res: "1080",
             size: null,
             theme: "dark",
             wpm: 150
@@ -1061,6 +1339,7 @@
         const colEl = $( "#col" );
         const stage = $( "#stage" );
         const sheet = $( "#sheet" );
+        const camEl = $( "#cam" );
 
         function current() {
             return scripts.find( ( s ) => s.id === currentId );
@@ -1252,6 +1531,19 @@
                 } );
             } );
 
+            camEl.style.opacity = S.camOp / 100;
+            camEl.dataset.mirror = isMirrored() ? "1" : "0";
+            camEl.hidden = !R.stream || S.cam !== "1";
+            reader.dataset.cam = camEl.hidden ? "0" : "1";
+            $( "#camBtn" ).setAttribute( "aria-pressed", String( S.cam === "1" ) );
+            $( "#camBtn use" ).setAttribute( "href", S.cam === "1" ? "#i-cam" : "#i-cam-off" );
+            $( "#rec" ).setAttribute( "aria-label", R.rec ? "Stop recording" : "Record" );
+            $$( '[data-setting="res"] button, [data-setting="mic"] button, #camSel, #micSel, #camFlip' ).forEach( ( el ) => {
+                el.disabled = Boolean( R.rec );
+            } );
+            $( "#cam-op" ).value = S.camOp;
+            $( "#camOpOut" ).textContent = S.camOp + "%";
+
             $( "#size" ).value = S.size;
             $( "#sizeOut" ).textContent = S.size;
             $( "#col-w" ).value = S.col;
@@ -1261,7 +1553,7 @@
             $( "#wpm" ).innerHTML = "<b>" + S.wpm + "</b><small>wpm</small>";
         }
 
-        [ [ "#size", "size" ], [ "#col-w", "col" ], [ "#lh", "lh" ] ].forEach( ( [ sel, key ] ) => {
+        [ [ "#size", "size" ], [ "#col-w", "col" ], [ "#lh", "lh" ], [ "#cam-op", "camOp" ] ].forEach( ( [ sel, key ] ) => {
             $( sel ).addEventListener( "input", ( e ) => {
                 S[ key ] = Number( e.target.value );
                 save( KEY_SETTINGS, S );
@@ -1280,6 +1572,7 @@
                 save( KEY_SETTINGS, S );
                 applySettings();
                 layout();
+                HOOKS[ group.dataset.setting ]?.();
             } );
         } );
 
@@ -1300,6 +1593,7 @@
         /* Reader */
 
         const R = { counting: 0, drag: null, dragging: false, hideTimer: 0, last: 0, lineH: 0, max: 1, playing: false, pos: 0, pxWord: 1, raf: 0, wake: null, words: 0 };
+        Object.assign( R, { cams: [], chunks: [], facing: "user", hasAudio: false, mics: [], rec: null, recStart: 0, recTimer: 0, stream: null, wantRec: false } );
 
         function layout() {
             if ( reader.hidden ) {
@@ -1360,6 +1654,10 @@
 
         function begin() {
             R.counting = 0;
+            if ( R.wantRec ) {
+                R.wantRec = false;
+                startRecorder();
+            }
             R.playing = true;
             R.last = performance.now();
             R.raf = requestAnimationFrame( tick );
@@ -1400,6 +1698,7 @@
         }
 
         function pause() {
+            R.wantRec = false;
             clearInterval( R.counting );
             R.counting = 0;
             $( "#count" ).hidden = true;
@@ -1532,6 +1831,312 @@
             showUI();
         }, { passive: false } );
 
+        /* Camera and recording */
+
+        const HOOKS = {
+            cam: () => S.cam === "1" ? startCamera() : stopCamera(),
+            mic: () => R.stream && !R.rec && startCamera(),
+            res: () => R.stream && !R.rec && startCamera()
+        };
+
+        const canCam = Boolean( navigator.mediaDevices && navigator.mediaDevices.getUserMedia );
+        const canRec = typeof MediaRecorder !== "undefined";
+        let camToken = 0;
+        let toastTimer = 0;
+
+        function toast( message ) {
+            const el = $( "#toast" );
+            el.textContent = message;
+            el.dataset.show = "true";
+            clearTimeout( toastTimer );
+            toastTimer = setTimeout( () => {
+                el.dataset.show = "false";
+            }, 4500 );
+        }
+
+        function setNote( text ) {
+            $( "#camNote" ).textContent = text;
+        }
+
+        function isMirrored() {
+            return S.camMirror === "auto" ? R.facing !== "environment" : S.camMirror === "1";
+        }
+
+        function fillDevices( select, list, name, value ) {
+            select.replaceChildren( ...list.map( ( d, i ) => new Option( d.label || name + " " + ( i + 1 ), d.deviceId ) ) );
+            if ( !list.length ) {
+                select.append( new Option( "None found", "" ) );
+            }
+            if ( list.some( ( d ) => d.deviceId === value ) ) {
+                select.value = value;
+            }
+        }
+
+        async function refreshDevices() {
+            if ( !canCam || !navigator.mediaDevices.enumerateDevices ) {
+                return;
+            }
+            const all = await navigator.mediaDevices.enumerateDevices();
+            R.cams = all.filter( ( d ) => d.kind === "videoinput" );
+            R.mics = all.filter( ( d ) => d.kind === "audioinput" );
+            fillDevices( $( "#camSel" ), R.cams, "Camera", S.camId );
+            fillDevices( $( "#micSel" ), R.mics, "Microphone", S.micId );
+            $( "#camFlip" ).hidden = !( S.cam === "1" && R.cams.length > 1 );
+        }
+
+        function getStream( useIds, withSound ) {
+            const res = Number( S.res );
+            const long = Math.round( res * 16 / 9 );
+            const portrait = innerHeight > innerWidth;
+            const video = { frameRate: { ideal: 30 }, height: { ideal: portrait ? long : res }, width: { ideal: portrait ? res : long } };
+            if ( useIds && S.camId ) {
+                video.deviceId = { exact: S.camId };
+            } else {
+                video.facingMode = "user";
+            }
+            const sound = { echoCancellation: true, noiseSuppression: true };
+            if ( useIds && S.micId ) {
+                sound.deviceId = { exact: S.micId };
+            }
+            return navigator.mediaDevices.getUserMedia( { audio: withSound && S.mic === "1" ? sound : false, video } );
+        }
+
+        async function openStream() {
+            let first;
+            for ( const [ useIds, withSound ] of [ [ true, true ], [ false, true ], [ false, false ] ] ) {
+                try {
+                    return await getStream( useIds, withSound );
+                } catch ( e ) {
+                    first = first || e;
+                }
+            }
+            throw first;
+        }
+
+        async function startCamera() {
+            if ( !canCam ) {
+                toast( "This browser can't reach a camera on this page. Open it over https." );
+                return false;
+            }
+            const token = ++camToken;
+            stopTracks();
+            setNote( "Starting camera" );
+            let stream;
+            try {
+                stream = await openStream();
+            } catch ( e ) {
+                if ( token === camToken ) {
+                    const messages = {
+                        NotAllowedError: "Camera access is blocked. Allow it in your browser's site settings, then turn the camera on.",
+                        NotFoundError: "No camera found on this device.",
+                        NotReadableError: "Another app is using the camera. Close it and try again."
+                    };
+                    const message = messages[ e.name ] || "The camera didn't start (" + e.name + ").";
+                    S.cam = "0";
+                    save( KEY_SETTINGS, S );
+                    applySettings();
+                    setNote( message );
+                    toast( message );
+                }
+                return false;
+            }
+            if ( token !== camToken ) {
+                stream.getTracks().forEach( ( t ) => t.stop() );
+                return false;
+            }
+            const track = stream.getVideoTracks()[ 0 ];
+            const mic = stream.getAudioTracks()[ 0 ];
+            const settings = track.getSettings();
+            R.stream = stream;
+            R.facing = settings.facingMode || ( /back|rear|environment/i.test( track.label ) ? "environment" : "user" );
+            R.hasAudio = Boolean( mic );
+            S.camId = settings.deviceId || S.camId;
+            if ( mic ) {
+                S.micId = mic.getSettings().deviceId || S.micId;
+            }
+            save( KEY_SETTINGS, S );
+            camEl.srcObject = stream;
+            camEl.play().catch( () => {} );
+            setNote( S.mic === "1" && !R.hasAudio ? "No microphone available. Recordings will have no sound." : "" );
+            await refreshDevices();
+            applySettings();
+            return true;
+        }
+
+        function stopTracks() {
+            if ( R.stream ) {
+                R.stream.getTracks().forEach( ( t ) => t.stop() );
+                R.stream = null;
+            }
+            camEl.srcObject = null;
+        }
+
+        function stopCamera() {
+            camToken += 1;
+            if ( R.rec ) {
+                R.rec.addEventListener( "stop", () => {
+                    stopTracks();
+                    applySettings();
+                }, { once: true } );
+                stopRecorder();
+            } else {
+                stopTracks();
+            }
+            applySettings();
+        }
+
+        function setCam( on ) {
+            S.cam = on ? "1" : "0";
+            save( KEY_SETTINGS, S );
+            applySettings();
+            HOOKS.cam();
+        }
+
+        function pickMime() {
+            return [ "video/mp4;codecs=avc1,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm" ]
+                .find( ( t ) => MediaRecorder.isTypeSupported( t ) ) || "";
+        }
+
+        function startRecorder() {
+            if ( !R.stream || R.rec || !canRec ) {
+                return;
+            }
+            const mime = pickMime();
+            let rec;
+            try {
+                rec = new MediaRecorder( R.stream, mime ? { mimeType: mime, videoBitsPerSecond: S.res === "1080" ? 8e6 : 4e6 } : undefined );
+            } catch ( e ) {
+                toast( "Recording isn't supported with this camera." );
+                return;
+            }
+            R.chunks = [];
+            rec.ondataavailable = ( e ) => e.data.size && R.chunks.push( e.data );
+            rec.onerror = () => toast( "Recording stopped because of an error." );
+            rec.onstop = () => {
+                const ms = Date.now() - R.recStart;
+                const blob = new Blob( R.chunks, { type: rec.mimeType || mime || "video/webm" } );
+                clearInterval( R.recTimer );
+                R.chunks = [];
+                R.rec = null;
+                reader.dataset.rec = "0";
+                applySettings();
+                if ( blob.size ) {
+                    pause();
+                    showReview( blob, ms );
+                } else {
+                    toast( "Nothing was recorded." );
+                }
+            };
+            R.rec = rec;
+            R.recStart = Date.now();
+            rec.start( 1000 );
+            reader.dataset.rec = "1";
+            $( "#recTime" ).textContent = "0:00";
+            R.recTimer = setInterval( () => {
+                $( "#recTime" ).textContent = clock( ( Date.now() - R.recStart ) / 1000 );
+            }, 500 );
+            applySettings();
+        }
+
+        function stopRecorder() {
+            if ( R.rec && R.rec.state !== "inactive" ) {
+                R.rec.stop();
+            }
+        }
+
+        async function toggleRecord() {
+            if ( R.rec ) {
+                stopRecorder();
+                return;
+            }
+            if ( R.wantRec ) {
+                R.wantRec = false;
+                pause();
+                return;
+            }
+            if ( !R.stream ) {
+                S.cam = "1";
+                save( KEY_SETTINGS, S );
+                applySettings();
+                if ( !await startCamera() ) {
+                    return;
+                }
+            }
+            if ( R.playing ) {
+                startRecorder();
+            } else if ( R.counting ) {
+                R.wantRec = true;
+            } else {
+                R.wantRec = true;
+                play();
+            }
+        }
+
+        const review = $( "#review" );
+        const reviewVideo = $( "#reviewVideo" );
+        let reviewUrl = "";
+
+        function slug( text ) {
+            return text.toLowerCase().replace( /[^a-z0-9]+/g, "-" ).replace( /^-|-$/g, "" ) || "recording";
+        }
+
+        function showReview( blob, ms ) {
+            const d = new Date();
+            const pad = ( n ) => String( n ).padStart( 2, "0" );
+            const stamp = d.getFullYear() + pad( d.getMonth() + 1 ) + pad( d.getDate() ) + "-" + pad( d.getHours() ) + pad( d.getMinutes() );
+            const ext = blob.type.includes( "mp4" ) ? "mp4" : "webm";
+            URL.revokeObjectURL( reviewUrl );
+            reviewUrl = URL.createObjectURL( blob );
+            reviewVideo.src = reviewUrl;
+            $( "#saveRec" ).href = reviewUrl;
+            $( "#saveRec" ).download = slug( scriptLabel( current() ) ) + "-" + stamp + "." + ext;
+            $( "#discardRec" ).textContent = "Discard";
+            $( "#reviewMeta" ).textContent = clock( ms / 1000 ) + ", " + ( blob.size / 1048576 ).toFixed( 1 ) + " MB, " + ext + ". Closing this window deletes the recording.";
+            review.showModal();
+        }
+
+        review.addEventListener( "close", () => {
+            reviewVideo.pause();
+            reviewVideo.removeAttribute( "src" );
+            reviewVideo.load();
+            URL.revokeObjectURL( reviewUrl );
+            reviewUrl = "";
+        } );
+        $( "#discardRec" ).addEventListener( "click", () => review.close() );
+        $( "#saveRec" ).addEventListener( "click", () => {
+            $( "#discardRec" ).textContent = "Done";
+        } );
+
+        $( "#camBtn" ).addEventListener( "click", () => setCam( S.cam !== "1" ) );
+        $( "#rec" ).addEventListener( "click", toggleRecord );
+        $( "#camFlip" ).addEventListener( "click", () => {
+            const i = R.cams.findIndex( ( d ) => d.deviceId === S.camId );
+            S.camId = R.cams[ ( i + 1 ) % R.cams.length ].deviceId;
+            startCamera();
+        } );
+        $( "#camSel" ).addEventListener( "change", ( e ) => {
+            S.camId = e.target.value;
+            S.cam = "1";
+            save( KEY_SETTINGS, S );
+            startCamera();
+        } );
+        $( "#micSel" ).addEventListener( "change", ( e ) => {
+            S.micId = e.target.value;
+            S.mic = "1";
+            save( KEY_SETTINGS, S );
+            applySettings();
+            if ( R.stream ) {
+                startCamera();
+            }
+        } );
+        navigator.mediaDevices?.addEventListener?.( "devicechange", refreshDevices );
+
+        $( "#camBtn" ).hidden = !canCam;
+        $( "#rec" ).hidden = !canRec;
+        if ( !canCam ) {
+            setNote( "This browser can't reach a camera on this page. Open it over https." );
+        }
+
         /* Open, close, device features */
 
         async function lockScreen() {
@@ -1587,6 +2192,9 @@
             setPlayIcon();
             showUI();
             lockScreen();
+            if ( S.cam === "1" ) {
+                startCamera();
+            }
         }
 
         function closeReader() {
@@ -1594,6 +2202,7 @@
                 return;
             }
             pause();
+            stopCamera();
             reader.hidden = true;
             app.inert = false;
             if ( R.wake ) {
@@ -1624,7 +2233,7 @@
         /* Keyboard and clickers */
 
         document.addEventListener( "keydown", ( e ) => {
-            if ( e.defaultPrevented || e.altKey || e.ctrlKey && e.key !== "Enter" ) {
+            if ( e.defaultPrevented || e.altKey || e.ctrlKey && e.key !== "Enter" || $( "#review" ).open ) {
                 return;
             }
             if ( reader.hidden ) {
@@ -1648,7 +2257,9 @@
                 "Home": () => setPos( 0 ),
                 "PageDown": () => setPos( R.pos + half ),
                 "PageUp": () => setPos( R.pos - half ),
+                "c": () => setCam( S.cam !== "1" ),
                 "f": toggleFullscreen,
+                "r": toggleRecord,
                 "m": () => {
                     S.mirror = S.mirror === "1" ? "0" : "1";
                     save( KEY_SETTINGS, S );
@@ -1666,6 +2277,7 @@
 
         applySettings();
         showCurrent();
+        refreshDevices();
     </script>
 </body>
 </html>
