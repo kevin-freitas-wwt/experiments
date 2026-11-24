@@ -998,7 +998,7 @@
                 <div class="seg" id="hours" role="radiogroup" aria-label="Loop length in hours"></div>
                 <p class="hint">NOAA serves about the last 6 hours. Frames you load stay on this device for up to 8 hours, so longer loops fill in over time.</p>
                 <div class="row"><label for="speed">Speed</label><span class="val" id="speed-v"></span></div>
-                <input type="range" id="speed" min="1" max="20" step="1">
+                <input type="range" id="speed" min="1" max="30" step="1">
                 <div class="row"><label for="opacity">Radar opacity</label><span class="val" id="opacity-v"></span></div>
                 <input type="range" id="opacity" min="20" max="100" step="5">
             </section>
@@ -1175,7 +1175,7 @@ mediabunny/dist/modules/src/index.js:
             const state = {
                 dir: modeParam === 'r' ? -1 : 1,
                 end: endParam,
-                fps: num( param( 's', 'speed' ), num( saved.fps, 8, 1, 20 ), 1, 20 ),
+                fps: num( param( 's', 'speed' ), num( saved.fps, 8, 1, 30 ), 1, 30 ),
                 hours: nearest( HOURS, num( param( 'l', 'length' ), num( saved.hours, 1, 1, 8 ), 1, 8 ) ),
                 index: 0,
                 labels: query.has( 'n' ) ? query.get( 'n' ) !== '0' : saved.labels !== false,
