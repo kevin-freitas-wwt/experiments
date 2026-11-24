@@ -1,0 +1,1671 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Lectern: a teleprompter for any screen</title>
+    <meta name="description" content="Paste a script and read it on a phone, tablet or desktop. Speed is set in words per minute, text is sized to the screen, and a red marker shows where to look.">
+    <meta name="theme-color" content="#0b1623">
+    <meta name="color-scheme" content="dark light">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Experiments">
+    <meta property="og:title" content="Lectern: a teleprompter for any screen">
+    <meta property="og:description" content="Paste a script and read it on a phone, tablet or desktop. Speed is set in words per minute, text is sized to the screen, and a red marker shows where to look.">
+    <meta property="og:url" content="https://kevin-freitas-wwt.github.io/experiments/Lectern/">
+    <meta property="og:image" content="https://kevin-freitas-wwt.github.io/experiments/Lectern/thumb.png">
+    <meta property="og:image:secure_url" content="https://kevin-freitas-wwt.github.io/experiments/Lectern/thumb.png">
+    <meta property="og:image:type" content="image/png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Script text scrolling past a red reading marker, with earlier lines faded">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Lectern: a teleprompter for any screen">
+    <meta name="twitter:description" content="Paste a script and read it on a phone, tablet or desktop. Speed is set in words per minute, text is sized to the screen, and a red marker shows where to look.">
+    <meta name="twitter:image" content="https://kevin-freitas-wwt.github.io/experiments/Lectern/thumb.png">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1623'/%3E%3Crect x='8' y='8' width='14' height='3' rx='1.5' fill='%23f4f1e8' opacity='.35'/%3E%3Crect x='8' y='14.5' width='18' height='3' rx='1.5' fill='%23f4f1e8'/%3E%3Crect x='8' y='21' width='12' height='3' rx='1.5' fill='%23f4f1e8' opacity='.55'/%3E%3Cpath d='M1 12.5 5.5 16 1 19.5z' fill='%23ff5a4d'/%3E%3C/svg%3E">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700&display=swap">
+    <style>
+        :root {
+            --bg: #0b1623;
+            --line: #24405f;
+            --muted: #93a7bc;
+            --panel: #12233a;
+            --panel-hi: #1b3150;
+            --tally: #d92d20;
+            --tally-hi: #ff5a4d;
+            --text: #f4f1e8;
+            color-scheme: dark;
+        }
+
+        [data-theme="light"] {
+            --bg: #f5f3ec;
+            --line: #d6d1c3;
+            --muted: #55677a;
+            --panel: #ffffff;
+            --panel-hi: #ebe7db;
+            --tally: #c62a1e;
+            --tally-hi: #c62a1e;
+            --text: #13202f;
+            color-scheme: light;
+        }
+
+        [data-theme="contrast"] {
+            --bg: #000000;
+            --line: #6b6420;
+            --muted: #d9cf6a;
+            --panel: #14130a;
+            --panel-hi: #2a2810;
+            --tally: #d92d20;
+            --tally-hi: #ff6a5e;
+            --text: #ffe94a;
+            color-scheme: dark;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+
+        html,
+        body {
+            height: 100%;
+        }
+
+        body {
+            -webkit-tap-highlight-color: transparent;
+            background: var(--bg);
+            color: var(--text);
+            font-family: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", system-ui, sans-serif;
+            font-size: 1rem;
+            line-height: 1.5;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        button,
+        input,
+        textarea {
+            color: inherit;
+            font: inherit;
+        }
+
+        :focus-visible {
+            outline: 3px solid var(--tally-hi);
+            outline-offset: 2px;
+        }
+
+        .icon {
+            fill: none;
+            flex: none;
+            height: 22px;
+            stroke: currentColor;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            stroke-width: 2;
+            width: 22px;
+        }
+
+        .btn {
+            align-items: center;
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            color: var(--text);
+            cursor: pointer;
+            display: inline-flex;
+            font-weight: 500;
+            gap: .5rem;
+            justify-content: center;
+            min-height: 44px;
+            padding: 0 1rem;
+        }
+
+        .btn:hover {
+            background: var(--panel-hi);
+        }
+
+        .btn.primary {
+            background: var(--tally);
+            border-color: var(--tally);
+            color: #ffffff;
+            font-weight: 700;
+        }
+
+        .btn.primary:hover {
+            filter: brightness(1.12);
+        }
+
+        .btn.warn {
+            border-color: var(--tally-hi);
+            color: var(--tally-hi);
+        }
+
+        .icon-btn {
+            align-items: center;
+            background: transparent;
+            border: 0;
+            border-radius: 50%;
+            color: var(--text);
+            cursor: pointer;
+            display: inline-flex;
+            height: 44px;
+            justify-content: center;
+            width: 44px;
+        }
+
+        .icon-btn:hover {
+            background: var(--panel-hi);
+        }
+
+        /* Editor */
+
+        #app {
+            display: grid;
+            grid-template-rows: auto minmax(0, 1fr);
+            height: 100dvh;
+        }
+
+        .topbar {
+            align-items: center;
+            border-bottom: 1px solid var(--line);
+            display: flex;
+            gap: .5rem;
+            height: calc(56px + env(safe-area-inset-top));
+            padding: env(safe-area-inset-top) max(.75rem, env(safe-area-inset-right)) 0 max(.75rem, env(safe-area-inset-left));
+        }
+
+        .brand {
+            align-items: center;
+            display: flex;
+            font-size: 1.25rem;
+            font-weight: 700;
+            gap: .6rem;
+            letter-spacing: -.01em;
+            margin-right: auto;
+        }
+
+        .brand svg {
+            border-radius: 8px;
+            height: 32px;
+            width: 32px;
+        }
+
+        .lib-toggle {
+            display: none;
+        }
+
+        .editor {
+            display: grid;
+            grid-template-columns: 280px minmax(0, 1fr);
+            min-height: 0;
+        }
+
+        .library {
+            border-right: 1px solid var(--line);
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+        }
+
+        .library-head {
+            align-items: center;
+            display: flex;
+            justify-content: space-between;
+            padding: 1rem 1rem .5rem;
+        }
+
+        .library-head h2 {
+            font-size: 1rem;
+            margin: 0;
+        }
+
+        .list {
+            list-style: none;
+            margin: 0;
+            overflow: auto;
+            padding: 0 .5rem 1rem;
+        }
+
+        .list button {
+            background: transparent;
+            border: 0;
+            border-left: 4px solid transparent;
+            border-radius: 6px;
+            cursor: pointer;
+            display: block;
+            padding: .6rem .75rem;
+            text-align: left;
+            width: 100%;
+        }
+
+        .list button:hover {
+            background: var(--panel);
+        }
+
+        .list button[aria-current="true"] {
+            background: var(--panel-hi);
+            border-left-color: var(--tally-hi);
+        }
+
+        .list .name {
+            display: block;
+            font-weight: 500;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .list .meta {
+            color: var(--muted);
+            font-size: .875rem;
+        }
+
+        .scrim {
+            background: rgb(0 0 0 / .5);
+            display: none;
+            inset: 0;
+            position: fixed;
+            z-index: 4;
+        }
+
+        .draft {
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+            padding: 1.25rem clamp(1rem, 4vw, 3rem) 0;
+        }
+
+        .title-input {
+            background: transparent;
+            border: 0;
+            border-bottom: 1px solid var(--line);
+            border-radius: 0;
+            font-size: clamp(1.4rem, 3vw, 2rem);
+            font-weight: 700;
+            letter-spacing: -.01em;
+            outline: none;
+            padding: .25rem 0 .6rem;
+            width: 100%;
+        }
+
+        .title-input:focus {
+            border-bottom-color: var(--tally-hi);
+        }
+
+        .paper {
+            flex: 1;
+            margin: 1rem 0;
+            min-height: 0;
+            position: relative;
+        }
+
+        .script-input {
+            background: transparent;
+            border: 0;
+            font-size: clamp(1.05rem, 1.6vw, 1.3rem);
+            height: 100%;
+            line-height: 1.7;
+            max-width: 70ch;
+            outline: none;
+            padding: 0;
+            resize: none;
+            width: 100%;
+        }
+
+        .paper[data-drop="true"] {
+            outline: 2px dashed var(--tally-hi);
+            outline-offset: 6px;
+        }
+
+        .empty {
+            align-items: center;
+            color: var(--muted);
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            inset: 0;
+            justify-content: center;
+            pointer-events: none;
+            position: absolute;
+            text-align: center;
+        }
+
+        .empty svg {
+            max-width: 300px;
+            width: 70%;
+        }
+
+        .draft-foot {
+            align-items: center;
+            border-top: 1px solid var(--line);
+            display: flex;
+            flex-wrap: wrap;
+            gap: .75rem;
+            padding: .75rem 0 calc(.75rem + env(safe-area-inset-bottom));
+        }
+
+        .stats {
+            color: var(--muted);
+            margin-right: auto;
+        }
+
+        /* Reader */
+
+        .reader {
+            background: var(--bg);
+            color: var(--text);
+            inset: 0;
+            overflow: hidden;
+            position: fixed;
+            z-index: 10;
+        }
+
+        .reader[data-ui="hidden"] {
+            cursor: none;
+        }
+
+        .stage {
+            height: 100%;
+            position: relative;
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        .orient {
+            height: 100%;
+            position: relative;
+            transform: scale( var(--mx), var(--fy) );
+        }
+
+        .reader[data-focus="1"] .orient {
+            -webkit-mask-image: linear-gradient( to bottom,
+                rgb(0 0 0 / .18) 0,
+                rgb(0 0 0 / .18) calc( var(--ly) - var(--band) * 1.7 ),
+                #000 calc( var(--ly) - var(--band) * .7 ),
+                #000 calc( var(--ly) + var(--band) * 3 ),
+                rgb(0 0 0 / .5) calc( var(--ly) + var(--band) * 5 ),
+                rgb(0 0 0 / .5) 100% );
+            mask-image: linear-gradient( to bottom,
+                rgb(0 0 0 / .18) 0,
+                rgb(0 0 0 / .18) calc( var(--ly) - var(--band) * 1.7 ),
+                #000 calc( var(--ly) - var(--band) * .7 ),
+                #000 calc( var(--ly) + var(--band) * 3 ),
+                rgb(0 0 0 / .5) calc( var(--ly) + var(--band) * 5 ),
+                rgb(0 0 0 / .5) 100% );
+        }
+
+        .band {
+            background: color-mix( in srgb, var(--tally-hi) 12%, transparent );
+            height: var(--band);
+            left: 0;
+            pointer-events: none;
+            position: absolute;
+            right: 0;
+            top: calc( var(--ly) - var(--band) * .5 );
+        }
+
+        .band::before,
+        .band::after {
+            border: 13px solid transparent;
+            content: "";
+            position: absolute;
+            top: 50%;
+            transform: translateY( -50% );
+        }
+
+        .band::before {
+            border-left-color: var(--tally-hi);
+            border-right-width: 0;
+            left: env(safe-area-inset-left);
+        }
+
+        .band::after {
+            border-left-width: 0;
+            border-right-color: var(--tally-hi);
+            right: env(safe-area-inset-right);
+        }
+
+        .col {
+            container-type: inline-size;
+            margin: 0 auto;
+            padding: var(--top) 0 calc( 100dvh - var(--ly) );
+            position: relative;
+            width: calc( var(--col) * 1% );
+            will-change: transform;
+        }
+
+        .text {
+            font-size: calc( var(--size) * 1cqw );
+            font-weight: 500;
+            line-height: var(--lh);
+            overflow-wrap: break-word;
+            position: relative;
+            text-align: var(--align);
+        }
+
+        .text p {
+            margin: 0 0 .8em;
+            white-space: pre-line;
+        }
+
+        .text p:last-child {
+            margin-bottom: 0;
+        }
+
+        .count {
+            align-items: center;
+            color: var(--tally-hi);
+            display: flex;
+            font-size: 34vmin;
+            font-weight: 700;
+            inset: 0;
+            justify-content: center;
+            pointer-events: none;
+            position: absolute;
+            z-index: 3;
+        }
+
+        .progress {
+            background: var(--line);
+            height: 4px;
+            left: 0;
+            position: absolute;
+            right: 0;
+            top: 0;
+            z-index: 5;
+        }
+
+        .progress i {
+            background: var(--tally-hi);
+            display: block;
+            height: 100%;
+            transform-origin: left;
+            width: 100%;
+        }
+
+        .r-top {
+            align-items: center;
+            background: linear-gradient( var(--bg) 35%, transparent );
+            display: flex;
+            gap: .5rem;
+            justify-content: space-between;
+            left: 0;
+            padding: calc( 10px + env(safe-area-inset-top) ) max(.5rem, env(safe-area-inset-right)) 1.75rem max(.5rem, env(safe-area-inset-left));
+            pointer-events: none;
+            position: absolute;
+            right: 0;
+            top: 0;
+            transition: opacity .25s;
+            z-index: 2;
+        }
+
+        .r-top > * {
+            pointer-events: auto;
+        }
+
+        .r-top .btn {
+            background: transparent;
+            border-color: transparent;
+        }
+
+        .remain {
+            color: var(--muted);
+            font-variant-numeric: tabular-nums;
+            font-weight: 500;
+        }
+
+        .dock {
+            align-items: center;
+            background: var(--panel);
+            border-top: 1px solid var(--line);
+            bottom: 0;
+            display: flex;
+            gap: .75rem;
+            justify-content: center;
+            left: 0;
+            padding: .75rem max(1rem, env(safe-area-inset-right)) calc( .75rem + env(safe-area-inset-bottom) ) max(1rem, env(safe-area-inset-left));
+            position: absolute;
+            right: 0;
+            transition: opacity .25s;
+            z-index: 2;
+        }
+
+        .reader[data-ui="hidden"] .r-top,
+        .reader[data-ui="hidden"] .dock {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .reader[data-ui="hidden"] .r-top > * {
+            pointer-events: none;
+        }
+
+        .play {
+            background: var(--tally);
+            border: 0;
+            border-radius: 50%;
+            color: #ffffff;
+            cursor: pointer;
+            display: grid;
+            flex: none;
+            height: 64px;
+            place-items: center;
+            width: 64px;
+        }
+
+        .play:hover {
+            filter: brightness(1.12);
+        }
+
+        .play .icon {
+            height: 28px;
+            width: 28px;
+        }
+
+        .stepper {
+            align-items: center;
+            background: var(--bg);
+            border: 1px solid var(--line);
+            border-radius: 999px;
+            display: flex;
+        }
+
+        .stepper output {
+            display: grid;
+            font-variant-numeric: tabular-nums;
+            line-height: 1.1;
+            min-width: 4.2rem;
+            text-align: center;
+        }
+
+        .stepper b {
+            font-size: 1.25rem;
+        }
+
+        .stepper small {
+            color: var(--muted);
+            font-size: .75rem;
+        }
+
+        /* Settings sheet */
+
+        .sheet {
+            background: var(--panel);
+            border-top: 1px solid var(--line);
+            bottom: 0;
+            left: 0;
+            max-height: 82dvh;
+            overflow: auto;
+            padding: .5rem max(1.25rem, env(safe-area-inset-right)) calc( 1.5rem + env(safe-area-inset-bottom) ) max(1.25rem, env(safe-area-inset-left));
+            position: absolute;
+            right: 0;
+            transform: translateY( 100% );
+            transition: transform .25s, visibility 0s .25s;
+            visibility: hidden;
+            z-index: 6;
+        }
+
+        .sheet[data-open="true"] {
+            transform: none;
+            transition-delay: 0s;
+            visibility: visible;
+        }
+
+        .sheet-head {
+            align-items: center;
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: .5rem;
+        }
+
+        .sheet h2 {
+            font-size: 1.125rem;
+            margin: 0;
+        }
+
+        .sheet h3 {
+            color: var(--muted);
+            font-size: .95rem;
+            font-weight: 500;
+            margin: 1.25rem 0 .5rem;
+        }
+
+        .row {
+            display: grid;
+            gap: .35rem;
+            margin-bottom: .9rem;
+        }
+
+        .row-head {
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .row-head output {
+            color: var(--muted);
+            font-variant-numeric: tabular-nums;
+        }
+
+        input[type="range"] {
+            accent-color: var(--tally-hi);
+            height: 32px;
+            margin: 0;
+            width: 100%;
+        }
+
+        .seg {
+            background: var(--bg);
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            display: flex;
+            padding: 3px;
+        }
+
+        .seg button {
+            background: transparent;
+            border: 0;
+            border-radius: 7px;
+            cursor: pointer;
+            flex: 1;
+            min-height: 40px;
+        }
+
+        .seg button[aria-pressed="true"] {
+            background: var(--panel-hi);
+            box-shadow: inset 0 -3px 0 var(--tally-hi);
+            font-weight: 700;
+        }
+
+        .keys {
+            color: var(--muted);
+            display: none;
+            font-size: .9rem;
+            line-height: 1.7;
+            margin: 0;
+        }
+
+        kbd {
+            background: var(--bg);
+            border: 1px solid var(--line);
+            border-radius: 5px;
+            color: var(--text);
+            font: inherit;
+            font-size: .85rem;
+            padding: 1px 6px;
+        }
+
+        @media (hover: hover) and (pointer: fine) {
+            .keys {
+                display: block;
+            }
+        }
+
+        @media (min-width: 900px) {
+            .sheet {
+                border-left: 1px solid var(--line);
+                border-top: 0;
+                bottom: 0;
+                left: auto;
+                max-height: none;
+                top: 0;
+                transform: translateX( 100% );
+                width: 380px;
+            }
+
+            .dock {
+                gap: 1.5rem;
+            }
+        }
+
+        @media (max-width: 799px) {
+            .editor {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
+            .lib-toggle {
+                display: inline-flex;
+            }
+
+            .library {
+                background: var(--bg);
+                bottom: 0;
+                left: 0;
+                position: fixed;
+                top: calc( 56px + env(safe-area-inset-top) );
+                transform: translateX( -100% );
+                transition: transform .2s;
+                width: min( 320px, 86vw );
+                z-index: 5;
+            }
+
+            .library[data-open="true"] {
+                transform: none;
+            }
+
+            .library[data-open="true"] + .scrim {
+                display: block;
+            }
+
+            .stats {
+                flex-basis: 100%;
+            }
+
+            .draft-foot .primary {
+                flex: 1;
+            }
+        }
+
+        @media (max-width: 420px) {
+            .dock {
+                gap: .4rem;
+                padding-left: max(.5rem, env(safe-area-inset-left));
+                padding-right: max(.5rem, env(safe-area-inset-right));
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .dock,
+            .library,
+            .r-top,
+            .sheet {
+                transition-duration: .01s;
+            }
+        }
+    </style>
+</head>
+<body>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+        <defs>
+            <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></symbol>
+            <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 5v14M17 5v14" stroke-width="3.5"/></symbol>
+            <symbol id="i-restart" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+            <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+            <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+            <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+            <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+            <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+            <symbol id="i-shrink" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></symbol>
+            <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+            <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+            <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
+            <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></symbol>
+        </defs>
+    </svg>
+
+    <div id="app">
+        <header class="topbar">
+            <button class="icon-btn lib-toggle" id="libToggle" aria-label="Show scripts" aria-controls="library" aria-expanded="false">
+                <svg class="icon"><use href="#i-menu"/></svg>
+            </button>
+            <div class="brand">
+                <svg viewBox="0 0 32 32" aria-hidden="true">
+                    <rect width="32" height="32" fill="#0b1623"/>
+                    <rect x="8" y="8" width="14" height="3" rx="1.5" fill="#f4f1e8" opacity=".35"/>
+                    <rect x="8" y="14.5" width="18" height="3" rx="1.5" fill="#f4f1e8"/>
+                    <rect x="8" y="21" width="12" height="3" rx="1.5" fill="#f4f1e8" opacity=".55"/>
+                    <path d="M1 12.5 5.5 16 1 19.5z" fill="#ff5a4d"/>
+                </svg>
+                Lectern
+            </div>
+        </header>
+
+        <main class="editor">
+            <aside class="library" id="library" data-open="false" aria-label="Scripts">
+                <div class="library-head">
+                    <h2>Scripts</h2>
+                    <button class="btn" id="newScript">
+                        <svg class="icon"><use href="#i-plus"/></svg>New script
+                    </button>
+                </div>
+                <ul class="list" id="list"></ul>
+            </aside>
+            <div class="scrim" id="scrim"></div>
+
+            <section class="draft">
+                <input class="title-input" id="title" type="text" placeholder="Untitled script" aria-label="Script title" autocomplete="off">
+                <div class="paper" id="paper">
+                    <textarea class="script-input" id="script" aria-label="Script text" spellcheck="true"></textarea>
+                    <div class="empty" id="empty" hidden>
+                        <svg viewBox="0 0 300 190" fill="none" aria-hidden="true">
+                            <rect x="30" y="14" width="240" height="162" rx="14" stroke="currentColor" stroke-width="3" opacity=".5"/>
+                            <rect x="62" y="44" width="150" height="9" rx="4.5" fill="currentColor" opacity=".18"/>
+                            <rect x="62" y="68" width="176" height="9" rx="4.5" fill="currentColor" opacity=".28"/>
+                            <rect x="62" y="92" width="196" height="12" rx="6" fill="currentColor"/>
+                            <rect x="62" y="120" width="170" height="9" rx="4.5" fill="currentColor" opacity=".7"/>
+                            <rect x="62" y="144" width="120" height="9" rx="4.5" fill="currentColor" opacity=".4"/>
+                            <path d="M14 86l16 12-16 12z" fill="#ff5a4d"/>
+                            <path d="M286 86l-16 12 16 12z" fill="#ff5a4d"/>
+                        </svg>
+                        <p>Paste your script here, or open a text file.</p>
+                    </div>
+                </div>
+                <div class="draft-foot">
+                    <span class="stats" id="stats"></span>
+                    <label class="btn" for="file">
+                        <svg class="icon"><use href="#i-file"/></svg>Open text file
+                    </label>
+                    <input id="file" type="file" accept=".txt,.md,text/plain" hidden>
+                    <button class="btn" id="del">
+                        <svg class="icon"><use href="#i-trash"/></svg><span>Delete</span>
+                    </button>
+                    <button class="btn primary" id="start">
+                        <svg class="icon"><use href="#i-play"/></svg>Start reading
+                    </button>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <section class="reader" id="reader" data-ui="shown" data-focus="1" hidden aria-label="Teleprompter">
+        <div class="progress" aria-hidden="true"><i id="bar"></i></div>
+        <div class="stage" id="stage">
+            <div class="orient">
+                <div class="band"></div>
+                <div class="col" id="col"><div class="text" id="text"></div></div>
+                <div class="count" id="count" hidden aria-live="assertive"></div>
+            </div>
+        </div>
+
+        <header class="r-top">
+            <button class="btn" id="exit">
+                <svg class="icon"><use href="#i-back"/></svg>Edit script
+            </button>
+            <span class="remain" id="remain"></span>
+            <button class="icon-btn" id="fs" aria-label="Full screen" hidden>
+                <svg class="icon"><use href="#i-expand"/></svg>
+            </button>
+        </header>
+
+        <footer class="dock">
+            <button class="icon-btn" id="restart" aria-label="Restart from the top">
+                <svg class="icon"><use href="#i-restart"/></svg>
+            </button>
+            <button class="play" id="play" aria-label="Play">
+                <svg class="icon"><use href="#i-play"/></svg>
+            </button>
+            <div class="stepper" role="group" aria-label="Speed in words per minute">
+                <button class="icon-btn" id="slower" aria-label="Slower">
+                    <svg class="icon"><use href="#i-minus"/></svg>
+                </button>
+                <output id="wpm" aria-live="polite"></output>
+                <button class="icon-btn" id="faster" aria-label="Faster">
+                    <svg class="icon"><use href="#i-plus"/></svg>
+                </button>
+            </div>
+            <button class="icon-btn" id="openSheet" aria-label="Reading settings" aria-controls="sheet">
+                <svg class="icon"><use href="#i-sliders"/></svg>
+            </button>
+        </footer>
+
+        <aside class="sheet" id="sheet" data-open="false" aria-label="Reading settings">
+            <div class="sheet-head">
+                <h2>Reading settings</h2>
+                <button class="icon-btn" id="closeSheet" aria-label="Close settings">
+                    <svg class="icon"><use href="#i-close"/></svg>
+                </button>
+            </div>
+
+            <h3>Text</h3>
+            <div class="row">
+                <div class="row-head"><label for="size">Size</label><output id="sizeOut"></output></div>
+                <input id="size" type="range" min="3" max="16" step=".5">
+            </div>
+            <div class="row">
+                <div class="row-head"><label for="col-w">Column width</label><output id="colOut"></output></div>
+                <input id="col-w" type="range" min="30" max="100" step="2">
+            </div>
+            <div class="row">
+                <div class="row-head"><label for="lh">Line spacing</label><output id="lhOut"></output></div>
+                <input id="lh" type="range" min="1.1" max="2" step=".05">
+            </div>
+            <div class="row">
+                <span id="l-align">Alignment</span>
+                <div class="seg" role="group" aria-labelledby="l-align" data-setting="align">
+                    <button data-value="left">Left</button><button data-value="center">Center</button>
+                </div>
+            </div>
+
+            <h3>Display</h3>
+            <div class="row">
+                <span id="l-theme">Theme</span>
+                <div class="seg" role="group" aria-labelledby="l-theme" data-setting="theme">
+                    <button data-value="dark">Dark</button><button data-value="light">Light</button><button data-value="contrast">High contrast</button>
+                </div>
+            </div>
+            <div class="row">
+                <span id="l-focus">Fade lines away from the marker</span>
+                <div class="seg" role="group" aria-labelledby="l-focus" data-setting="focus">
+                    <button data-value="0">Off</button><button data-value="1">On</button>
+                </div>
+            </div>
+
+            <h3>Mirror rig</h3>
+            <div class="row">
+                <span id="l-mirror">Mirror left to right</span>
+                <div class="seg" role="group" aria-labelledby="l-mirror" data-setting="mirror">
+                    <button data-value="0">Off</button><button data-value="1">On</button>
+                </div>
+            </div>
+            <div class="row">
+                <span id="l-flip">Flip top to bottom</span>
+                <div class="seg" role="group" aria-labelledby="l-flip" data-setting="flip">
+                    <button data-value="0">Off</button><button data-value="1">On</button>
+                </div>
+            </div>
+
+            <h3>Start</h3>
+            <div class="row">
+                <span id="l-count">Countdown before scrolling</span>
+                <div class="seg" role="group" aria-labelledby="l-count" data-setting="countdown">
+                    <button data-value="0">Off</button><button data-value="3">3 seconds</button><button data-value="5">5 seconds</button>
+                </div>
+            </div>
+
+            <h3>Keyboard and clicker</h3>
+            <p class="keys">
+                <kbd>Space</kbd> play or pause<br>
+                <kbd>&uarr;</kbd> <kbd>&darr;</kbd> speed<br>
+                <kbd>&larr;</kbd> <kbd>&rarr;</kbd> previous or next paragraph<br>
+                <kbd>Page up</kbd> <kbd>Page down</kbd> jump half a screen<br>
+                <kbd>Home</kbd> restart, <kbd>F</kbd> full screen, <kbd>M</kbd> mirror, <kbd>Esc</kbd> back
+            </p>
+        </aside>
+    </div>
+
+    <script>
+        const $ = ( sel ) => document.querySelector( sel );
+        const $$ = ( sel ) => [ ...document.querySelectorAll( sel ) ];
+
+        const KEY_SCRIPTS = "lectern.scripts";
+        const KEY_CURRENT = "lectern.current";
+        const KEY_SETTINGS = "lectern.settings";
+
+        const SAMPLE = [
+            "Welcome to Lectern. This sample script shows how the prompter reads.",
+            "Press Start reading, then tap the screen or press the space bar to begin. The text scrolls at the speed you choose in words per minute, so a script that runs about two minutes at 150 words per minute will run about two minutes on your phone, your tablet and your desktop.",
+            "Look at the red marker. Everything near it stays bright, and the lines you have already read fade away. Drag the text to scrub back or ahead. Use the up and down arrow keys to speed up or slow down.",
+            "Open the settings to change the text size, column width and line spacing, to mirror the text for a glass rig, or to switch to a high contrast theme.",
+            "When you are ready, replace this sample with your own script. Everything you write is saved on this device."
+        ].join( "\n\n" );
+
+        function load( key, fallback ) {
+            try {
+                const value = JSON.parse( localStorage.getItem( key ) );
+                return value ?? fallback;
+            } catch ( e ) {
+                return fallback;
+            }
+        }
+
+        function save( key, value ) {
+            try {
+                localStorage.setItem( key, JSON.stringify( value ) );
+            } catch ( e ) {}
+        }
+
+        function clamp( n, lo, hi ) {
+            return Math.min( hi, Math.max( lo, n ) );
+        }
+
+        function countWords( text ) {
+            const m = text.trim().match( /\S+/g );
+            return m ? m.length : 0;
+        }
+
+        function clock( seconds ) {
+            const total = Math.round( seconds );
+            return Math.floor( total / 60 ) + ":" + String( total % 60 ).padStart( 2, "0" );
+        }
+
+        function newScript( title, text ) {
+            return { id: Date.now().toString( 36 ) + Math.random().toString( 36 ).slice( 2, 6 ), text: text || "", title: title || "", updated: Date.now() };
+        }
+
+        /* State */
+
+        const S = Object.assign( {
+            align: "left",
+            col: null,
+            countdown: "3",
+            flip: "0",
+            focus: "1",
+            lh: 1.5,
+            mirror: "0",
+            size: null,
+            theme: "dark",
+            wpm: 150
+        }, load( KEY_SETTINGS, {} ) );
+
+        const wide = matchMedia( "(min-width: 900px)" ).matches;
+        S.col ??= wide ? 64 : 94;
+        S.size ??= wide ? 5.5 : 7.5;
+
+        let scripts = load( KEY_SCRIPTS, [] );
+        if ( !Array.isArray( scripts ) || !scripts.length ) {
+            scripts = [ newScript( "Welcome to Lectern", SAMPLE ) ];
+        }
+        let currentId = load( KEY_CURRENT, scripts[ 0 ].id );
+        if ( !scripts.some( ( s ) => s.id === currentId ) ) {
+            currentId = scripts[ 0 ].id;
+        }
+
+        const app = $( "#app" );
+        const reader = $( "#reader" );
+        const textEl = $( "#text" );
+        const colEl = $( "#col" );
+        const stage = $( "#stage" );
+        const sheet = $( "#sheet" );
+
+        function current() {
+            return scripts.find( ( s ) => s.id === currentId );
+        }
+
+        function persist() {
+            save( KEY_SCRIPTS, scripts );
+            save( KEY_CURRENT, currentId );
+        }
+
+        let persistTimer = 0;
+        function persistSoon() {
+            clearTimeout( persistTimer );
+            persistTimer = setTimeout( persist, 300 );
+        }
+
+        /* Editor */
+
+        function scriptLabel( s ) {
+            return s.title.trim() || s.text.trim().split( /\s+/ ).slice( 0, 5 ).join( " " ) || "Untitled script";
+        }
+
+        function renderList() {
+            const sorted = [ ...scripts ].sort( ( a, b ) => b.updated - a.updated );
+            $( "#list" ).replaceChildren( ...sorted.map( ( s ) => {
+                const li = document.createElement( "li" );
+                const b = document.createElement( "button" );
+                const name = document.createElement( "span" );
+                const meta = document.createElement( "span" );
+                name.className = "name";
+                name.textContent = scriptLabel( s );
+                meta.className = "meta";
+                meta.textContent = countWords( s.text ) + " words";
+                b.append( name, meta );
+                b.setAttribute( "aria-current", String( s.id === currentId ) );
+                b.addEventListener( "click", () => {
+                    currentId = s.id;
+                    persist();
+                    showCurrent();
+                    toggleLibrary( false );
+                } );
+                li.append( b );
+                return li;
+            } ) );
+        }
+
+        function renderStats() {
+            const words = countWords( $( "#script" ).value );
+            $( "#stats" ).textContent = words
+                ? words + " words, " + clock( words / S.wpm * 60 ) + " at " + S.wpm + " wpm"
+                : "No words yet";
+            $( "#empty" ).hidden = $( "#script" ).value.length > 0;
+        }
+
+        function showCurrent() {
+            const s = current();
+            $( "#title" ).value = s.title;
+            $( "#script" ).value = s.text;
+            renderList();
+            renderStats();
+        }
+
+        function toggleLibrary( open ) {
+            $( "#library" ).dataset.open = String( open );
+            $( "#libToggle" ).setAttribute( "aria-expanded", String( open ) );
+        }
+
+        function addScript( title, text ) {
+            const s = newScript( title, text );
+            scripts.push( s );
+            currentId = s.id;
+            persist();
+            showCurrent();
+            toggleLibrary( false );
+            return s;
+        }
+
+        $( "#script" ).addEventListener( "input", ( e ) => {
+            const s = current();
+            s.text = e.target.value;
+            s.updated = Date.now();
+            persistSoon();
+            renderStats();
+            renderList();
+        } );
+
+        $( "#title" ).addEventListener( "input", ( e ) => {
+            const s = current();
+            s.title = e.target.value;
+            s.updated = Date.now();
+            persistSoon();
+            renderList();
+        } );
+
+        $( "#newScript" ).addEventListener( "click", () => {
+            addScript();
+            $( "#title" ).focus();
+        } );
+
+        $( "#libToggle" ).addEventListener( "click", () => toggleLibrary( $( "#library" ).dataset.open !== "true" ) );
+        $( "#scrim" ).addEventListener( "click", () => toggleLibrary( false ) );
+
+        let delTimer = 0;
+        $( "#del" ).addEventListener( "click", ( e ) => {
+            const btn = e.currentTarget;
+            if ( !btn.classList.contains( "warn" ) ) {
+                btn.classList.add( "warn" );
+                btn.querySelector( "span" ).textContent = "Confirm delete";
+                delTimer = setTimeout( resetDelete, 3000 );
+                return;
+            }
+            resetDelete();
+            scripts = scripts.filter( ( s ) => s.id !== currentId );
+            if ( !scripts.length ) {
+                scripts.push( newScript() );
+            }
+            currentId = scripts[ 0 ].id;
+            persist();
+            showCurrent();
+        } );
+
+        function resetDelete() {
+            clearTimeout( delTimer );
+            $( "#del" ).classList.remove( "warn" );
+            $( "#del" ).querySelector( "span" ).textContent = "Delete";
+        }
+
+        function importFile( file ) {
+            if ( !file ) {
+                return;
+            }
+            const reading = new FileReader();
+            reading.onload = () => {
+                const title = file.name.replace( /\.[^.]+$/, "" );
+                if ( current().text.trim() ) {
+                    addScript( title, String( reading.result ) );
+                } else {
+                    Object.assign( current(), { text: String( reading.result ), title, updated: Date.now() } );
+                    persist();
+                    showCurrent();
+                }
+            };
+            reading.readAsText( file );
+        }
+
+        $( "#file" ).addEventListener( "change", ( e ) => {
+            importFile( e.target.files[ 0 ] );
+            e.target.value = "";
+        } );
+
+        const paper = $( "#paper" );
+        paper.addEventListener( "dragover", ( e ) => {
+            e.preventDefault();
+            paper.dataset.drop = "true";
+        } );
+        paper.addEventListener( "dragleave", () => delete paper.dataset.drop );
+        paper.addEventListener( "drop", ( e ) => {
+            e.preventDefault();
+            delete paper.dataset.drop;
+            importFile( e.dataTransfer.files[ 0 ] );
+        } );
+
+        $( "#start" ).addEventListener( "click", () => {
+            if ( !countWords( current().text ) ) {
+                $( "#script" ).focus();
+                return;
+            }
+            persist();
+            openReader();
+        } );
+
+        /* Settings */
+
+        function applySettings() {
+            const r = reader.style;
+            r.setProperty( "--align", S.align );
+            r.setProperty( "--col", S.col );
+            r.setProperty( "--fy", S.flip === "1" ? -1 : 1 );
+            r.setProperty( "--lh", S.lh );
+            r.setProperty( "--mx", S.mirror === "1" ? -1 : 1 );
+            r.setProperty( "--size", S.size );
+            reader.dataset.focus = S.focus;
+            document.documentElement.dataset.theme = S.theme;
+            $( 'meta[name="theme-color"]' ).content = getComputedStyle( document.documentElement ).getPropertyValue( "--bg" ).trim();
+
+            $$( "[data-setting]" ).forEach( ( group ) => {
+                group.querySelectorAll( "button" ).forEach( ( b ) => {
+                    b.setAttribute( "aria-pressed", String( String( S[ group.dataset.setting ] ) === b.dataset.value ) );
+                } );
+            } );
+
+            $( "#size" ).value = S.size;
+            $( "#sizeOut" ).textContent = S.size;
+            $( "#col-w" ).value = S.col;
+            $( "#colOut" ).textContent = S.col + "%";
+            $( "#lh" ).value = S.lh;
+            $( "#lhOut" ).textContent = Number( S.lh ).toFixed( 2 );
+            $( "#wpm" ).innerHTML = "<b>" + S.wpm + "</b><small>wpm</small>";
+        }
+
+        [ [ "#size", "size" ], [ "#col-w", "col" ], [ "#lh", "lh" ] ].forEach( ( [ sel, key ] ) => {
+            $( sel ).addEventListener( "input", ( e ) => {
+                S[ key ] = Number( e.target.value );
+                save( KEY_SETTINGS, S );
+                applySettings();
+                layout();
+            } );
+        } );
+
+        $$( "[data-setting]" ).forEach( ( group ) => {
+            group.addEventListener( "click", ( e ) => {
+                const b = e.target.closest( "button" );
+                if ( !b ) {
+                    return;
+                }
+                S[ group.dataset.setting ] = b.dataset.value;
+                save( KEY_SETTINGS, S );
+                applySettings();
+                layout();
+            } );
+        } );
+
+        function setSheet( open ) {
+            sheet.dataset.open = String( open );
+            if ( open ) {
+                pause();
+                showUI();
+                $( "#closeSheet" ).focus( { preventScroll: true } );
+            } else {
+                $( "#openSheet" ).focus( { preventScroll: true } );
+            }
+        }
+
+        $( "#openSheet" ).addEventListener( "click", () => setSheet( true ) );
+        $( "#closeSheet" ).addEventListener( "click", () => setSheet( false ) );
+
+        /* Reader */
+
+        const R = { counting: 0, drag: null, dragging: false, hideTimer: 0, last: 0, lineH: 0, max: 1, playing: false, pos: 0, pxWord: 1, raf: 0, wake: null, words: 0 };
+
+        function layout() {
+            if ( reader.hidden ) {
+                return;
+            }
+            const progress = R.max ? R.pos / R.max : 0;
+            const h = stage.clientHeight;
+            const ly = Math.round( h * .38 );
+            const fontPx = parseFloat( getComputedStyle( textEl ).fontSize );
+            R.lineH = fontPx * S.lh;
+            const r = reader.style;
+            r.setProperty( "--band", R.lineH * 1.25 + "px" );
+            r.setProperty( "--ly", ly + "px" );
+            r.setProperty( "--top", ly - R.lineH / 2 + "px" );
+            const textH = textEl.offsetHeight;
+            R.max = Math.max( 1, textH - R.lineH );
+            R.pxWord = textH / Math.max( 1, R.words );
+            R.pos = progress * R.max;
+            render();
+        }
+
+        function render() {
+            const p = clamp( R.pos / R.max, 0, 1 );
+            colEl.style.transform = "translate3d( 0, " + -R.pos + "px, 0 )";
+            $( "#bar" ).style.transform = "scaleX( " + p + " )";
+            $( "#remain" ).textContent = p >= 1 ? "End of script" : clock( R.words * ( 1 - p ) / S.wpm * 60 ) + " left";
+        }
+
+        function setPos( value ) {
+            R.pos = clamp( value, 0, R.max );
+            render();
+        }
+
+        function tick( now ) {
+            if ( !R.playing ) {
+                return;
+            }
+            const dt = Math.min( now - R.last, 50 ) / 1000;
+            R.last = now;
+            if ( !R.dragging ) {
+                R.pos += S.wpm / 60 * R.pxWord * dt;
+            }
+            if ( R.pos >= R.max ) {
+                R.pos = R.max;
+                pause();
+                render();
+                return;
+            }
+            render();
+            R.raf = requestAnimationFrame( tick );
+        }
+
+        function setPlayIcon() {
+            const on = R.playing || R.counting;
+            $( "#play" ).setAttribute( "aria-label", on ? "Pause" : "Play" );
+            $( "#play use" ).setAttribute( "href", on ? "#i-pause" : "#i-play" );
+        }
+
+        function begin() {
+            R.counting = 0;
+            R.playing = true;
+            R.last = performance.now();
+            R.raf = requestAnimationFrame( tick );
+            setPlayIcon();
+            showUI();
+        }
+
+        function play() {
+            if ( R.pos >= R.max - 1 ) {
+                R.pos = 0;
+                render();
+            }
+            const seconds = Number( S.countdown );
+            if ( R.pos <= 2 && seconds > 0 ) {
+                runCountdown( seconds );
+            } else {
+                begin();
+            }
+        }
+
+        function runCountdown( seconds ) {
+            const el = $( "#count" );
+            let n = seconds;
+            el.hidden = false;
+            el.textContent = n;
+            R.counting = setInterval( () => {
+                n -= 1;
+                if ( n <= 0 ) {
+                    clearInterval( R.counting );
+                    el.hidden = true;
+                    begin();
+                } else {
+                    el.textContent = n;
+                }
+            }, 1000 );
+            setPlayIcon();
+            showUI();
+        }
+
+        function pause() {
+            clearInterval( R.counting );
+            R.counting = 0;
+            $( "#count" ).hidden = true;
+            R.playing = false;
+            cancelAnimationFrame( R.raf );
+            setPlayIcon();
+            showUI();
+        }
+
+        function toggle() {
+            if ( R.playing || R.counting ) {
+                pause();
+            } else {
+                play();
+            }
+        }
+
+        function showUI() {
+            reader.dataset.ui = "shown";
+            clearTimeout( R.hideTimer );
+            if ( ( R.playing || R.counting ) && sheet.dataset.open !== "true" ) {
+                R.hideTimer = setTimeout( () => {
+                    reader.dataset.ui = "hidden";
+                }, 2600 );
+            }
+        }
+
+        function bump( step ) {
+            S.wpm = clamp( S.wpm + step, 40, 400 );
+            save( KEY_SETTINGS, S );
+            applySettings();
+            render();
+            showUI();
+        }
+
+        function holdRepeat( btn, step ) {
+            let wait = 0;
+            let rep = 0;
+            const stop = () => {
+                clearTimeout( wait );
+                clearInterval( rep );
+            };
+            btn.addEventListener( "pointerdown", ( e ) => {
+                e.preventDefault();
+                bump( step );
+                wait = setTimeout( () => {
+                    rep = setInterval( () => bump( step ), 70 );
+                }, 400 );
+            } );
+            [ "pointerup", "pointerleave", "pointercancel" ].forEach( ( name ) => btn.addEventListener( name, stop ) );
+            btn.addEventListener( "keydown", ( e ) => {
+                if ( e.key === " " || e.key === "Enter" ) {
+                    e.preventDefault();
+                    bump( step );
+                }
+            } );
+        }
+
+        holdRepeat( $( "#slower" ), -5 );
+        holdRepeat( $( "#faster" ), 5 );
+
+        $( "#play" ).addEventListener( "click", toggle );
+        $( ".dock" ).addEventListener( "click", ( e ) => {
+            if ( e.detail > 0 ) {
+                e.target.closest( "button" )?.blur();
+            }
+        } );
+        $( "#restart" ).addEventListener( "click", () => {
+            pause();
+            setPos( 0 );
+        } );
+
+        function jumpParagraph( dir ) {
+            const tops = [ ...textEl.children ].map( ( p ) => p.offsetTop );
+            if ( dir > 0 ) {
+                const next = tops.find( ( t ) => t > R.pos + 4 );
+                setPos( next ?? R.max );
+            } else {
+                const prev = [ ...tops ].reverse().find( ( t ) => t < R.pos - 4 );
+                setPos( prev ?? 0 );
+            }
+        }
+
+        /* Touch, mouse and wheel */
+
+        stage.addEventListener( "pointerdown", ( e ) => {
+            if ( sheet.dataset.open === "true" ) {
+                setSheet( false );
+                return;
+            }
+            stage.setPointerCapture( e.pointerId );
+            R.drag = { moved: false, pos: R.pos, t: performance.now(), y: e.clientY };
+        } );
+
+        stage.addEventListener( "pointermove", ( e ) => {
+            if ( e.pointerType === "mouse" ) {
+                showUI();
+            }
+            if ( !R.drag ) {
+                return;
+            }
+            const dy = e.clientY - R.drag.y;
+            if ( !R.drag.moved && Math.abs( dy ) > 8 ) {
+                R.drag.moved = true;
+                R.dragging = true;
+            }
+            if ( R.drag.moved ) {
+                setPos( R.drag.pos - dy * ( S.flip === "1" ? -1 : 1 ) );
+            }
+        } );
+
+        function endDrag( e, cancelled ) {
+            if ( !R.drag ) {
+                return;
+            }
+            const tap = !R.drag.moved && !cancelled && performance.now() - R.drag.t < 500;
+            R.drag = null;
+            R.dragging = false;
+            if ( tap ) {
+                toggle();
+            }
+        }
+
+        stage.addEventListener( "pointerup", ( e ) => endDrag( e, false ) );
+        stage.addEventListener( "pointercancel", ( e ) => endDrag( e, true ) );
+
+        stage.addEventListener( "wheel", ( e ) => {
+            e.preventDefault();
+            setPos( R.pos + e.deltaY );
+            showUI();
+        }, { passive: false } );
+
+        /* Open, close, device features */
+
+        async function lockScreen() {
+            if ( "wakeLock" in navigator ) {
+                try {
+                    R.wake = await navigator.wakeLock.request( "screen" );
+                } catch ( e ) {}
+            }
+        }
+
+        document.addEventListener( "visibilitychange", () => {
+            if ( document.visibilityState === "visible" && !reader.hidden ) {
+                lockScreen();
+            } else if ( document.visibilityState === "hidden" ) {
+                pause();
+            }
+        } );
+
+        const fsBtn = $( "#fs" );
+        fsBtn.hidden = !document.documentElement.requestFullscreen;
+
+        function toggleFullscreen() {
+            if ( document.fullscreenElement ) {
+                document.exitFullscreen();
+            } else if ( document.documentElement.requestFullscreen ) {
+                document.documentElement.requestFullscreen().catch( () => {} );
+            }
+        }
+
+        fsBtn.addEventListener( "click", toggleFullscreen );
+        document.addEventListener( "fullscreenchange", () => {
+            const on = Boolean( document.fullscreenElement );
+            fsBtn.setAttribute( "aria-label", on ? "Exit full screen" : "Full screen" );
+            fsBtn.querySelector( "use" ).setAttribute( "href", on ? "#i-shrink" : "#i-expand" );
+        } );
+
+        function openReader() {
+            const paragraphs = current().text.split( /\n\s*\n/ ).map( ( p ) => p.trim() ).filter( Boolean );
+            textEl.replaceChildren( ...paragraphs.map( ( p ) => {
+                const el = document.createElement( "p" );
+                el.textContent = p;
+                return el;
+            } ) );
+            R.words = countWords( current().text );
+            R.pos = 0;
+            R.max = 1;
+            reader.hidden = false;
+            app.inert = true;
+            sheet.dataset.open = "false";
+            history.pushState( { reader: 1 }, "" );
+            applySettings();
+            layout();
+            setPlayIcon();
+            showUI();
+            lockScreen();
+        }
+
+        function closeReader() {
+            if ( reader.hidden ) {
+                return;
+            }
+            pause();
+            reader.hidden = true;
+            app.inert = false;
+            if ( R.wake ) {
+                R.wake.release().catch( () => {} );
+                R.wake = null;
+            }
+            if ( document.fullscreenElement ) {
+                document.exitFullscreen();
+            }
+            renderStats();
+            $( "#start" ).focus();
+        }
+
+        function exitReader() {
+            if ( history.state && history.state.reader ) {
+                history.back();
+            } else {
+                closeReader();
+            }
+        }
+
+        $( "#exit" ).addEventListener( "click", exitReader );
+        window.addEventListener( "popstate", closeReader );
+
+        new ResizeObserver( layout ).observe( stage );
+        document.fonts && document.fonts.ready.then( layout );
+
+        /* Keyboard and clickers */
+
+        document.addEventListener( "keydown", ( e ) => {
+            if ( e.defaultPrevented || e.altKey || e.ctrlKey && e.key !== "Enter" ) {
+                return;
+            }
+            if ( reader.hidden ) {
+                if ( ( e.ctrlKey || e.metaKey ) && e.key === "Enter" ) {
+                    $( "#start" ).click();
+                }
+                return;
+            }
+            const onControl = e.target.closest( "button, input" );
+            const onRange = e.target.matches( 'input[type="range"]' );
+            const half = stage.clientHeight / 2;
+            const act = {
+                " ": () => !onControl && toggle(),
+                ".": toggle,
+                "ArrowDown": () => !onRange && bump( -5 ),
+                "ArrowLeft": () => !onRange && jumpParagraph( -1 ),
+                "ArrowRight": () => !onRange && jumpParagraph( 1 ),
+                "ArrowUp": () => !onRange && bump( 5 ),
+                "Enter": () => !onControl && toggle(),
+                "Escape": () => sheet.dataset.open === "true" ? setSheet( false ) : exitReader(),
+                "Home": () => setPos( 0 ),
+                "PageDown": () => setPos( R.pos + half ),
+                "PageUp": () => setPos( R.pos - half ),
+                "f": toggleFullscreen,
+                "m": () => {
+                    S.mirror = S.mirror === "1" ? "0" : "1";
+                    save( KEY_SETTINGS, S );
+                    applySettings();
+                }
+            }[ e.key ];
+            if ( act ) {
+                const ran = act();
+                if ( ran !== false && !( onControl && ( e.key === " " || e.key === "Enter" ) ) ) {
+                    e.preventDefault();
+                }
+                showUI();
+            }
+        } );
+
+        applySettings();
+        showCurrent();
+    </script>
+</body>
+</html>
