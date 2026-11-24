@@ -686,22 +686,6 @@
             opacity: .5;
         }
 
-        .field {
-            background: var(--hair);
-            border: 0;
-            border-radius: 12px;
-            color: var(--fg);
-            font: inherit;
-            height: 44px;
-            padding: 0 12px;
-            width: 100%;
-        }
-
-        .field option {
-            background: var(--solid);
-            color: var(--fg);
-        }
-
         .pill {
             align-items: center;
             border-radius: 999px;
@@ -1104,8 +1088,6 @@
             </section>
 
             <section class="group" aria-label="Map">
-                <h2>Region</h2>
-                <select class="field" id="region" aria-label="Region"></select>
                 <h2>Map style</h2>
                 <div class="seg" id="theme" role="radiogroup" aria-label="Map style"></div>
                 <div class="row"><span id="l-labels">Place names</span><button class="switch" id="labels-sw" type="button" role="switch" aria-checked="true" aria-labelledby="l-labels"></button></div>
@@ -1268,7 +1250,7 @@ mediabunny/dist/modules/src/index.js:
 
             function persist() {
                 try {
-                    localStorage.setItem( 'squall', JSON.stringify( { fps: state.fps, hours: state.hours, labels: state.labels, opacity: state.opacity, region: state.region, theme: state.theme } ) );
+                    localStorage.setItem( 'squall', JSON.stringify( { fps: state.fps, hours: state.hours, labels: state.labels, opacity: state.opacity, theme: state.theme } ) );
                 } catch ( err ) {}
             }
 
@@ -1291,7 +1273,7 @@ mediabunny/dist/modules/src/index.js:
                 dir: modeParam === 'r' ? -1 : 1,
                 end: endParam,
                 fps: num( param( 's', 'speed' ), num( saved.fps, 8, 1, 30 ), 1, 30 ),
-                region: REGIONS.some( ( r ) => r.id === query.get( 'r' ) ) ? query.get( 'r' ) : ( REGIONS.some( ( r ) => r.id === saved.region ) ? saved.region : 'nw' ),
+                region: 'nw',
                 hours: nearest( HOURS, num( param( 'l', 'length' ), num( saved.hours, 1, 1, 8 ), 1, 8 ) ),
                 index: 0,
                 labels: query.has( 'n' ) ? query.get( 'n' ) !== '0' : saved.labels !== false,
@@ -1340,9 +1322,20 @@ mediabunny/dist/modules/src/index.js:
 
             /* Map */
 
-            let region = REGIONS.find( ( r ) => r.id === state.region );
+            const boundsOf = ( r ) => L.latLngBounds( [ r.b[ 1 ], r.b[ 0 ] ], [ r.b[ 3 ], r.b[ 2 ] ] );
+            const areaOf = ( r ) => ( r.b[ 2 ] - r.b[ 0 ] ) * ( r.b[ 3 ] - r.b[ 1 ] );
+            const WORLD = REGIONS.reduce( ( acc, r ) => acc.extend( boundsOf( r ) ), L.latLngBounds( boundsOf( REGIONS[ 0 ] ).getSouthWest(), boundsOf( REGIONS[ 0 ] ).getNorthEast() ) );
+            let region = REGIONS[ 0 ];
             let box = regionBox( region );
-            let DOMAIN = L.latLngBounds( [ region.b[ 1 ], region.b[ 0 ] ], [ region.b[ 3 ], region.b[ 2 ] ] );
+            let DOMAIN = boundsOf( region );
+
+            function applyRegion( next ) {
+                region = next;
+                state.region = next.id;
+                box = regionBox( region );
+                DOMAIN = boundsOf( region );
+                document.body.dataset.region = next.id;
+            }
             const tileUrl = ( name ) => 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/' + name + '/MapServer/tile/{z}/{y}/{x}';
             const ESRI = { dark: [ 'World_Dark_Gray_Base', 'World_Dark_Gray_Reference' ], light: [ 'World_Light_Gray_Base', 'World_Light_Gray_Reference' ] };
             const dark = matchMedia( '(prefers-color-scheme: dark)' );
@@ -1391,13 +1384,15 @@ mediabunny/dist/modules/src/index.js:
                 getEvents: function() {
                     return { zoom: this._reset, viewreset: this._reset, zoomanim: this._animateZoom };
                 },
-                setBitmap: function( bmp ) {
+                setBitmap: function( bmp, bounds ) {
+                    this._bounds = bounds;
                     if ( this._el.width !== bmp.width || this._el.height !== bmp.height ) {
                         this._el.width = bmp.width;
                         this._el.height = bmp.height;
                     }
                     this._ctx.clearRect( 0, 0, bmp.width, bmp.height );
                     this._ctx.drawImage( bmp, 0, 0 );
+                    if ( this._map ) { this._reset(); }
                 },
                 clear: function() {
                     this._ctx.clearRect( 0, 0, this._el.width, this._el.height );
@@ -1408,11 +1403,13 @@ mediabunny/dist/modules/src/index.js:
                 },
                 _animateZoom: function( e ) {
                     const scale = this._map.getZoomScale( e.zoom );
-                    const offset = this._map._latLngBoundsToNewLayerBounds( DOMAIN, e.zoom, e.center ).min;
+                    if ( !this._bounds ) { return; }
+                    const offset = this._map._latLngBoundsToNewLayerBounds( this._bounds, e.zoom, e.center ).min;
                     L.DomUtil.setTransform( this._el, offset, scale );
                 },
                 _reset: function() {
-                    const box = new L.Bounds( this._map.latLngToLayerPoint( DOMAIN.getNorthWest() ), this._map.latLngToLayerPoint( DOMAIN.getSouthEast() ) );
+                    if ( !this._bounds ) { return; }
+                    const box = new L.Bounds( this._map.latLngToLayerPoint( this._bounds.getNorthWest() ), this._map.latLngToLayerPoint( this._bounds.getSouthEast() ) );
                     const size = box.getSize();
                     L.DomUtil.setPosition( this._el, box.min );
                     this._el.style.width = size.x + 'px';
@@ -1423,18 +1420,35 @@ mediabunny/dist/modules/src/index.js:
             const radar = new RadarLayer().addTo( map );
             radar.setOpacity( state.opacity / 100 );
 
-            function fitMin() {
-                return map.getBoundsZoom( DOMAIN.pad( .04 ), false );
-            }
+            const fitMin = () => map.getBoundsZoom( WORLD.pad( .04 ), false );
+            const fitRegion = () => map.getBoundsZoom( DOMAIN.pad( .04 ), false ) + ( innerWidth < 700 ? .5 : 0 );
 
-            map.setMaxBounds( DOMAIN.pad( .7 ) );
+            map.setMaxBounds( WORLD.pad( .12 ) );
             map.setView( DOMAIN.getCenter(), 6, { animate: false } );
             map.setMinZoom( fitMin() );
 
-            const startZoom = num( param( 'z', 'zoom' ), fitMin() + ( innerWidth < 700 ? .5 : 0 ), fitMin(), 11 );
+            const startZoom = num( param( 'z', 'zoom' ), fitRegion(), fitMin(), 11 );
             const center = ( param( 'c', 'center' ) || '' ).split( ';' ).map( parseFloat );
             map.setView( center.length === 2 && center.every( Number.isFinite ) ? center : DOMAIN.getCenter(), startZoom, { animate: false } );
             map.on( 'resize', () => map.setMinZoom( fitMin() ) );
+
+            function bestRegion() {
+                const v = map.getBounds();
+                const va = ( v.getEast() - v.getWest() ) * ( v.getNorth() - v.getSouth() );
+                const share = ( r ) => {
+                    const w = Math.min( v.getEast(), r.b[ 2 ] ) - Math.max( v.getWest(), r.b[ 0 ] );
+                    const h = Math.min( v.getNorth(), r.b[ 3 ] ) - Math.max( v.getSouth(), r.b[ 1 ] );
+                    return w > 0 && h > 0 ? w * h / va : 0;
+                };
+                const holds = REGIONS.filter( ( r ) => share( r ) >= .97 ).sort( ( a, b ) => areaOf( a ) - areaOf( b ) );
+                if ( holds.length ) {
+                    return holds.includes( region ) && areaOf( region ) <= 1.6 * areaOf( holds[ 0 ] ) ? region : holds[ 0 ];
+                }
+                const ranked = REGIONS.slice().sort( ( a, b ) => share( b ) - share( a ) || areaOf( a ) - areaOf( b ) );
+                return share( region ) >= share( ranked[ 0 ] ) - .08 ? region : ranked[ 0 ];
+            }
+
+            applyRegion( bestRegion() );
 
             function resolvedTheme() {
                 return state.theme === 'auto' ? ( dark.matches ? 'dusk' : 'mist' ) : state.theme;
@@ -1676,7 +1690,7 @@ mediabunny/dist/modules/src/index.js:
             function paintFrame() {
                 const bmp = currentBitmap();
                 if ( bmp && bmp !== shown ) {
-                    radar.setBitmap( bmp );
+                    radar.setBitmap( bmp, DOMAIN );
                     shown = bmp;
                     $( 'loader' ).hidden = true;
                 }
@@ -1864,7 +1878,6 @@ mediabunny/dist/modules/src/index.js:
                 if ( !state.live ) { p.set( 'e', state.end ); }
                 if ( state.theme !== 'auto' ) { p.set( 't', state.theme ); }
                 if ( !state.labels ) { p.set( 'n', '0' ); }
-                if ( state.region !== 'nw' ) { p.set( 'r', state.region ); }
                 if ( state.mode !== 'fwd' ) { p.set( 'm', state.mode === 'rev' ? 'r' : 'b' ); }
                 return location.href.split( /[?#]/ )[ 0 ] + '?' + p.toString();
             }
@@ -2184,36 +2197,24 @@ mediabunny/dist/modules/src/index.js:
                 here = L.layerGroup( [ ring, dot ] ).addTo( map );
             }
 
-            function setRegion( id ) {
-                const next = REGIONS.find( ( r ) => r.id === id );
-                if ( !next || next === region ) { return; }
-                region = next;
-                state.region = id;
-                box = regionBox( region );
-                DOMAIN = L.latLngBounds( [ region.b[ 1 ], region.b[ 0 ] ], [ region.b[ 3 ], region.b[ 2 ] ] );
-                map.setMaxBounds( DOMAIN.pad( .7 ) );
-                map.setMinZoom( fitMin() );
-                map.setView( DOMAIN.getCenter(), fitMin() + ( innerWidth < 700 ? .5 : 0 ), { animate: false } );
-                $( 'region' ).value = id;
-                dropCache();
-                cacheSize = 0;
-                frames = [];
-                ready = false;
-                shown = null;
-                radar.clear();
-                radar._reset();
-                persist();
-                syncUrl();
-                $( 'loader' ).hidden = false;
-                loadLoop();
+            let regionTimer = 0;
+
+            function autoRegion() {
+                clearTimeout( regionTimer );
+                regionTimer = setTimeout( () => {
+                    const next = bestRegion();
+                    if ( next === region || exporting ) { return; }
+                    applyRegion( next );
+                    dropCache();
+                    cacheSize = 0;
+                    frames = [];
+                    ready = false;
+                    shown = null;
+                    loadLoop();
+                }, 450 );
             }
 
-            function regionFor( ll ) {
-                if ( DOMAIN.contains( ll ) ) { return region; }
-                const area = ( r ) => ( r.b[ 2 ] - r.b[ 0 ] ) * ( r.b[ 3 ] - r.b[ 1 ] );
-                const hits = REGIONS.filter( ( r ) => L.latLngBounds( [ r.b[ 1 ], r.b[ 0 ] ], [ r.b[ 3 ], r.b[ 2 ] ] ).contains( ll ) );
-                return hits.sort( ( a, b ) => area( a ) - area( b ) )[ 0 ] || null;
-            }
+            const covered = ( ll ) => boundsOf( REGIONS[ REGIONS.length - 1 ] ).contains( ll ) || REGIONS.some( ( r ) => boundsOf( r ).contains( ll ) );
 
             function setSpot( ll, label ) {
                 fcPoint = ll;
@@ -2223,7 +2224,7 @@ mediabunny/dist/modules/src/index.js:
             }
 
             function pickSpot( ll ) {
-                if ( !regionFor( ll ) ) {
+                if ( !covered( ll ) ) {
                     toast( 'That spot is outside US radar coverage' );
                     return;
                 }
@@ -2241,12 +2242,10 @@ mediabunny/dist/modules/src/index.js:
                 navigator.geolocation.getCurrentPosition( ( pos ) => {
                     btn.removeAttribute( 'aria-busy' );
                     const ll = L.latLng( pos.coords.latitude, pos.coords.longitude );
-                    const target = regionFor( ll );
-                    if ( !target ) {
+                    if ( !covered( ll ) ) {
                         toast( 'You are outside US radar coverage' );
                         return;
                     }
-                    if ( target !== region ) { setRegion( target.id ); }
                     showHere( ll, pos.coords.accuracy );
                     map.flyTo( ll, Math.max( map.getZoom(), 8 ), { duration: .8 } );
                     setSpot( ll, 'here' );
@@ -2431,7 +2430,7 @@ mediabunny/dist/modules/src/index.js:
                     const build = rainClass( peak.dbz ) > rainClass( p.dbz ) ? ' It builds to ' + CLASSES[ rainClass( peak.dbz ) ].toLowerCase() + ' around ' + when( Date.now() + peak.m * 60000 ) + '.' : '';
                     return { head: CLASSES[ rainClass( p.dbz ) ] + ' starts in about ' + p.m + ' min.' + build, pill: 'Rain in ' + p.m + ' min' };
                 }
-                return { head: r.nearby ? 'No rain headed your way for the next hour, though showers are nearby.' : 'No rain expected for the next hour.', pill: 'Dry for the hour' };
+                return { head: r.nearby ? 'No rain expected here for the next hour, though showers are nearby.' : 'No rain expected here for the next hour.', pill: 'Dry for the hour' };
             }
 
             function chartSvg( series ) {
@@ -2565,15 +2564,7 @@ mediabunny/dist/modules/src/index.js:
                 openPanel( true );
                 setTimeout( () => $( 'fc' ).scrollIntoView( { behavior: 'smooth', block: 'start' } ), 60 );
             } );
-            REGIONS.forEach( ( r ) => {
-                const o = document.createElement( 'option' );
-                o.value = r.id;
-                o.textContent = r.name;
-                $( 'region' ).appendChild( o );
-            } );
-            $( 'region' ).value = state.region;
-            $( 'region' ).addEventListener( 'change', ( e ) => setRegion( e.target.value ) );
-            $( 'zfit' ).addEventListener( 'click', () => map.setView( DOMAIN.getCenter(), fitMin() + ( innerWidth < 700 ? .5 : 0 ) ) );
+            $( 'zfit' ).addEventListener( 'click', () => map.setView( DOMAIN.getCenter(), fitRegion() ) );
 
             $( 'export' ).addEventListener( 'click', exportVideo );
             $( 'image' ).addEventListener( 'click', saveImage );
@@ -2619,6 +2610,7 @@ mediabunny/dist/modules/src/index.js:
 
             document.addEventListener( 'visibilitychange', schedule );
             map.on( 'moveend', syncUrl );
+            map.on( 'moveend', autoRegion );
             map.on( 'click', ( e ) => pickSpot( e.latlng ) );
 
             setInterval( () => {
