@@ -1196,14 +1196,14 @@ mediabunny/dist/modules/src/index.js:
             const STOPS = '5:599494 8:3BB1B1 9:1DCECE 10:00ECEC 11:00D9EE 13:00C6F1 14:00B3F3 15:01A0F6 16:0078F6 18:0050F6 19:0028F6 20:0000F6 21:003FB8 23:007F7B 24:00BF3D 25:00FF00 26:00F100 28:00E300 29:00D500 30:00C800 31:00BA00 33:00AC00 34:009E00 35:009000 36:3FAB00 38:7FC700 39:BFE300 40:FFFF00 41:F9EF00 43:F3DF00 44:EDCF00 45:E7C000 46:EDB400 48:F3A800 49:F99C00 50:FF9000 51:FF6C00 53:FF4800 54:FF2400 55:FF0000 56:F60000 58:ED0000 59:E40000 60:DC0000 61:D50000 63:CE0000 64:C70000 65:C00000 66:CF003F 68:DF007F 69:EF00BF 70:FF00FF 71:E515F1 73:CC2AE4 74:B23FD6 75:9955C9';
             const REGIONS = [
                 { b: [ -128.25338, 41.9, -113.42996, 52.017361 ], id: 'nw', name: 'Northwest' },
-                { b: [ -125.5, 31.8, -113, 42.2 ], id: 'ca', name: 'California and Nevada' },
+                { b: [ -128.5, 31.8, -113, 42.2 ], id: 'ca', name: 'California and Nevada' },
                 { b: [ -118, 30.5, -102, 40 ], id: 'sw', name: 'Southwest' },
                 { b: [ -112, 36.5, -93.5, 49.5 ], id: 'rk', name: 'Rockies and Plains' },
                 { b: [ -107, 25.5, -88, 37.5 ], id: 'tx', name: 'Texas and Gulf Coast' },
                 { b: [ -97.5, 36, -79, 49 ], id: 'mw', name: 'Midwest and Great Lakes' },
                 { b: [ -92, 24.5, -75, 38 ], id: 'se', name: 'Southeast' },
                 { b: [ -83, 36, -67, 47.5 ], id: 'ne', name: 'Northeast' },
-                { b: [ -125.5, 24, -66, 50 ], id: 'us', name: 'Lower 48', side: 2200 }
+                { b: [ -130, 24, -66, 50 ], id: 'us', name: 'Lower 48', side: 2200 }
             ];
             const EARTH = 6378137;
             const mx = ( lng ) => EARTH * lng * Math.PI / 180;
@@ -1325,17 +1325,8 @@ mediabunny/dist/modules/src/index.js:
             const boundsOf = ( r ) => L.latLngBounds( [ r.b[ 1 ], r.b[ 0 ] ], [ r.b[ 3 ], r.b[ 2 ] ] );
             const areaOf = ( r ) => ( r.b[ 2 ] - r.b[ 0 ] ) * ( r.b[ 3 ] - r.b[ 1 ] );
             const WORLD = REGIONS.reduce( ( acc, r ) => acc.extend( boundsOf( r ) ), L.latLngBounds( boundsOf( REGIONS[ 0 ] ).getSouthWest(), boundsOf( REGIONS[ 0 ] ).getNorthEast() ) );
-            let region = REGIONS[ 0 ];
-            let box = regionBox( region );
-            let DOMAIN = boundsOf( region );
+            const HOME = REGIONS[ 0 ];
 
-            function applyRegion( next ) {
-                region = next;
-                state.region = next.id;
-                box = regionBox( region );
-                DOMAIN = boundsOf( region );
-                document.body.dataset.region = next.id;
-            }
             const tileUrl = ( name ) => 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/' + name + '/MapServer/tile/{z}/{y}/{x}';
             const ESRI = { dark: [ 'World_Dark_Gray_Base', 'World_Dark_Gray_Reference' ], light: [ 'World_Light_Gray_Base', 'World_Light_Gray_Reference' ] };
             const dark = matchMedia( '(prefers-color-scheme: dark)' );
@@ -1375,7 +1366,7 @@ mediabunny/dist/modules/src/index.js:
                         this._ctx = this._el.getContext( '2d' );
                     }
                     this.getPane().appendChild( this._el );
-                    L.DomUtil.setOpacity( this._el, this._opacity );
+                    this._el.style.zIndex = this._z || 0;
                     this._reset();
                 },
                 onRemove: function() {
@@ -1397,10 +1388,6 @@ mediabunny/dist/modules/src/index.js:
                 clear: function() {
                     this._ctx.clearRect( 0, 0, this._el.width, this._el.height );
                 },
-                setOpacity: function( v ) {
-                    this._opacity = v;
-                    if ( this._el ) { L.DomUtil.setOpacity( this._el, v ); }
-                },
                 _animateZoom: function( e ) {
                     const scale = this._map.getZoomScale( e.zoom );
                     if ( !this._bounds ) { return; }
@@ -1417,38 +1404,20 @@ mediabunny/dist/modules/src/index.js:
                 }
             } );
 
-            const radar = new RadarLayer().addTo( map );
-            radar.setOpacity( state.opacity / 100 );
+            const setRadarOpacity = ( v ) => { map.getPane( 'radar' ).style.opacity = v; };
+            setRadarOpacity( state.opacity / 100 );
 
             const fitMin = () => map.getBoundsZoom( WORLD.pad( .04 ), false );
-            const fitRegion = () => map.getBoundsZoom( DOMAIN.pad( .04 ), false ) + ( innerWidth < 700 ? .5 : 0 );
+            const fitRegion = () => map.getBoundsZoom( boundsOf( HOME ).pad( .04 ), false ) + ( innerWidth < 700 ? .5 : 0 );
 
             map.setMaxBounds( WORLD.pad( .12 ) );
-            map.setView( DOMAIN.getCenter(), 6, { animate: false } );
+            map.setView( boundsOf( HOME ).getCenter(), 6, { animate: false } );
             map.setMinZoom( fitMin() );
 
             const startZoom = num( param( 'z', 'zoom' ), fitRegion(), fitMin(), 11 );
             const center = ( param( 'c', 'center' ) || '' ).split( ';' ).map( parseFloat );
-            map.setView( center.length === 2 && center.every( Number.isFinite ) ? center : DOMAIN.getCenter(), startZoom, { animate: false } );
+            map.setView( center.length === 2 && center.every( Number.isFinite ) ? center : boundsOf( HOME ).getCenter(), startZoom, { animate: false } );
             map.on( 'resize', () => map.setMinZoom( fitMin() ) );
-
-            function bestRegion() {
-                const v = map.getBounds();
-                const va = ( v.getEast() - v.getWest() ) * ( v.getNorth() - v.getSouth() );
-                const share = ( r ) => {
-                    const w = Math.min( v.getEast(), r.b[ 2 ] ) - Math.max( v.getWest(), r.b[ 0 ] );
-                    const h = Math.min( v.getNorth(), r.b[ 3 ] ) - Math.max( v.getSouth(), r.b[ 1 ] );
-                    return w > 0 && h > 0 ? w * h / va : 0;
-                };
-                const holds = REGIONS.filter( ( r ) => share( r ) >= .97 ).sort( ( a, b ) => areaOf( a ) - areaOf( b ) );
-                if ( holds.length ) {
-                    return holds.includes( region ) && areaOf( region ) <= 1.6 * areaOf( holds[ 0 ] ) ? region : holds[ 0 ];
-                }
-                const ranked = REGIONS.slice().sort( ( a, b ) => share( b ) - share( a ) || areaOf( a ) - areaOf( b ) );
-                return share( region ) >= share( ranked[ 0 ] ) - .08 ? region : ranked[ 0 ];
-            }
-
-            applyRegion( bestRegion() );
 
             function resolvedTheme() {
                 return state.theme === 'auto' ? ( dark.matches ? 'dusk' : 'mist' ) : state.theme;
@@ -1480,13 +1449,11 @@ mediabunny/dist/modules/src/index.js:
             /* Frames */
 
             let frames = [];
+            const sets = new Map();
             let ready = false;
             let loadToken = 0;
-            let cacheSize = 0;
-            let shown = null;
             let timer = 0;
             let exporting = false;
-            const cache = new Map();
 
             const small = document.createElement( 'canvas' );
             const smallCtx = small.getContext( '2d' );
@@ -1499,18 +1466,18 @@ mediabunny/dist/modules/src/index.js:
                 return run;
             }
 
-            async function decode( blob, px ) {
+            async function decode( blob, px, bx ) {
                 const src = await createImageBitmap( blob );
-                const k = px / Math.max( box.w, box.h );
-                small.width = Math.round( box.w * k );
-                small.height = Math.round( box.h * k );
+                const k = px / Math.max( bx.w, bx.h );
+                small.width = Math.round( bx.w * k );
+                small.height = Math.round( bx.h * k );
                 smallCtx.imageSmoothingQuality = 'high';
                 smallCtx.drawImage( src, 0, 0, small.width, small.height );
                 src.close();
                 return createImageBitmap( small );
             }
 
-            const frameUrl = ( ts ) => WMS + '&request=GetMap&layers=' + LAYER + '&styles=&format=image/png&transparent=true&crs=EPSG:3857&width=' + box.w + '&height=' + box.h + '&bbox=' + box.bbox + '&time=' + new Date( ts ).toISOString();
+            const frameUrl = ( ts, bx ) => WMS + '&request=GetMap&layers=' + LAYER + '&styles=&format=image/png&transparent=true&crs=EPSG:3857&width=' + bx.w + '&height=' + bx.h + '&bbox=' + bx.bbox + '&time=' + new Date( ts ).toISOString();
 
             async function store() {
                 try { return await caches.open( STORE ); } catch ( err ) { return null; }
@@ -1530,24 +1497,22 @@ mediabunny/dist/modules/src/index.js:
                 return res.blob();
             }
 
-            async function fetchFrame( url, px ) {
+            async function fetchFrame( url, px, bx ) {
                 const blob = await frameBlob( url );
-                return exclusive( () => decode( blob, px ) );
+                return exclusive( () => decode( blob, px, bx ) );
             }
 
             async function cachedTimes() {
                 const c = await store();
                 if ( !c ) { return []; }
                 const cutoff = Date.now() - KEEP;
-                const out = [];
-                const others = [];
+                const live = [];
                 for ( const req of await c.keys() ) {
-                    const q = new URL( req.url ).searchParams;
-                    const t = Date.parse( q.get( 'time' ) );
-                    if ( !Number.isFinite( t ) || t < cutoff ) { c.delete( req ); } else if ( q.get( 'bbox' ) === box.bbox ) { out.push( t ); } else { others.push( [ t, req ] ); }
+                    const t = Date.parse( new URL( req.url ).searchParams.get( 'time' ) );
+                    if ( Number.isFinite( t ) && t >= cutoff ) { live.push( [ t, req ] ); } else { c.delete( req ); }
                 }
-                others.sort( ( a, b ) => b[ 0 ] - a[ 0 ] ).slice( 120 ).forEach( ( o ) => c.delete( o[ 1 ] ) );
-                return out;
+                live.sort( ( a, b ) => b[ 0 ] - a[ 0 ] ).slice( 500 ).forEach( ( o ) => c.delete( o[ 1 ] ) );
+                return live.map( ( o ) => o[ 0 ] );
             }
 
             async function liveTimes() {
@@ -1572,7 +1537,25 @@ mediabunny/dist/modules/src/index.js:
                 known = Array.from( new Set( kept.concat( live ) ) ).filter( ( t ) => t >= floor ).sort( ( a, b ) => a - b );
                 if ( !known.length ) { return []; }
                 const end = state.live ? known[ known.length - 1 ] : pacificToMs( state.end );
-                return known.filter( ( t ) => t <= end && t > end - state.hours * 3600000 ).map( ( t ) => ( { ts: t, url: frameUrl( t ) } ) );
+                return known.filter( ( t ) => t <= end && t > end - state.hours * 3600000 );
+            }
+
+            function wantedRegions() {
+                const view = map.getBounds().pad( .1 );
+                return REGIONS.filter( ( r ) => view.intersects( boundsOf( r ) ) );
+            }
+
+            function makeSet( r ) {
+                const layer = new RadarLayer();
+                layer._z = Math.round( 2000 - areaOf( r ) );
+                layer.addTo( map );
+                return { bmps: new Map(), bounds: boundsOf( r ), box: regionBox( r ), layer: layer, px: 0, region: r, shown: null };
+            }
+
+            function emptySet( set ) {
+                set.bmps.forEach( ( bmp ) => bmp.close() );
+                set.bmps.clear();
+                set.shown = null;
             }
 
             let warming = 0;
@@ -1581,7 +1564,11 @@ mediabunny/dist/modules/src/index.js:
                 const c = await store();
                 if ( !c || ( navigator.connection && navigator.connection.saveData ) ) { return; }
                 const have = new Set( ( await c.keys() ).map( ( r ) => r.url ) );
-                const todo = known.map( frameUrl ).filter( ( u ) => !have.has( u ) ).reverse();
+                const todo = [];
+                known.slice().reverse().forEach( ( ts ) => sets.forEach( ( set ) => {
+                    const u = frameUrl( ts, set.box );
+                    if ( !have.has( u ) ) { todo.push( u ); }
+                } ) );
                 const id = ++warming;
                 async function lane() {
                     while ( todo.length && id === warming && token === loadToken && !exporting ) {
@@ -1591,16 +1578,13 @@ mediabunny/dist/modules/src/index.js:
                 await Promise.all( [ lane(), lane() ] );
             }
 
-            function targetSize( n ) {
-                const budget = ( matchMedia( '(pointer: coarse)' ).matches ? 90 : 240 ) * 1e6;
-                const q = Math.min( box.w, box.h ) / Math.max( box.w, box.h );
-                return clamp( 2 * Math.floor( Math.sqrt( budget / ( 4 * n * q ) ) / 2 ), 640, Math.max( box.w, box.h ) );
+            function targetSize( n, count, bx ) {
+                const budget = ( matchMedia( '(pointer: coarse)' ).matches ? 90 : 240 ) * 1e6 / Math.max( 1, count );
+                const q = Math.min( bx.w, bx.h ) / Math.max( bx.w, bx.h );
+                return Math.min( Math.max( bx.w, bx.h ), Math.max( 256, 64 * Math.floor( Math.sqrt( budget / ( 4 * n * q ) ) / 64 ) ) );
             }
 
-            function dropCache() {
-                cache.forEach( ( bmp ) => bmp.close() );
-                cache.clear();
-            }
+            const anyShown = () => Array.from( sets.values() ).some( ( set ) => set.shown );
 
             async function loadLoop( keepIndex ) {
                 const token = ++loadToken;
@@ -1617,47 +1601,61 @@ mediabunny/dist/modules/src/index.js:
                 if ( !list.length ) {
                     frames = [];
                     ready = false;
-                    shown = null;
-                    radar.clear();
+                    sets.forEach( ( set ) => {
+                        emptySet( set );
+                        set.layer.clear();
+                    } );
                     setProgress( 0 );
                     syncFrame();
                     showState( 'empty' );
                     return;
                 }
 
-                const px = targetSize( list.length );
-                if ( px !== cacheSize ) {
-                    dropCache();
-                    cacheSize = px;
-                }
-                const keep = new Set( list.map( ( f ) => f.url ) );
-                cache.forEach( ( bmp, url ) => {
-                    if ( !keep.has( url ) ) { bmp.close(); cache.delete( url ); }
+                const want = wantedRegions();
+                sets.forEach( ( set, id ) => {
+                    if ( !want.some( ( r ) => r.id === id ) ) {
+                        emptySet( set );
+                        set.layer.remove();
+                        sets.delete( id );
+                    }
                 } );
+                want.forEach( ( r ) => { if ( !sets.has( r.id ) ) { sets.set( r.id, makeSet( r ) ); } } );
+                document.body.dataset.regions = want.map( ( r ) => r.id ).join( ' ' );
 
-                frames = list.map( ( f ) => ( { bitmap: cache.get( f.url ) || null, ts: f.ts, url: f.url } ) );
+                frames = list.map( ( ts ) => ( { ts: ts } ) );
+                const keep = new Set( list );
+                const jobs = [];
+                sets.forEach( ( set ) => {
+                    const px = targetSize( list.length, sets.size, set.box );
+                    if ( px !== set.px ) {
+                        emptySet( set );
+                        set.px = px;
+                    }
+                    set.bmps.forEach( ( bmp, ts ) => {
+                        if ( !keep.has( ts ) ) { bmp.close(); set.bmps.delete( ts ); }
+                    } );
+                    list.forEach( ( ts ) => { if ( !set.bmps.has( ts ) ) { jobs.push( { set: set, ts: ts } ); } } );
+                } );
+                jobs.sort( ( a, b ) => b.ts - a.ts || areaOf( b.set.region ) - areaOf( a.set.region ) );
+
                 const at = prevTs ? frames.findIndex( ( f ) => f.ts === prevTs ) : -1;
                 state.index = at >= 0 ? at : frames.length - 1;
                 ready = false;
                 clearTimeout( timer );
 
-                const order = frames.map( ( f, i ) => i ).reverse().filter( ( i ) => !frames[ i ].bitmap );
-                const total = frames.length;
-                let done = total - order.length;
+                const total = list.length * sets.size;
+                let done = total - jobs.length;
                 setProgress( done / total );
                 syncFrame();
 
                 async function worker() {
-                    while ( order.length && token === loadToken ) {
-                        const frame = frames[ order.shift() ];
+                    while ( jobs.length && token === loadToken ) {
+                        const job = jobs.shift();
                         try {
-                            const bmp = await fetchFrame( frame.url, px );
+                            const bmp = await fetchFrame( frameUrl( job.ts, job.set.box ), job.set.px, job.set.box );
                             if ( token !== loadToken ) { bmp.close(); return; }
-                            cache.set( frame.url, bmp );
-                            frame.bitmap = bmp;
-                        } catch ( err ) {
-                            frame.failed = true;
-                        }
+                            job.set.bmps.set( job.ts, bmp );
+                        } catch ( err ) {}
                         done++;
                         setProgress( done / total );
                         paintFrame();
@@ -1666,7 +1664,8 @@ mediabunny/dist/modules/src/index.js:
 
                 await Promise.all( [ worker(), worker(), worker(), worker() ] );
                 if ( token !== loadToken ) { return; }
-                frames = frames.filter( ( f ) => f.bitmap );
+                const sources = Array.from( sets.values() );
+                frames = frames.filter( ( f ) => sources.some( ( set ) => set.bmps.has( f.ts ) ) );
                 if ( !frames.length ) {
                     showState( 'offline' );
                     return;
@@ -1680,20 +1679,23 @@ mediabunny/dist/modules/src/index.js:
                 refreshForecast();
             }
 
-            function currentBitmap() {
-                for ( let i = clamp( state.index, 0, frames.length - 1 ); i >= 0; i-- ) {
-                    if ( frames[ i ] && frames[ i ].bitmap ) { return frames[ i ].bitmap; }
+            function bitmapFor( set, i ) {
+                for ( let j = clamp( i, 0, frames.length - 1 ); j >= 0; j-- ) {
+                    const bmp = frames[ j ] && set.bmps.get( frames[ j ].ts );
+                    if ( bmp ) { return bmp; }
                 }
                 return null;
             }
 
             function paintFrame() {
-                const bmp = currentBitmap();
-                if ( bmp && bmp !== shown ) {
-                    radar.setBitmap( bmp, DOMAIN );
-                    shown = bmp;
-                    $( 'loader' ).hidden = true;
-                }
+                sets.forEach( ( set ) => {
+                    const bmp = bitmapFor( set, state.index );
+                    if ( bmp && bmp !== set.shown ) {
+                        set.layer.setBitmap( bmp, set.bounds );
+                        set.shown = bmp;
+                        $( 'loader' ).hidden = true;
+                    }
+                } );
             }
 
             /* Playback and chip */
@@ -1780,7 +1782,7 @@ mediabunny/dist/modules/src/index.js:
                 $( 'state-text' ).textContent = empty ? 'NOAA keeps about 6 hours of radar, plus whatever this device has cached from the last 8. Pick a more recent end time, or return to the latest.' : 'The radar server did not respond. Check your connection, then try again.';
                 $( 'state-btn' ).textContent = empty ? 'Show latest' : 'Try again';
                 $( 'state-btn' ).onclick = () => {
-                    if ( empty ) { setLive( true ); } else { $( 'loader' ).hidden = shown !== null; loadLoop(); }
+                    if ( empty ) { setLive( true ); } else { $( 'loader' ).hidden = anyShown(); loadLoop(); }
                 };
                 $( 'state' ).hidden = false;
             }
@@ -2033,12 +2035,19 @@ mediabunny/dist/modules/src/index.js:
                 const tint = getComputedStyle( map.getPane( 'tilePane' ) ).filter;
                 const under = snapshot( baseLayer(), w, h, kx, ky, boxEl, tint === 'none' ? '' : tint );
                 const over = state.labels ? snapshot( labelLayer(), w, h, kx, ky, boxEl, '' ) : null;
-                const nw = map.latLngToContainerPoint( DOMAIN.getNorthWest() );
-                const se = map.latLngToContainerPoint( DOMAIN.getSouthEast() );
+                const rects = Array.from( sets.values() ).sort( ( a, b ) => a.layer._z - b.layer._z ).map( ( set ) => ( {
+                    nw: map.latLngToContainerPoint( set.bounds.getNorthWest() ),
+                    se: map.latLngToContainerPoint( set.bounds.getSouthEast() ),
+                    set: set
+                } ) );
                 const cv = document.createElement( 'canvas' );
                 cv.width = cw;
                 cv.height = ch;
                 const c = cv.getContext( '2d' );
+                const group = document.createElement( 'canvas' );
+                group.width = cw;
+                group.height = ch;
+                const g = group.getContext( '2d' );
 
                 function draw( i ) {
                     const f = frames[ i ];
@@ -2046,11 +2055,17 @@ mediabunny/dist/modules/src/index.js:
                     c.fillStyle = cssVar( '--bg' );
                     c.fillRect( 0, 0, cw, ch );
                     c.drawImage( under, 0, 0 );
-                    c.setTransform( kx, 0, 0, ky, 0, 0 );
-                    c.globalAlpha = state.opacity / 100;
-                    c.drawImage( f.bitmap, nw.x, nw.y, se.x - nw.x, se.y - nw.y );
-                    c.globalAlpha = 1;
+                    g.setTransform( 1, 0, 0, 1, 0, 0 );
+                    g.clearRect( 0, 0, cw, ch );
+                    g.setTransform( kx, 0, 0, ky, 0, 0 );
+                    rects.forEach( ( r ) => {
+                        const bmp = bitmapFor( r.set, i );
+                        if ( bmp ) { g.drawImage( bmp, r.nw.x, r.nw.y, r.se.x - r.nw.x, r.se.y - r.nw.y ); }
+                    } );
                     c.setTransform( 1, 0, 0, 1, 0, 0 );
+                    c.globalAlpha = state.opacity / 100;
+                    c.drawImage( group, 0, 0 );
+                    c.globalAlpha = 1;
                     if ( over ) { c.drawImage( over, 0, 0 ); }
                     c.setTransform( kx, 0, 0, ky, 0, 0 );
                     paintOverlay( c, w, h, f, i / ( frames.length - 1 ) );
@@ -2142,7 +2157,7 @@ mediabunny/dist/modules/src/index.js:
                 if ( resultUrl ) { URL.revokeObjectURL( resultUrl ); }
                 resultUrl = URL.createObjectURL( blob );
                 const stampTs = ts || frames[ frames.length - 1 ].ts;
-                const name = 'squall-' + state.region + '-' + pacificInput( new Date( stampTs ) ).replace( /[-:]/g, '' ).replace( 'T', '-' ) + ( ext === 'mp4' ? '-' + state.hours + 'h' : '' ) + '.' + ext;
+                const name = 'squall-' + pacificInput( new Date( stampTs ) ).replace( /[-:]/g, '' ).replace( 'T', '-' ) + ( ext === 'mp4' ? '-' + state.hours + 'h' : '' ) + '.' + ext;
                 const out = $( 'export-result' );
                 out.innerHTML = '';
                 let media;
@@ -2202,15 +2217,10 @@ mediabunny/dist/modules/src/index.js:
             function autoRegion() {
                 clearTimeout( regionTimer );
                 regionTimer = setTimeout( () => {
-                    const next = bestRegion();
-                    if ( next === region || exporting ) { return; }
-                    applyRegion( next );
-                    dropCache();
-                    cacheSize = 0;
-                    frames = [];
-                    ready = false;
-                    shown = null;
-                    loadLoop();
+                    if ( exporting || !loadToken ) { return; }
+                    const want = wantedRegions().map( ( r ) => r.id ).sort().join();
+                    const have = Array.from( sets.keys() ).sort().join();
+                    if ( want !== have ) { loadLoop( true ); }
                 }, 450 );
             }
 
@@ -2547,7 +2557,7 @@ mediabunny/dist/modules/src/index.js:
             } );
 
             bindRange( 'speed', () => state.fps, ( v ) => { state.fps = v; schedule(); }, ( v ) => v + ' frames per second' );
-            bindRange( 'opacity', () => state.opacity, ( v ) => { state.opacity = v; radar.setOpacity( v / 100 ); }, ( v ) => v + '%' );
+            bindRange( 'opacity', () => state.opacity, ( v ) => { state.opacity = v; setRadarOpacity( v / 100 ); }, ( v ) => v + '%' );
 
             $( 'end' ).addEventListener( 'change', ( e ) => {
                 if ( !e.target.value ) { return; }
@@ -2564,7 +2574,7 @@ mediabunny/dist/modules/src/index.js:
                 openPanel( true );
                 setTimeout( () => $( 'fc' ).scrollIntoView( { behavior: 'smooth', block: 'start' } ), 60 );
             } );
-            $( 'zfit' ).addEventListener( 'click', () => map.setView( DOMAIN.getCenter(), fitRegion() ) );
+            $( 'zfit' ).addEventListener( 'click', () => map.setView( boundsOf( HOME ).getCenter(), fitRegion() ) );
 
             $( 'export' ).addEventListener( 'click', exportVideo );
             $( 'image' ).addEventListener( 'click', saveImage );
