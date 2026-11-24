@@ -2611,7 +2611,12 @@ mediabunny/dist/modules/src/index.js:
             document.addEventListener( 'visibilitychange', schedule );
             map.on( 'moveend', syncUrl );
             map.on( 'moveend', autoRegion );
-            map.on( 'click', ( e ) => pickSpot( e.latlng ) );
+            let tapTimer = 0;
+            map.on( 'click', ( e ) => {
+                clearTimeout( tapTimer );
+                tapTimer = setTimeout( () => pickSpot( e.latlng ), 300 );
+            } );
+            map.on( 'dblclick zoomstart', () => clearTimeout( tapTimer ) );
 
             setInterval( () => {
                 if ( state.live && ready && !exporting && !document.hidden ) { loadLoop( true ); }
