@@ -1,0 +1,15 @@
+{
+    "background_color": "#07111a",
+    "description": "Full-screen US radar loop with a rain forecast.",
+    "display": "standalone",
+    "icons": [
+        { "sizes": "192x192", "src": "icon-192.png", "type": "image/png" },
+        { "sizes": "512x512", "src": "icon-512.png", "type": "image/png" }
+    ],
+    "name": "Squall",
+    "orientation": "any",
+    "scope": "./",
+    "short_name": "Squall",
+    "start_url": "./",
+    "theme_color": "#07111a"
+}

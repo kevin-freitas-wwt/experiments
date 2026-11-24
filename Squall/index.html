@@ -6,6 +6,13 @@
     <title>Squall: US radar loop</title>
     <meta name="description" content="A full-screen US radar loop with a rain forecast for your location. Tune the loop, then export it as an MP4 video.">
     <meta name="theme-color" content="#0a161d">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Squall">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="format-detection" content="telephone=no">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <link rel="manifest" href="manifest.webmanifest">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Experiments">
     <meta property="og:title" content="Squall: US radar loop">
@@ -65,6 +72,9 @@
 
         html,
         body {
+            -webkit-tap-highlight-color: transparent;
+            -webkit-text-size-adjust: 100%;
+            -webkit-touch-callout: none;
             background: var(--bg);
             height: 100%;
             margin: 0;
