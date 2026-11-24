@@ -2243,6 +2243,17 @@ mediabunny/dist/modules/src/index.js:
                 refreshForecast();
             }
 
+            function clearSpot() {
+                if ( !fcPoint ) { return; }
+                fcPoint = null;
+                fcToken++;
+                fcShown = false;
+                if ( here ) { here.remove(); here = null; }
+                $( 'fc-body' ).hidden = true;
+                $( 'fc-empty' ).hidden = false;
+                $( 'pill' ).hidden = true;
+            }
+
             function pickSpot( ll ) {
                 if ( !covered( ll ) ) {
                     toast( 'That spot is outside US radar coverage' );
@@ -2620,7 +2631,7 @@ mediabunny/dist/modules/src/index.js:
             } )();
 
             document.addEventListener( 'keydown', ( e ) => {
-                if ( e.key === 'Escape' ) { openPanel( false ); return; }
+                if ( e.key === 'Escape' ) { clearSpot(); openPanel( false ); return; }
                 const t = e.target;
                 if ( t.matches && t.matches( 'input, button, [role="radio"], [role="switch"]' ) ) { return; }
                 if ( e.key === ' ' ) { e.preventDefault(); togglePlay(); }
@@ -2637,6 +2648,11 @@ mediabunny/dist/modules/src/index.js:
                 tapTimer = setTimeout( () => pickSpot( e.latlng ), 300 );
             } );
             map.on( 'dblclick zoomstart', () => clearTimeout( tapTimer ) );
+            map.on( 'contextmenu', ( e ) => {
+                e.originalEvent.preventDefault();
+                clearTimeout( tapTimer );
+                clearSpot();
+            } );
 
             setInterval( () => {
                 if ( state.live && ready && !exporting && !document.hidden ) { loadLoop( true ); }
