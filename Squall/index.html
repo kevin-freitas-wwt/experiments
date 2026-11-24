@@ -1073,7 +1073,7 @@
             </section>
 
             <section class="group" id="fc" aria-label="Rain at your location">
-                <h2>Rain at your location</h2>
+                <h2 id="fc-title">Rain at your location</h2>
                 <div id="fc-empty">
                     <p class="hint">See when rain starts or stops where you are, projected from how the echoes are moving.</p>
                     <button class="btn" id="fc-btn" type="button" style="margin-top:12px;width:100%"><svg class="ico"><use href="#i-locate"/></svg>Use my location</button>
@@ -2215,6 +2215,22 @@ mediabunny/dist/modules/src/index.js:
                 return hits.sort( ( a, b ) => area( a ) - area( b ) )[ 0 ] || null;
             }
 
+            function setSpot( ll, label ) {
+                fcPoint = ll;
+                $( 'fc-title' ).textContent = label === 'tap' ? 'Rain at the spot you tapped' : 'Rain at your location';
+                fcShown = false;
+                refreshForecast();
+            }
+
+            function pickSpot( ll ) {
+                if ( !regionFor( ll ) ) {
+                    toast( 'That spot is outside US radar coverage' );
+                    return;
+                }
+                showHere( ll, 0 );
+                setSpot( ll, 'tap' );
+            }
+
             function locate( keepPanel ) {
                 if ( !navigator.geolocation ) {
                     toast( 'Location is not available in this browser' );
@@ -2233,8 +2249,7 @@ mediabunny/dist/modules/src/index.js:
                     if ( target !== region ) { setRegion( target.id ); }
                     showHere( ll, pos.coords.accuracy );
                     map.flyTo( ll, Math.max( map.getZoom(), 8 ), { duration: .8 } );
-                    fcPoint = ll;
-                    refreshForecast();
+                    setSpot( ll, 'here' );
                     if ( innerWidth < 700 && !keepPanel ) { openPanel( false ); }
                 }, ( err ) => {
                     btn.removeAttribute( 'aria-busy' );
@@ -2604,6 +2619,7 @@ mediabunny/dist/modules/src/index.js:
 
             document.addEventListener( 'visibilitychange', schedule );
             map.on( 'moveend', syncUrl );
+            map.on( 'click', ( e ) => pickSpot( e.latlng ) );
 
             setInterval( () => {
                 if ( state.live && ready && !exporting && !document.hidden ) { loadLoop( true ); }
