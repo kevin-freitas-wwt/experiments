@@ -1228,7 +1228,7 @@ mediabunny/dist/modules/src/index.js:
             }
             const DWELL = 1400;
             const HOURS = [ 1, 2, 3, 4, 6, 8 ];
-            const REFRESH = 180000;
+            const REFRESH = 120000;
             const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Los_Angeles';
             const THEMES = [ [ 'auto', 'Auto' ], [ 'dusk', 'Dusk' ], [ 'mist', 'Mist' ] ];
             const RAMP = ( function() {
@@ -1598,7 +1598,8 @@ mediabunny/dist/modules/src/index.js:
 
             async function loadLoop( keepIndex ) {
                 const token = ++loadToken;
-                const prevTs = keepIndex && frames[ state.index ] ? frames[ state.index ].ts : 0;
+                const following = keepIndex && state.live && state.index === frames.length - 1;
+                const prevTs = keepIndex && !following && frames[ state.index ] ? frames[ state.index ].ts : 0;
                 let list;
                 $( 'state' ).hidden = true;
                 try {
@@ -2654,9 +2655,25 @@ mediabunny/dist/modules/src/index.js:
                 clearSpot();
             } );
 
-            setInterval( () => {
-                if ( state.live && ready && !exporting && !document.hidden ) { loadLoop( true ); }
-            }, REFRESH );
+            async function pollNew() {
+                if ( !state.live || !ready || exporting || document.hidden || polling ) { return; }
+                polling = true;
+                try {
+                    const times = await liveTimes();
+                    const last = frames.length ? frames[ frames.length - 1 ].ts : 0;
+                    if ( times.some( ( t ) => t > last ) ) { await loadLoop( true ); }
+                    polled = Date.now();
+                } catch ( err ) {
+                } finally {
+                    polling = false;
+                }
+            }
+
+            let polled = Date.now();
+            let polling = false;
+            setInterval( pollNew, REFRESH );
+            document.addEventListener( 'visibilitychange', () => { if ( !document.hidden && Date.now() - polled > REFRESH ) { pollNew(); } } );
+            addEventListener( 'online', pollNew );
 
             applyTheme();
             applyLabels();
