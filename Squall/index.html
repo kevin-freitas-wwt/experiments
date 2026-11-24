@@ -3,13 +3,13 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title>Squall: Northwest radar loop</title>
-    <meta name="description" content="A full-screen radar loop for Washington, Oregon, Idaho and southern British Columbia. Tune the loop, then export it as a video.">
+    <title>Squall: US radar loop</title>
+    <meta name="description" content="A full-screen US radar loop with a rain forecast for your location. Tune the loop, then export it as an MP4 video.">
     <meta name="theme-color" content="#0a161d">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Experiments">
-    <meta property="og:title" content="Squall: Northwest radar loop">
-    <meta property="og:description" content="A full-screen radar loop for Washington, Oregon, Idaho and southern British Columbia. Tune the loop, then export it as a video.">
+    <meta property="og:title" content="Squall: US radar loop">
+    <meta property="og:description" content="A full-screen US radar loop with a rain forecast for your location. Tune the loop, then export it as an MP4 video.">
     <meta property="og:url" content="https://kevin-freitas-wwt.github.io/experiments/Squall/">
     <meta property="og:image" content="https://kevin-freitas-wwt.github.io/experiments/Squall/thumb.png">
     <meta property="og:image:secure_url" content="https://kevin-freitas-wwt.github.io/experiments/Squall/thumb.png">
@@ -18,8 +18,8 @@
     <meta property="og:image:height" content="630">
     <meta property="og:image:alt" content="A radar loop over Puget Sound and the Cascades with a dBZ color key">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Squall: Northwest radar loop">
-    <meta name="twitter:description" content="A full-screen radar loop for Washington, Oregon, Idaho and southern British Columbia. Tune the loop, then export it as a video.">
+    <meta name="twitter:title" content="Squall: US radar loop">
+    <meta name="twitter:description" content="A full-screen US radar loop with a rain forecast for your location. Tune the loop, then export it as an MP4 video.">
     <meta name="twitter:image" content="https://kevin-freitas-wwt.github.io/experiments/Squall/thumb.png">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230a161d'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%2300e3ec' stroke-width='2'/%3E%3Cpath d='M16 16V6' stroke='%2300e3ec' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
@@ -686,6 +686,80 @@
             opacity: .5;
         }
 
+        .field {
+            background: var(--hair);
+            border: 0;
+            border-radius: 12px;
+            color: var(--fg);
+            font: inherit;
+            height: 44px;
+            padding: 0 12px;
+            width: 100%;
+        }
+
+        .field option {
+            background: var(--solid);
+            color: var(--fg);
+        }
+
+        .pill {
+            align-items: center;
+            border-radius: 999px;
+            display: inline-flex;
+            font-size: 13px;
+            font-weight: 600;
+            gap: 7px;
+            left: calc(12px + env(safe-area-inset-left));
+            padding: 7px 13px 7px 10px;
+            position: fixed;
+            top: calc(104px + env(safe-area-inset-top));
+            z-index: 500;
+        }
+
+        .pill[hidden] {
+            display: none;
+        }
+
+        .pill .ico {
+            height: 16px;
+            width: 16px;
+        }
+
+        .fc-head {
+            font-size: 16px;
+            font-weight: 600;
+            letter-spacing: -.01em;
+            line-height: 1.3;
+            margin: 0;
+        }
+
+        .fc-chart {
+            display: block;
+            height: auto;
+            width: 100%;
+        }
+
+        .fc-chart text {
+            fill: var(--muted);
+            font-size: 10px;
+        }
+
+        .fc-chart .axis {
+            stroke: var(--hair);
+            stroke-width: 1;
+        }
+
+        .result img {
+            border-radius: 14px;
+            max-height: 240px;
+            object-fit: contain;
+            width: 100%;
+        }
+
+        .btns .wide {
+            grid-column: 1 / -1;
+        }
+
         .stepper {
             display: flex;
             gap: 6px;
@@ -928,11 +1002,16 @@
         <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
         <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
         <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></symbol>
+        <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3.5c3.2 4 5.5 6.8 5.5 10a5.5 5.5 0 0 1-11 0c0-3.2 2.3-6 5.5-10z"/></symbol>
+        <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10.5" r="1.5"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5"/></symbol>
+        <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4M8 7.5L12 4l4 3.5M5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V12"/></symbol>
         <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/></symbol>
         <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/></symbol>
     </svg>
 
-    <div id="map" tabindex="0" role="application" aria-label="Radar map of the Pacific Northwest. Drag to pan, pinch or scroll to zoom."></div>
+    <div id="map" tabindex="0" role="application" aria-label="Radar map of the United States. Drag to pan, pinch or scroll to zoom."></div>
+
+    <button class="pill glass" id="pill" type="button" hidden><svg class="ico"><use href="#i-drop"/></svg><span id="pill-text"></span></button>
 
     <button class="chip glass" id="chip" type="button" aria-label="Pause loop" data-paused>
         <span class="chip-icon">
@@ -971,7 +1050,7 @@
             <span class="grip"></span>
             <div>
                 <h1 id="panel-title">Squall</h1>
-                <p>Northwest radar loop</p>
+                <p>US radar loop</p>
             </div>
             <button class="icon-btn" id="close" type="button" aria-label="Close controls"><svg class="ico"><use href="#i-close"/></svg></button>
         </header>
@@ -993,6 +1072,19 @@
                 </div>
             </section>
 
+            <section class="group" id="fc" aria-label="Rain at your location">
+                <h2>Rain at your location</h2>
+                <div id="fc-empty">
+                    <p class="hint">See when rain starts or stops where you are, projected from how the echoes are moving.</p>
+                    <button class="btn" id="fc-btn" type="button" style="margin-top:12px;width:100%"><svg class="ico"><use href="#i-locate"/></svg>Use my location</button>
+                </div>
+                <div id="fc-body" hidden>
+                    <p class="fc-head" id="fc-head"></p>
+                    <svg class="fc-chart" id="fc-chart" viewBox="0 0 320 132" role="img" aria-label="Projected rain intensity for the next hour"></svg>
+                    <p class="hint" id="fc-note"></p>
+                </div>
+            </section>
+
             <section class="group" aria-label="Loop">
                 <h2>Loop length</h2>
                 <div class="seg" id="hours" role="radiogroup" aria-label="Loop length in hours"></div>
@@ -1006,12 +1098,14 @@
             <section class="group" aria-label="End time">
                 <div class="row"><span id="l-live">Follow the latest frame</span><button class="switch" id="live-sw" type="button" role="switch" aria-checked="true" aria-labelledby="l-live"></button></div>
                 <div id="end-wrap" hidden>
-                    <input type="datetime-local" id="end" aria-label="Loop end time, Pacific time">
-                    <p class="hint">Pacific time. The loop ends at this moment.</p>
+                    <input type="datetime-local" id="end" aria-label="Loop end time, your local time">
+                    <p class="hint">Your local time. The loop ends at this moment.</p>
                 </div>
             </section>
 
             <section class="group" aria-label="Map">
+                <h2>Region</h2>
+                <select class="field" id="region" aria-label="Region"></select>
                 <h2>Map style</h2>
                 <div class="seg" id="theme" role="radiogroup" aria-label="Map style"></div>
                 <div class="row"><span id="l-labels">Place names</span><button class="switch" id="labels-sw" type="button" role="switch" aria-checked="true" aria-labelledby="l-labels"></button></div>
@@ -1029,7 +1123,8 @@
             <section class="group" aria-label="Share">
                 <div class="btns">
                     <button class="btn" id="export" type="button"><svg class="ico"><use href="#i-film"/></svg>Export MP4</button>
-                    <button class="btn ghost" id="copy" type="button"><svg class="ico"><use href="#i-link"/></svg>Copy link</button>
+                    <button class="btn" id="image" type="button"><svg class="ico"><use href="#i-image"/></svg>Save image</button>
+                    <button class="btn ghost wide" id="copy" type="button"><svg class="ico"><use href="#i-link"/></svg>Copy link</button>
                 </div>
                 <div class="export-status" id="export-status" hidden>
                     <span id="export-text">Preparing</span>
@@ -1113,16 +1208,36 @@ mediabunny/dist/modules/src/index.js:
 
             const WMS = 'https://nowcoast.noaa.gov/geoserver/observations/weather_radar/ows?service=WMS&version=1.3.0';
             const LAYER = 'conus_base_reflectivity_mosaic';
-            const MERC = '-14277101,5146012,-12626965,6803265';
             const SIDE = 1600;
             const KEEP = 8 * 3600000;
             const STORE = 'squall-frames-v1';
             const STOPS = '5:599494 8:3BB1B1 9:1DCECE 10:00ECEC 11:00D9EE 13:00C6F1 14:00B3F3 15:01A0F6 16:0078F6 18:0050F6 19:0028F6 20:0000F6 21:003FB8 23:007F7B 24:00BF3D 25:00FF00 26:00F100 28:00E300 29:00D500 30:00C800 31:00BA00 33:00AC00 34:009E00 35:009000 36:3FAB00 38:7FC700 39:BFE300 40:FFFF00 41:F9EF00 43:F3DF00 44:EDCF00 45:E7C000 46:EDB400 48:F3A800 49:F99C00 50:FF9000 51:FF6C00 53:FF4800 54:FF2400 55:FF0000 56:F60000 58:ED0000 59:E40000 60:DC0000 61:D50000 63:CE0000 64:C70000 65:C00000 66:CF003F 68:DF007F 69:EF00BF 70:FF00FF 71:E515F1 73:CC2AE4 74:B23FD6 75:9955C9';
-            const BOUNDS = { e: -113.42996, n: 52.017361, s: 41.9, w: -128.25338 };
+            const REGIONS = [
+                { b: [ -128.25338, 41.9, -113.42996, 52.017361 ], id: 'nw', name: 'Northwest' },
+                { b: [ -125.5, 31.8, -113, 42.2 ], id: 'ca', name: 'California and Nevada' },
+                { b: [ -118, 30.5, -102, 40 ], id: 'sw', name: 'Southwest' },
+                { b: [ -112, 36.5, -93.5, 49.5 ], id: 'rk', name: 'Rockies and Plains' },
+                { b: [ -107, 25.5, -88, 37.5 ], id: 'tx', name: 'Texas and Gulf Coast' },
+                { b: [ -97.5, 36, -79, 49 ], id: 'mw', name: 'Midwest and Great Lakes' },
+                { b: [ -92, 24.5, -75, 38 ], id: 'se', name: 'Southeast' },
+                { b: [ -83, 36, -67, 47.5 ], id: 'ne', name: 'Northeast' },
+                { b: [ -125.5, 24, -66, 50 ], id: 'us', name: 'Lower 48', side: 2200 }
+            ];
+            const EARTH = 6378137;
+            const mx = ( lng ) => EARTH * lng * Math.PI / 180;
+            const my = ( lat ) => EARTH * Math.log( Math.tan( Math.PI / 4 + lat * Math.PI / 360 ) );
+
+            function regionBox( r ) {
+                const [ w, s, e, n ] = r.b;
+                const box = [ mx( w ), my( s ), mx( e ), my( n ) ];
+                const asp = ( box[ 3 ] - box[ 1 ] ) / ( box[ 2 ] - box[ 0 ] );
+                const side = r.side || SIDE;
+                return { bbox: box.map( Math.round ).join( ',' ), h: asp <= 1 ? Math.round( side * asp ) : side, w: asp <= 1 ? side : Math.round( side / asp ) };
+            }
             const DWELL = 1400;
             const HOURS = [ 1, 2, 3, 4, 6, 8 ];
             const REFRESH = 180000;
-            const TZ = 'America/Los_Angeles';
+            const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Los_Angeles';
             const THEMES = [ [ 'auto', 'Auto' ], [ 'dusk', 'Dusk' ], [ 'mist', 'Mist' ] ];
             const RAMP = ( function() {
                 const stops = STOPS.split( ' ' ).map( ( p ) => {
@@ -1153,7 +1268,7 @@ mediabunny/dist/modules/src/index.js:
 
             function persist() {
                 try {
-                    localStorage.setItem( 'squall', JSON.stringify( { fps: state.fps, hours: state.hours, labels: state.labels, opacity: state.opacity, theme: state.theme } ) );
+                    localStorage.setItem( 'squall', JSON.stringify( { fps: state.fps, hours: state.hours, labels: state.labels, opacity: state.opacity, region: state.region, theme: state.theme } ) );
                 } catch ( err ) {}
             }
 
@@ -1176,6 +1291,7 @@ mediabunny/dist/modules/src/index.js:
                 dir: modeParam === 'r' ? -1 : 1,
                 end: endParam,
                 fps: num( param( 's', 'speed' ), num( saved.fps, 8, 1, 30 ), 1, 30 ),
+                region: REGIONS.some( ( r ) => r.id === query.get( 'r' ) ) ? query.get( 'r' ) : ( REGIONS.some( ( r ) => r.id === saved.region ) ? saved.region : 'nw' ),
                 hours: nearest( HOURS, num( param( 'l', 'length' ), num( saved.hours, 1, 1, 8 ), 1, 8 ) ),
                 index: 0,
                 labels: query.has( 'n' ) ? query.get( 'n' ) !== '0' : saved.labels !== false,
@@ -1224,7 +1340,9 @@ mediabunny/dist/modules/src/index.js:
 
             /* Map */
 
-            const DOMAIN = L.latLngBounds( [ BOUNDS.s, BOUNDS.w ], [ BOUNDS.n, BOUNDS.e ] );
+            let region = REGIONS.find( ( r ) => r.id === state.region );
+            let box = regionBox( region );
+            let DOMAIN = L.latLngBounds( [ region.b[ 1 ], region.b[ 0 ] ], [ region.b[ 3 ], region.b[ 2 ] ] );
             const tileUrl = ( name ) => 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/' + name + '/MapServer/tile/{z}/{y}/{x}';
             const ESRI = { dark: [ 'World_Dark_Gray_Base', 'World_Dark_Gray_Reference' ], light: [ 'World_Light_Gray_Base', 'World_Light_Gray_Reference' ] };
             const dark = matchMedia( '(prefers-color-scheme: dark)' );
@@ -1310,12 +1428,12 @@ mediabunny/dist/modules/src/index.js:
             }
 
             map.setMaxBounds( DOMAIN.pad( .7 ) );
-            map.setView( [ 47.2, -120.84 ], 6, { animate: false } );
+            map.setView( DOMAIN.getCenter(), 6, { animate: false } );
             map.setMinZoom( fitMin() );
 
             const startZoom = num( param( 'z', 'zoom' ), fitMin() + ( innerWidth < 700 ? .5 : 0 ), fitMin(), 11 );
             const center = ( param( 'c', 'center' ) || '' ).split( ';' ).map( parseFloat );
-            map.setView( center.length === 2 && center.every( Number.isFinite ) ? center : [ 47.2, -120.84 ], startZoom, { animate: false } );
+            map.setView( center.length === 2 && center.every( Number.isFinite ) ? center : DOMAIN.getCenter(), startZoom, { animate: false } );
             map.on( 'resize', () => map.setMinZoom( fitMin() ) );
 
             function resolvedTheme() {
@@ -1369,15 +1487,16 @@ mediabunny/dist/modules/src/index.js:
 
             async function decode( blob, px ) {
                 const src = await createImageBitmap( blob );
-                small.width = px;
-                small.height = px;
+                const k = px / Math.max( box.w, box.h );
+                small.width = Math.round( box.w * k );
+                small.height = Math.round( box.h * k );
                 smallCtx.imageSmoothingQuality = 'high';
-                smallCtx.drawImage( src, 0, 0, px, px );
+                smallCtx.drawImage( src, 0, 0, small.width, small.height );
                 src.close();
                 return createImageBitmap( small );
             }
 
-            const frameUrl = ( ts ) => WMS + '&request=GetMap&layers=' + LAYER + '&styles=&format=image/png&transparent=true&crs=EPSG:3857&width=' + SIDE + '&height=' + SIDE + '&bbox=' + MERC + '&time=' + new Date( ts ).toISOString();
+            const frameUrl = ( ts ) => WMS + '&request=GetMap&layers=' + LAYER + '&styles=&format=image/png&transparent=true&crs=EPSG:3857&width=' + box.w + '&height=' + box.h + '&bbox=' + box.bbox + '&time=' + new Date( ts ).toISOString();
 
             async function store() {
                 try { return await caches.open( STORE ); } catch ( err ) { return null; }
@@ -1407,10 +1526,13 @@ mediabunny/dist/modules/src/index.js:
                 if ( !c ) { return []; }
                 const cutoff = Date.now() - KEEP;
                 const out = [];
+                const others = [];
                 for ( const req of await c.keys() ) {
-                    const t = Date.parse( new URL( req.url ).searchParams.get( 'time' ) );
-                    if ( Number.isFinite( t ) && t >= cutoff ) { out.push( t ); } else { c.delete( req ); }
+                    const q = new URL( req.url ).searchParams;
+                    const t = Date.parse( q.get( 'time' ) );
+                    if ( !Number.isFinite( t ) || t < cutoff ) { c.delete( req ); } else if ( q.get( 'bbox' ) === box.bbox ) { out.push( t ); } else { others.push( [ t, req ] ); }
                 }
+                others.sort( ( a, b ) => b[ 0 ] - a[ 0 ] ).slice( 120 ).forEach( ( o ) => c.delete( o[ 1 ] ) );
                 return out;
             }
 
@@ -1457,7 +1579,8 @@ mediabunny/dist/modules/src/index.js:
 
             function targetSize( n ) {
                 const budget = ( matchMedia( '(pointer: coarse)' ).matches ? 90 : 240 ) * 1e6;
-                return clamp( 2 * Math.floor( Math.sqrt( budget / ( 4 * n ) ) / 2 ), 640, SIDE );
+                const q = Math.min( box.w, box.h ) / Math.max( box.w, box.h );
+                return clamp( 2 * Math.floor( Math.sqrt( budget / ( 4 * n * q ) ) / 2 ), 640, Math.max( box.w, box.h ) );
             }
 
             function dropCache() {
@@ -1540,6 +1663,7 @@ mediabunny/dist/modules/src/index.js:
                 syncFrame();
                 schedule();
                 warm( token );
+                refreshForecast();
             }
 
             function currentBitmap() {
@@ -1740,6 +1864,7 @@ mediabunny/dist/modules/src/index.js:
                 if ( !state.live ) { p.set( 'e', state.end ); }
                 if ( state.theme !== 'auto' ) { p.set( 't', state.theme ); }
                 if ( !state.labels ) { p.set( 'n', '0' ); }
+                if ( state.region !== 'nw' ) { p.set( 'r', state.region ); }
                 if ( state.mode !== 'fwd' ) { p.set( 'm', state.mode === 'rev' ? 'r' : 'b' ); }
                 return location.href.split( /[?#]/ )[ 0 ] + '?' + p.toString();
             }
@@ -1881,6 +2006,46 @@ mediabunny/dist/modules/src/index.js:
             let exportAbort = false;
             let resultUrl = '';
 
+            async function stage() {
+                await document.fonts.load( '650 26px "Squall Sans"' );
+                await whenTilesIdle();
+                const boxEl = map.getContainer().getBoundingClientRect();
+                const w = Math.round( boxEl.width );
+                const h = Math.round( boxEl.height );
+                const s = Math.min( 2, 1280 / Math.max( w, h ) );
+                const cw = 2 * Math.round( w * s / 2 );
+                const ch = 2 * Math.round( h * s / 2 );
+                const kx = cw / w;
+                const ky = ch / h;
+                const tint = getComputedStyle( map.getPane( 'tilePane' ) ).filter;
+                const under = snapshot( baseLayer(), w, h, kx, ky, boxEl, tint === 'none' ? '' : tint );
+                const over = state.labels ? snapshot( labelLayer(), w, h, kx, ky, boxEl, '' ) : null;
+                const nw = map.latLngToContainerPoint( DOMAIN.getNorthWest() );
+                const se = map.latLngToContainerPoint( DOMAIN.getSouthEast() );
+                const cv = document.createElement( 'canvas' );
+                cv.width = cw;
+                cv.height = ch;
+                const c = cv.getContext( '2d' );
+
+                function draw( i ) {
+                    const f = frames[ i ];
+                    c.setTransform( 1, 0, 0, 1, 0, 0 );
+                    c.fillStyle = cssVar( '--bg' );
+                    c.fillRect( 0, 0, cw, ch );
+                    c.drawImage( under, 0, 0 );
+                    c.setTransform( kx, 0, 0, ky, 0, 0 );
+                    c.globalAlpha = state.opacity / 100;
+                    c.drawImage( f.bitmap, nw.x, nw.y, se.x - nw.x, se.y - nw.y );
+                    c.globalAlpha = 1;
+                    c.setTransform( 1, 0, 0, 1, 0, 0 );
+                    if ( over ) { c.drawImage( over, 0, 0 ); }
+                    c.setTransform( kx, 0, 0, ky, 0, 0 );
+                    paintOverlay( c, w, h, f, i / ( frames.length - 1 ) );
+                }
+
+                return { ch: ch, cv: cv, cw: cw, draw: draw };
+            }
+
             async function exportVideo() {
                 if ( exporting || !ready || frames.length < 2 ) {
                     if ( !exporting ) { toast( 'Wait for the loop to finish loading' ); }
@@ -1900,48 +2065,12 @@ mediabunny/dist/modules/src/index.js:
                 meter.style.transform = 'scaleX(0)';
 
                 try {
-                    await document.fonts.load( '650 26px "Squall Sans"' );
-                    await whenTilesIdle();
-                    const boxEl = map.getContainer().getBoundingClientRect();
-                    const w = Math.round( boxEl.width );
-                    const h = Math.round( boxEl.height );
-                    const s = Math.min( 2, 1280 / Math.max( w, h ) );
-                    const cw = 2 * Math.round( w * s / 2 );
-                    const ch = 2 * Math.round( h * s / 2 );
-                    const kx = cw / w;
-                    const ky = ch / h;
-                    const tint = getComputedStyle( map.getPane( 'tilePane' ) ).filter;
-                    const under = snapshot( baseLayer(), w, h, kx, ky, boxEl, tint === 'none' ? '' : tint );
-                    const over = state.labels ? snapshot( labelLayer(), w, h, kx, ky, boxEl, '' ) : null;
-                    const nw = map.latLngToContainerPoint( DOMAIN.getNorthWest() );
-                    const se = map.latLngToContainerPoint( DOMAIN.getSouthEast() );
-
-                    const cv = document.createElement( 'canvas' );
-                    cv.width = cw;
-                    cv.height = ch;
-                    const c = cv.getContext( '2d' );
+                    const { ch, cv, cw, draw } = await stage();
                     const seq = playSequence();
                     if ( !( await MP4.canEncodeVideo( 'avc', { bitrate: bitrate, height: ch, width: cw } ) ) ) {
                         toast( 'This browser cannot encode MP4 video' );
                         return;
                     }
-
-                    function draw( i ) {
-                        const f = frames[ i ];
-                        c.setTransform( 1, 0, 0, 1, 0, 0 );
-                        c.fillStyle = cssVar( '--bg' );
-                        c.fillRect( 0, 0, cw, ch );
-                        c.drawImage( under, 0, 0 );
-                        c.setTransform( kx, 0, 0, ky, 0, 0 );
-                        c.globalAlpha = state.opacity / 100;
-                        c.drawImage( f.bitmap, nw.x, nw.y, se.x - nw.x, se.y - nw.y );
-                        c.globalAlpha = 1;
-                        c.setTransform( 1, 0, 0, 1, 0, 0 );
-                        if ( over ) { c.drawImage( over, 0, 0 ); }
-                        c.setTransform( kx, 0, 0, ky, 0, 0 );
-                        paintOverlay( c, w, h, f, i / ( frames.length - 1 ) );
-                    }
-
                     const target = new MP4.BufferTarget();
                     const output = new MP4.Output( { format: new MP4.Mp4OutputFormat( { fastStart: 'in-memory' } ), target: target } );
                     const source = new MP4.CanvasSource( cv, { bitrate: bitrate, codec: 'avc', keyFrameInterval: 2 } );
@@ -1973,30 +2102,73 @@ mediabunny/dist/modules/src/index.js:
                 }
             }
 
-            function showResult( blob, ext ) {
+            async function saveImage() {
+                if ( exporting || !ready || !frames.length ) {
+                    if ( !exporting ) { toast( 'Wait for the loop to finish loading' ); }
+                    return;
+                }
+                const at = clamp( state.index, 0, frames.length - 1 );
+                exporting = true;
+                clearTimeout( timer );
+                $( 'image' ).disabled = true;
+                try {
+                    const { cv, draw } = await stage();
+                    draw( at );
+                    const blob = await new Promise( ( done ) => cv.toBlob( done, 'image/png' ) );
+                    showResult( blob, 'png', frames[ at ].ts );
+                } catch ( err ) {
+                    toast( 'Could not save the image. Try again in a moment.' );
+                } finally {
+                    exporting = false;
+                    $( 'image' ).disabled = false;
+                    schedule();
+                }
+            }
+
+            function showResult( blob, ext, ts ) {
                 if ( resultUrl ) { URL.revokeObjectURL( resultUrl ); }
                 resultUrl = URL.createObjectURL( blob );
-                const last = frames[ frames.length - 1 ];
-                const name = 'squall-' + pacificInput( new Date( last.ts ) ).replace( /[-:]/g, '' ).replace( 'T', '-' ) + '-' + state.hours + 'h.' + ext;
-                const box = $( 'export-result' );
-                box.innerHTML = '';
-                const video = document.createElement( 'video' );
-                video.src = resultUrl;
-                video.controls = true;
-                video.muted = true;
-                video.loop = true;
-                video.playsInline = true;
+                const stampTs = ts || frames[ frames.length - 1 ].ts;
+                const name = 'squall-' + state.region + '-' + pacificInput( new Date( stampTs ) ).replace( /[-:]/g, '' ).replace( 'T', '-' ) + ( ext === 'mp4' ? '-' + state.hours + 'h' : '' ) + '.' + ext;
+                const out = $( 'export-result' );
+                out.innerHTML = '';
+                let media;
+                if ( ext === 'mp4' ) {
+                    media = document.createElement( 'video' );
+                    media.controls = true;
+                    media.muted = true;
+                    media.loop = true;
+                    media.playsInline = true;
+                } else {
+                    media = document.createElement( 'img' );
+                    media.alt = 'Saved radar frame';
+                }
+                media.src = resultUrl;
+                const row = document.createElement( 'div' );
+                row.className = 'btns';
                 const save = document.createElement( 'a' );
                 save.className = 'btn';
                 save.href = resultUrl;
                 save.download = name;
-                save.innerHTML = '<svg class="ico"><use href="#i-save"/></svg>Save video';
+                save.innerHTML = '<svg class="ico"><use href="#i-save"/></svg>Save ' + ( ext === 'mp4' ? 'video' : 'image' );
+                row.append( save );
+                const file = new File( [ blob ], name, { type: blob.type } );
+                if ( navigator.canShare && navigator.canShare( { files: [ file ] } ) ) {
+                    const share = document.createElement( 'button' );
+                    share.className = 'btn ghost';
+                    share.type = 'button';
+                    share.innerHTML = '<svg class="ico"><use href="#i-share"/></svg>Share';
+                    share.addEventListener( 'click', () => { navigator.share( { files: [ file ], title: 'Squall radar' } ).catch( () => {} ); } );
+                    row.append( share );
+                } else {
+                    save.classList.add( 'wide' );
+                }
                 const mb = ( blob.size / 1048576 ).toFixed( 1 );
                 const note = document.createElement( 'p' );
                 note.className = 'hint';
                 note.textContent = name + ', ' + mb + ' MB';
-                box.append( video, save, note );
-                box.hidden = false;
+                out.append( media, row, note );
+                out.hidden = false;
                 $( 'panel' ).querySelector( '.body' ).scrollTo( { behavior: 'smooth', top: 99999 } );
             }
 
@@ -2012,7 +2184,38 @@ mediabunny/dist/modules/src/index.js:
                 here = L.layerGroup( [ ring, dot ] ).addTo( map );
             }
 
-            function locate() {
+            function setRegion( id ) {
+                const next = REGIONS.find( ( r ) => r.id === id );
+                if ( !next || next === region ) { return; }
+                region = next;
+                state.region = id;
+                box = regionBox( region );
+                DOMAIN = L.latLngBounds( [ region.b[ 1 ], region.b[ 0 ] ], [ region.b[ 3 ], region.b[ 2 ] ] );
+                map.setMaxBounds( DOMAIN.pad( .7 ) );
+                map.setMinZoom( fitMin() );
+                map.setView( DOMAIN.getCenter(), fitMin() + ( innerWidth < 700 ? .5 : 0 ), { animate: false } );
+                $( 'region' ).value = id;
+                dropCache();
+                cacheSize = 0;
+                frames = [];
+                ready = false;
+                shown = null;
+                radar.clear();
+                radar._reset();
+                persist();
+                syncUrl();
+                $( 'loader' ).hidden = false;
+                loadLoop();
+            }
+
+            function regionFor( ll ) {
+                if ( DOMAIN.contains( ll ) ) { return region; }
+                const area = ( r ) => ( r.b[ 2 ] - r.b[ 0 ] ) * ( r.b[ 3 ] - r.b[ 1 ] );
+                const hits = REGIONS.filter( ( r ) => L.latLngBounds( [ r.b[ 1 ], r.b[ 0 ] ], [ r.b[ 3 ], r.b[ 2 ] ] ).contains( ll ) );
+                return hits.sort( ( a, b ) => area( a ) - area( b ) )[ 0 ] || null;
+            }
+
+            function locate( keepPanel ) {
                 if ( !navigator.geolocation ) {
                     toast( 'Location is not available in this browser' );
                     return;
@@ -2022,17 +2225,262 @@ mediabunny/dist/modules/src/index.js:
                 navigator.geolocation.getCurrentPosition( ( pos ) => {
                     btn.removeAttribute( 'aria-busy' );
                     const ll = L.latLng( pos.coords.latitude, pos.coords.longitude );
-                    if ( !DOMAIN.pad( .7 ).contains( ll ) ) {
-                        toast( 'You are outside the radar area' );
+                    const target = regionFor( ll );
+                    if ( !target ) {
+                        toast( 'You are outside US radar coverage' );
                         return;
                     }
+                    if ( target !== region ) { setRegion( target.id ); }
                     showHere( ll, pos.coords.accuracy );
                     map.flyTo( ll, Math.max( map.getZoom(), 8 ), { duration: .8 } );
-                    if ( innerWidth < 700 ) { openPanel( false ); }
+                    fcPoint = ll;
+                    refreshForecast();
+                    if ( innerWidth < 700 && !keepPanel ) { openPanel( false ); }
                 }, ( err ) => {
                     btn.removeAttribute( 'aria-busy' );
                     toast( err.code === 1 ? 'Location is blocked. Allow it in your browser settings.' : 'Could not find your location' );
                 }, { maximumAge: 60000, timeout: 10000 } );
+            }
+
+            /* Forecast */
+
+            const WIN = 150;
+            const CELL = 2;
+            const PAL = RAMP.map( ( h ) => [ 1, 3, 5 ].map( ( i ) => parseInt( h.substr( i, 2 ), 16 ) ) );
+            const LUT = new Map();
+            const winCache = new Map();
+            const winCv = document.createElement( 'canvas' );
+            winCv.width = winCv.height = WIN;
+            const winCtx = winCv.getContext( '2d', { willReadFrequently: true } );
+            const CLASSES = [ 'Dry', 'Light rain', 'Moderate rain', 'Heavy rain', 'Intense rain' ];
+            const WET = 12;
+            let fcPoint = null;
+            let fcToken = 0;
+            let fcShown = false;
+
+            const rainRate = ( dbz ) => dbz < 5 ? 0 : Math.pow( Math.pow( 10, dbz / 10 ) / 200, 1 / 1.6 );
+            const rateDbz = ( r ) => r <= 0 ? 0 : 10 * Math.log10( 200 * Math.pow( r, 1.6 ) );
+            const rainClass = ( dbz ) => dbz < WET ? 0 : dbz < 30 ? 1 : dbz < 40 ? 2 : dbz < 50 ? 3 : 4;
+
+            function toDbz( r, g, b, a ) {
+                if ( a < 8 ) { return 0; }
+                if ( a < 200 ) { return 3; }
+                const key = ( r << 16 ) | ( g << 8 ) | b;
+                let v = LUT.get( key );
+                if ( v === undefined ) {
+                    let best = 0;
+                    let low = Infinity;
+                    for ( let i = 0; i < PAL.length; i++ ) {
+                        const d = ( PAL[ i ][ 0 ] - r ) ** 2 + ( PAL[ i ][ 1 ] - g ) ** 2 + ( PAL[ i ][ 2 ] - b ) ** 2;
+                        if ( d < low ) { low = d; best = i; }
+                    }
+                    v = 5 + best;
+                    LUT.set( key, v );
+                }
+                return v;
+            }
+
+            function windowUrl( ts, ll ) {
+                const x = mx( ll.lng );
+                const y = my( ll.lat );
+                const half = WIN * CELL * 500 / Math.cos( ll.lat * Math.PI / 180 );
+                const bb = [ x - half, y - half, x + half, y + half ].map( Math.round ).join( ',' );
+                return WMS + '&request=GetMap&layers=' + LAYER + '&styles=&format=image/png&transparent=true&crs=EPSG:3857&width=' + WIN + '&height=' + WIN + '&bbox=' + bb + '&time=' + new Date( ts ).toISOString();
+            }
+
+            async function windowGrid( ts, ll ) {
+                const url = windowUrl( ts, ll );
+                if ( winCache.has( url ) ) { return winCache.get( url ); }
+                const res = await fetch( url, { mode: 'cors' } );
+                if ( !res.ok || !( res.headers.get( 'content-type' ) || '' ).includes( 'image' ) ) { throw new Error( 'window ' + res.status ); }
+                const bmp = await createImageBitmap( await res.blob() );
+                winCtx.clearRect( 0, 0, WIN, WIN );
+                winCtx.drawImage( bmp, 0, 0, WIN, WIN );
+                bmp.close();
+                const px = winCtx.getImageData( 0, 0, WIN, WIN ).data;
+                const grid = new Float32Array( WIN * WIN );
+                for ( let i = 0; i < grid.length; i++ ) {
+                    const v = toDbz( px[ 4 * i ], px[ 4 * i + 1 ], px[ 4 * i + 2 ], px[ 4 * i + 3 ] );
+                    grid[ i ] = v < 10 ? 0 : v;
+                }
+                winCache.set( url, grid );
+                if ( winCache.size > 40 ) { winCache.delete( winCache.keys().next().value ); }
+                return grid;
+            }
+
+            function motion( a, b, m ) {
+                const n = 2 * m + 1;
+                const err = new Float64Array( n * n );
+                for ( let sy = -m; sy <= m; sy++ ) {
+                    for ( let sx = -m; sx <= m; sx++ ) {
+                        let sum = 0;
+                        for ( let y = m; y < WIN - m; y++ ) {
+                            const ra = y * WIN;
+                            const rb = ( y - sy ) * WIN - sx;
+                            for ( let x = m; x < WIN - m; x++ ) {
+                                const d = a[ ra + x ] - b[ rb + x ];
+                                sum += d * d;
+                            }
+                        }
+                        err[ ( sy + m ) * n + sx + m ] = sum;
+                    }
+                }
+                let best = Infinity;
+                let bi = 0;
+                err.forEach( ( v, i ) => { if ( v < best ) { best = v; bi = i; } } );
+                let bx = bi % n;
+                let by = Math.floor( bi / n );
+                const zero = err[ m * n + m ];
+                const peak = ( lo, mid, hi ) => { const d = lo - 2 * mid + hi; return d > 0 ? .5 * ( lo - hi ) / d : 0; };
+                const fx = bx > 0 && bx < n - 1 ? peak( err[ by * n + bx - 1 ], best, err[ by * n + bx + 1 ] ) : 0;
+                const fy = by > 0 && by < n - 1 ? peak( err[ ( by - 1 ) * n + bx ], best, err[ ( by + 1 ) * n + bx ] ) : 0;
+                return { gain: zero > 0 ? 1 - best / zero : 0, sx: bx - m + fx, sy: by - m + fy };
+            }
+
+            function blockRate( grid, cx, cy, r, mode ) {
+                let sum = 0;
+                let top = 0;
+                let n = 0;
+                for ( let y = cy - r; y <= cy + r; y++ ) {
+                    for ( let x = cx - r; x <= cx + r; x++ ) {
+                        const v = x < 0 || y < 0 || x >= WIN || y >= WIN ? 0 : rainRate( grid[ y * WIN + x ] );
+                        sum += v;
+                        top = Math.max( top, v );
+                        n++;
+                    }
+                }
+                return mode === 'max' ? top : sum / n;
+            }
+
+            async function nowcast( ll ) {
+                const t0 = frames.length ? frames[ frames.length - 1 ].ts : known[ known.length - 1 ];
+                const times = known.filter( ( t ) => t <= t0 );
+                const pick = ( mins ) => times.reduce( ( a, b ) => Math.abs( b - ( t0 - mins * 60000 ) ) < Math.abs( a - ( t0 - mins * 60000 ) ) ? b : a );
+                const olds = [ 12, 24, 36 ].map( pick ).filter( ( t, i, all ) => t0 - t >= 7 * 60000 && all.indexOf( t ) === i );
+                const grids = await Promise.all( [ t0 ].concat( olds ).map( ( t ) => windowGrid( t, ll ) ) );
+                const now = grids[ 0 ];
+                let wet = 0;
+                now.forEach( ( v ) => { if ( v >= WET ) { wet++; } } );
+                const nearby = wet > 100;
+                const guesses = [];
+                if ( wet > 30 ) {
+                    olds.forEach( ( t, i ) => {
+                        const hrs = ( t0 - t ) / 3600000;
+                        const m = clamp( Math.ceil( 110 * hrs / CELL ), 2, 28 );
+                        const r = motion( now, grids[ i + 1 ], m );
+                        guesses.push( { e: r.sx * CELL / hrs, gain: r.gain, n: -r.sy * CELL / hrs } );
+                    } );
+                }
+                const mid = ( list ) => list.slice().sort( ( a, b ) => a - b )[ Math.floor( list.length / 2 ) ];
+                const good = guesses.filter( ( g ) => g.gain > .1 );
+                let vel = null;
+                let conf = 'none';
+                if ( good.length ) {
+                    vel = { e: mid( good.map( ( g ) => g.e ) ), n: mid( good.map( ( g ) => g.n ) ) };
+                    const spread = Math.max( ...good.map( ( g ) => Math.hypot( g.e - vel.e, g.n - vel.n ) ) );
+                    conf = spread < 14 ? 'ok' : 'low';
+                } else if ( guesses.length ) {
+                    vel = { e: 0, n: 0 };
+                    const still = guesses.filter( ( g, i ) => Math.hypot( g.e, g.n ) * ( t0 - olds[ i ] ) / 3600000 <= 2.5 * CELL ).length;
+                    conf = still >= 2 ? 'still' : 'low';
+                }
+                const lag = state.live ? clamp( ( Date.now() - t0 ) / 60000, 0, 20 ) : 0;
+                const c = WIN / 2;
+                const series = [];
+                for ( let m = 0; m < 60; m += 5 ) {
+                    const dt = ( lag + m ) / 60;
+                    const sx = vel ? Math.round( c - vel.e * dt / CELL ) : c;
+                    const sy = vel ? Math.round( c + vel.n * dt / CELL ) : c;
+                    const mean = blockRate( now, sx, sy, 1, 'mean' );
+                    const hi = Math.max( mean, blockRate( now, sx, sy, 3, 'max' ) );
+                    series.push( { dbz: rateDbz( mean ), hi: hi, hiDbz: rateDbz( hi ), m: m, rate: mean } );
+                }
+                return { conf: conf, lag: lag, nearby: nearby, series: series, span: olds.length ? Math.round( ( t0 - olds[ olds.length - 1 ] ) / 60000 ) : 0, t0: t0, vel: vel };
+            }
+
+            const when = ( ts ) => { const t = stamp( ts ); return t.clock + ' ' + t.ampm; };
+
+            function describe( r ) {
+                const s = r.series;
+                const wet = ( p ) => p.dbz >= WET;
+                const first = s.findIndex( wet );
+                const peak = s.reduce( ( a, p ) => p.dbz > a.dbz ? p : a, s[ 0 ] );
+                if ( wet( s[ 0 ] ) ) {
+                    const end = s.findIndex( ( p, i ) => i > 0 && !wet( p ) );
+                    return end > 0
+                        ? { head: CLASSES[ rainClass( s[ 0 ].dbz ) ] + ' now, ending in about ' + s[ end ].m + ' min.', pill: 'Rain ends in ' + s[ end ].m + ' min' }
+                        : { head: CLASSES[ rainClass( s[ 0 ].dbz ) ] + ' now, lasting through the next hour.', pill: 'Raining all hour' };
+                }
+                if ( first > 0 ) {
+                    const p = s[ first ];
+                    const build = rainClass( peak.dbz ) > rainClass( p.dbz ) ? ' It builds to ' + CLASSES[ rainClass( peak.dbz ) ].toLowerCase() + ' around ' + when( Date.now() + peak.m * 60000 ) + '.' : '';
+                    return { head: CLASSES[ rainClass( p.dbz ) ] + ' starts in about ' + p.m + ' min.' + build, pill: 'Rain in ' + p.m + ' min' };
+                }
+                return { head: r.nearby ? 'No rain headed your way for the next hour, though showers are nearby.' : 'No rain expected for the next hour.', pill: 'Dry for the hour' };
+            }
+
+            function chartSvg( series ) {
+                const x0 = 6;
+                const pw = 308;
+                const base = 104;
+                const ph = 84;
+                const top = Math.max( .05, Math.ceil( Math.max( ...series.map( ( p ) => p.hi ) ) / 25.4 * 20 ) / 20 );
+                const bw = pw / series.length;
+                const unit = ph / top / 25.4;
+                let out = '<line class="axis" x1="' + x0 + '" x2="' + ( x0 + pw ) + '" y1="' + base + '" y2="' + base + '"/>';
+                series.forEach( ( p, i ) => {
+                    const h = Math.max( 2, p.rate * unit );
+                    const hh = Math.max( h, p.hi * unit );
+                    const x = ( x0 + i * bw + 1.5 ).toFixed( 1 );
+                    if ( p.hi > p.rate * 1.15 ) { out += '<rect x="' + x + '" y="' + ( base - hh ).toFixed( 1 ) + '" width="' + ( bw - 3 ).toFixed( 1 ) + '" height="' + hh.toFixed( 1 ) + '" rx="3" fill="' + bandColor( p.hiDbz ) + '" opacity=".16"/>'; }
+                    out += '<rect x="' + x + '" y="' + ( base - h ).toFixed( 1 ) + '" width="' + ( bw - 3 ).toFixed( 1 ) + '" height="' + h.toFixed( 1 ) + '" rx="3" fill="' + ( p.rate > 0 ? bandColor( p.dbz ) : 'var(--hair)' ) + '"/>';
+                } );
+                out += '<text x="' + x0 + '" y="11">' + top.toFixed( 2 ) + ' in/hr</text>';
+                out += '<text x="' + x0 + '" y="122">Now</text><text x="' + ( x0 + pw / 2 ) + '" y="122" text-anchor="middle">30 min</text><text x="' + ( x0 + pw ) + '" y="122" text-anchor="end">60 min</text>';
+                return out;
+            }
+
+            function renderForecast( r ) {
+                const d = describe( r );
+                const dirs = [ 'north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest' ];
+                let note = state.live ? 'Radar from ' + when( r.t0 ) + '. ' : 'Projected from the frame at ' + when( r.t0 ) + '. ';
+                if ( r.conf === 'still' ) {
+                    note += 'The rain is barely moving, so this assumes it stays about where it is.';
+                } else if ( r.vel && ( r.vel.e || r.vel.n ) && r.conf !== 'none' ) {
+                    const mph = Math.round( Math.hypot( r.vel.e, r.vel.n ) * .621 );
+                    const way = dirs[ Math.round( ( ( Math.atan2( r.vel.e, r.vel.n ) * 180 / Math.PI + 360 ) % 360 ) / 45 ) % 8 ];
+                    note += 'Echoes are moving ' + way + ' at about ' + mph + ' mph' + ( r.conf === 'low' ? ', but the motion is unclear, so treat this as a rough guide.' : '.' );
+                } else if ( r.conf === 'none' && !r.nearby ) {
+                    note += 'No echoes within about 150 km.';
+                } else {
+                    note += 'Echo motion is unclear, so this assumes the rain stays put.';
+                }
+                note += ' Showers can grow or fade, so this is a guide, not a promise.';
+                $( 'fc-empty' ).hidden = true;
+                $( 'fc-body' ).hidden = false;
+                $( 'fc-head' ).textContent = d.head;
+                $( 'fc-chart' ).innerHTML = chartSvg( r.series );
+                $( 'fc-note' ).textContent = note;
+                $( 'pill-text' ).textContent = d.pill;
+                $( 'pill' ).hidden = false;
+                fcShown = true;
+            }
+
+            async function refreshForecast() {
+                if ( !fcPoint || !known.length ) { return; }
+                const token = ++fcToken;
+                $( 'fc-empty' ).hidden = true;
+                $( 'fc-body' ).hidden = false;
+                if ( !fcShown ) { $( 'fc-head' ).textContent = 'Reading radar near you'; }
+                try {
+                    const r = await nowcast( fcPoint );
+                    if ( token === fcToken ) { renderForecast( r ); }
+                } catch ( err ) {
+                    if ( token !== fcToken ) { return; }
+                    $( 'fc-head' ).textContent = 'Forecast unavailable. Check your connection and try again.';
+                    $( 'pill' ).hidden = true;
+                    fcShown = false;
+                }
             }
 
             /* Wiring */
@@ -2096,10 +2544,24 @@ mediabunny/dist/modules/src/index.js:
 
             $( 'zin' ).addEventListener( 'click', () => map.zoomIn() );
             $( 'zout' ).addEventListener( 'click', () => map.zoomOut() );
-            $( 'zloc' ).addEventListener( 'click', locate );
-            $( 'zfit' ).addEventListener( 'click', () => map.setView( [ 47.2, -120.84 ], fitMin() + ( innerWidth < 700 ? .5 : 0 ) ) );
+            $( 'zloc' ).addEventListener( 'click', () => locate() );
+            $( 'fc-btn' ).addEventListener( 'click', () => locate( true ) );
+            $( 'pill' ).addEventListener( 'click', () => {
+                openPanel( true );
+                setTimeout( () => $( 'fc' ).scrollIntoView( { behavior: 'smooth', block: 'start' } ), 60 );
+            } );
+            REGIONS.forEach( ( r ) => {
+                const o = document.createElement( 'option' );
+                o.value = r.id;
+                o.textContent = r.name;
+                $( 'region' ).appendChild( o );
+            } );
+            $( 'region' ).value = state.region;
+            $( 'region' ).addEventListener( 'change', ( e ) => setRegion( e.target.value ) );
+            $( 'zfit' ).addEventListener( 'click', () => map.setView( DOMAIN.getCenter(), fitMin() + ( innerWidth < 700 ? .5 : 0 ) ) );
 
             $( 'export' ).addEventListener( 'click', exportVideo );
+            $( 'image' ).addEventListener( 'click', saveImage );
             $( 'export-cancel' ).addEventListener( 'click', () => { exportAbort = true; } );
             $( 'copy' ).addEventListener( 'click', copyLink );
             $( 'fab' ).addEventListener( 'click', () => openPanel( $( 'fab' ).getAttribute( 'aria-expanded' ) !== 'true' ) );
