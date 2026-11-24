@@ -6,6 +6,13 @@
     <title>Lectern: a teleprompter for any screen</title>
     <meta name="description" content="Paste a script and read it on a phone, tablet or desktop. Speed is set in words per minute, text is sized to the screen, and a red marker shows where to look.">
     <meta name="theme-color" content="#0b1623">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="apple-mobile-web-app-title" content="Lectern">
+    <meta name="format-detection" content="telephone=no">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <meta name="color-scheme" content="dark light">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Experiments">
@@ -85,6 +92,8 @@
             line-height: 1.5;
             margin: 0;
             overflow: hidden;
+            overscroll-behavior: none;
+            touch-action: manipulation;
         }
 
         button,
@@ -357,6 +366,9 @@
         /* Reader */
 
         .reader {
+            --b: calc( var(--e) * .5 );
+            --e: calc( var(--edge-t) * 1vmin );
+            -webkit-touch-callout: none;
             background: var(--bg);
             color: var(--text);
             inset: 0;
@@ -379,6 +391,7 @@
 
         .orient {
             height: 100%;
+            padding: 0 var(--pad-x, 0px);
             position: relative;
             transform: scale( var(--mx), var(--fy) );
         }
@@ -403,10 +416,10 @@
         .band {
             background: color-mix( in srgb, var(--tally-hi) 12%, transparent );
             height: var(--band);
-            left: 0;
+            left: var(--pad-x, 0px);
             pointer-events: none;
             position: absolute;
-            right: 0;
+            right: var(--pad-x, 0px);
             top: calc( var(--ly) - var(--band) * .5 );
         }
 
@@ -606,6 +619,52 @@
             width: 100%;
         }
 
+        .edge {
+            inset: 0;
+            pointer-events: none;
+            position: absolute;
+            z-index: 1;
+        }
+
+        .reader[data-edge="sides"] .edge {
+            box-shadow: inset var(--e) 0 var(--b) 0 var(--edge-c), inset calc( var(--e) * -1 ) 0 var(--b) 0 var(--edge-c);
+        }
+
+        .reader[data-edge="all"] .edge {
+            box-shadow: inset 0 0 var(--b) var(--e) var(--edge-c);
+        }
+
+        .reader[data-edge="all"] .r-top {
+            background: var(--panel);
+            border-bottom: 1px solid var(--line);
+            padding-bottom: .5rem;
+        }
+
+        .install {
+            align-items: center;
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            display: flex;
+            gap: .6rem;
+            margin-bottom: .75rem;
+            padding: .25rem .25rem .25rem .75rem;
+        }
+
+        .install span {
+            flex: 1;
+        }
+
+        .swatch::before {
+            background: var(--swatch);
+            border-radius: 50%;
+            content: "";
+            display: inline-block;
+            height: .8em;
+            margin-right: .4rem;
+            width: .8em;
+        }
+
         .cam[data-mirror="1"] {
             transform: scaleX( -1 );
         }
@@ -787,7 +846,7 @@
             border-top: 1px solid var(--line);
             bottom: 0;
             left: 0;
-            max-height: 82dvh;
+            max-height: 60dvh;
             overflow: auto;
             padding: .5rem max(1.25rem, env(safe-area-inset-right)) calc( 1.5rem + env(safe-area-inset-bottom) ) max(1.25rem, env(safe-area-inset-left));
             position: absolute;
@@ -999,6 +1058,7 @@
             <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
             <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
             <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></symbol>
+            <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></symbol>
             <symbol id="i-cam" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M15 10l6-3v10l-6-3"/></symbol>
             <symbol id="i-cam-off" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M15 10l6-3v10l-6-3"/><path d="M3 3l18 18"/></symbol>
             <symbol id="i-swap" viewBox="0 0 24 24"><path d="M17 3l3 3-3 3"/><path d="M20 6H8a4 4 0 0 0-4 4v1"/><path d="M7 21l-3-3 3-3"/><path d="M4 18h12a4 4 0 0 0 4-4v-1"/></symbol>
@@ -1052,6 +1112,13 @@
                         <p>Paste your script here, or open a text file.</p>
                     </div>
                 </div>
+                <div class="install" id="install" hidden>
+                    <svg class="icon"><use href="#i-share"/></svg>
+                    <span>Install Lectern: tap Share, then Add to Home Screen.</span>
+                    <button class="icon-btn" id="installClose" aria-label="Dismiss install tip">
+                        <svg class="icon"><use href="#i-close"/></svg>
+                    </button>
+                </div>
                 <div class="draft-foot">
                     <span class="stats" id="stats"></span>
                     <label class="btn" for="file">
@@ -1079,6 +1146,8 @@
                 <div class="count" id="count" hidden aria-live="assertive"></div>
             </div>
         </div>
+
+        <div class="edge" id="edge" aria-hidden="true"></div>
 
         <header class="r-top">
             <button class="btn" id="exit" aria-label="Edit script">
@@ -1159,6 +1228,10 @@
                 </div>
             </div>
             <div class="row">
+                <div class="row-head"><label for="line">Marker height</label><output id="lineOut"></output></div>
+                <input id="line" type="range" min="6" max="70" step="1">
+            </div>
+            <div class="row">
                 <span id="l-focus">Fade lines away from the marker</span>
                 <div class="seg" role="group" aria-labelledby="l-focus" data-setting="focus">
                     <button data-value="0">Off</button><button data-value="1">On</button>
@@ -1204,6 +1277,27 @@
             </div>
             <p class="note" id="camNote" aria-live="polite"></p>
             <p class="note">Recordings contain the camera and sound only, never the script. Mirroring changes the preview, not the video file.</p>
+
+            <h3>Edge light</h3>
+            <div class="row">
+                <span id="l-edge">Light your face from the screen edges</span>
+                <div class="seg" role="group" aria-labelledby="l-edge" data-setting="edge">
+                    <button data-value="off">Off</button><button data-value="sides">Sides</button><button data-value="all">All around</button>
+                </div>
+            </div>
+            <div class="row">
+                <div class="row-head"><label for="edge-k">Warmth</label><output class="swatch" id="edgeKOut"></output></div>
+                <input id="edge-k" type="range" min="2700" max="6500" step="100">
+            </div>
+            <div class="row">
+                <div class="row-head"><label for="edge-b">Brightness</label><output id="edgeBOut"></output></div>
+                <input id="edge-b" type="range" min="10" max="100" step="5">
+            </div>
+            <div class="row">
+                <div class="row-head"><label for="edge-t">Thickness</label><output id="edgeTOut"></output></div>
+                <input id="edge-t" type="range" min="2" max="25" step="1">
+            </div>
+            <p class="note">The edge light is for your face only. It isn't part of the recording.</p>
 
             <h3>Mirror rig</h3>
             <div class="row">
@@ -1284,6 +1378,14 @@
             return Math.min( hi, Math.max( lo, n ) );
         }
 
+        function kelvinRgb( k ) {
+            const t = k / 100;
+            const r = t <= 66 ? 255 : 329.698727446 * Math.pow( t - 60, -0.1332047592 );
+            const g = t <= 66 ? 99.4708025861 * Math.log( t ) - 161.1195681661 : 288.1221695283 * Math.pow( t - 60, -0.0755148492 );
+            const b = t >= 66 ? 255 : t <= 19 ? 0 : 138.5177312231 * Math.log( t - 10 ) - 305.0447927307;
+            return [ r, g, b ].map( ( c ) => Math.round( clamp( c, 0, 255 ) ) );
+        }
+
         function countWords( text ) {
             const m = text.trim().match( /\S+/g );
             return m ? m.length : 0;
@@ -1308,9 +1410,14 @@
             camOp: 35,
             col: null,
             countdown: "3",
+            edge: "off",
+            edgeB: 80,
+            edgeK: 4500,
+            edgeT: 8,
             flip: "0",
             focus: "1",
             lh: 1.5,
+            line: 38,
             mic: "1",
             micId: "",
             mirror: "0",
@@ -1531,6 +1638,19 @@
                 } );
             } );
 
+            const [ er, eg, eb ] = kelvinRgb( S.edgeK );
+            r.setProperty( "--edge-c", "rgb( " + er + " " + eg + " " + eb + " / " + S.edgeB / 100 + " )" );
+            r.setProperty( "--edge-t", S.edgeT );
+            r.setProperty( "--swatch", "rgb( " + er + " " + eg + " " + eb + " )" );
+            reader.dataset.edge = S.edge;
+            $( "#edge-k" ).value = S.edgeK;
+            $( "#edgeKOut" ).textContent = S.edgeK + " K";
+            $( "#edge-b" ).value = S.edgeB;
+            $( "#edgeBOut" ).textContent = S.edgeB + "%";
+            $( "#edge-t" ).value = S.edgeT;
+            $( "#edgeTOut" ).textContent = S.edgeT;
+            $( "#line" ).value = S.line;
+            $( "#lineOut" ).textContent = S.line + "%";
             camEl.style.opacity = S.camOp / 100;
             camEl.dataset.mirror = isMirrored() ? "1" : "0";
             camEl.hidden = !R.stream || S.cam !== "1";
@@ -1553,7 +1673,7 @@
             $( "#wpm" ).innerHTML = "<b>" + S.wpm + "</b><small>wpm</small>";
         }
 
-        [ [ "#size", "size" ], [ "#col-w", "col" ], [ "#lh", "lh" ], [ "#cam-op", "camOp" ] ].forEach( ( [ sel, key ] ) => {
+        [ [ "#size", "size" ], [ "#col-w", "col" ], [ "#lh", "lh" ], [ "#cam-op", "camOp" ], [ "#edge-k", "edgeK" ], [ "#edge-b", "edgeB" ], [ "#edge-t", "edgeT" ], [ "#line", "line" ] ].forEach( ( [ sel, key ] ) => {
             $( sel ).addEventListener( "input", ( e ) => {
                 S[ key ] = Number( e.target.value );
                 save( KEY_SETTINGS, S );
@@ -1601,13 +1721,16 @@
             }
             const progress = R.max ? R.pos / R.max : 0;
             const h = stage.clientHeight;
-            const ly = Math.round( h * .38 );
+            const r = reader.style;
+            const edgePx = S.edge === "off" ? 0 : Math.min( innerWidth, innerHeight ) * S.edgeT / 100 * 1.25;
+            r.setProperty( "--pad-x", edgePx + "px" );
             const fontPx = parseFloat( getComputedStyle( textEl ).fontSize );
             R.lineH = fontPx * S.lh;
-            const r = reader.style;
+            const floor = ( S.edge === "all" ? edgePx : 0 ) + R.lineH * .8;
+            const ly = clamp( Math.round( h * S.line / 100 ), Math.round( floor ), Math.round( h - R.lineH ) );
             r.setProperty( "--band", R.lineH * 1.25 + "px" );
             r.setProperty( "--ly", ly + "px" );
-            r.setProperty( "--top", ly - R.lineH / 2 + "px" );
+            r.setProperty( "--top", Math.max( 0, ly - R.lineH / 2 ) + "px" );
             const textH = textEl.offsetHeight;
             R.max = Math.max( 1, textH - R.lineH );
             R.pxWord = textH / Math.max( 1, R.words );
@@ -1993,7 +2116,7 @@
         }
 
         function pickMime() {
-            return [ "video/mp4;codecs=avc1,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm" ]
+            return [ "video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4;codecs=avc1,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm" ]
                 .find( ( t ) => MediaRecorder.isTypeSupported( t ) ) || "";
         }
 
@@ -2014,7 +2137,8 @@
             rec.onerror = () => toast( "Recording stopped because of an error." );
             rec.onstop = () => {
                 const ms = Date.now() - R.recStart;
-                const blob = new Blob( R.chunks, { type: rec.mimeType || mime || "video/webm" } );
+                const isMp4 = ( rec.mimeType || mime ).includes( "mp4" );
+                const blob = new Blob( R.chunks, { type: isMp4 ? "video/mp4" : "video/webm" } );
                 clearInterval( R.recTimer );
                 R.chunks = [];
                 R.rec = null;
@@ -2091,7 +2215,8 @@
             $( "#saveRec" ).href = reviewUrl;
             $( "#saveRec" ).download = slug( scriptLabel( current() ) ) + "-" + stamp + "." + ext;
             $( "#discardRec" ).textContent = "Discard";
-            $( "#reviewMeta" ).textContent = clock( ms / 1000 ) + ", " + ( blob.size / 1048576 ).toFixed( 1 ) + " MB, " + ext + ". Closing this window deletes the recording.";
+            $( "#reviewMeta" ).textContent = clock( ms / 1000 ) + ", " + ( blob.size / 1048576 ).toFixed( 1 ) + " MB, " + ext.toUpperCase() + ". Closing this window deletes the recording."
+                + ( ext === "mp4" ? "" : " This browser can only record WebM. Use Chrome, Edge or Safari to save MP4." );
             review.showModal();
         }
 
@@ -2278,6 +2403,20 @@
         applySettings();
         showCurrent();
         refreshDevices();
+
+        const ios = /iphone|ipad|ipod/i.test( navigator.userAgent ) || ( navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1 );
+        const standalone = navigator.standalone === true || matchMedia( "(display-mode: standalone)" ).matches;
+        if ( ios && !standalone && !load( "lectern.tip", false ) ) {
+            $( "#install" ).hidden = false;
+        }
+        $( "#installClose" ).addEventListener( "click", () => {
+            $( "#install" ).hidden = true;
+            save( "lectern.tip", true );
+        } );
+
+        if ( "serviceWorker" in navigator && /^https?:$/.test( location.protocol ) ) {
+            navigator.serviceWorker.register( "sw.js" ).catch( () => {} );
+        }
     </script>
 </body>
 </html>
