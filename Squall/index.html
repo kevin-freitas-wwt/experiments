@@ -2233,7 +2233,21 @@ mediabunny/dist/modules/src/index.js:
                         return;
                     }
                     const target = new MP4.BufferTarget();
-                    const output = new MP4.Output( { format: new MP4.Mp4OutputFormat( { fastStart: 'in-memory' } ), target: target } );
+                    const output = new MP4.Output( { format: new MP4.Mp4OutputFormat( { fastStart: 'in-memory', metadataFormat: 'mdta' } ), target: target } );
+                    const end = new Date( frames[ frames.length - 1 ].ts );
+                    const first = stamp( frames[ 0 ].ts );
+                    const last = stamp( frames[ frames.length - 1 ].ts );
+                    output.setMetadataTags( {
+                        comment: 'Radar from ' + first.clock + ' ' + first.ampm + ' to ' + last.clock + ' ' + last.ampm + ' ' + last.zone,
+                        creationTime: end,
+                        date: end,
+                        raw: {
+                            'com.apple.quicktime.creationdate': end.getFullYear() + '-' + pad( end.getMonth() + 1 ) + '-' + pad( end.getDate() ) + 'T' + pad( end.getHours() ) + ':' + pad( end.getMinutes() ) + ':' + pad( end.getSeconds() ) + zoneOffset( end ).replace( ':', '' ),
+                            'com.apple.quicktime.location.ISO6709': iso6709( viewSpot() ),
+                            'com.apple.quicktime.software': 'Squall'
+                        },
+                        title: 'Squall radar loop'
+                    } );
                     const source = new MP4.CanvasSource( cv, { bitrate: bitrate, codec: 'avc', keyFrameInterval: 2 } );
                     output.addVideoTrack( source, { frameRate: state.fps } );
                     await output.start();
@@ -2263,6 +2277,120 @@ mediabunny/dist/modules/src/index.js:
                 }
             }
 
+            /* Metadata */
+
+            const pad = ( n, w ) => String( Math.abs( Math.trunc( n ) ) ).padStart( w || 2, '0' );
+
+            function zoneOffset( d ) {
+                const m = -d.getTimezoneOffset();
+                return ( m < 0 ? '-' : '+' ) + pad( m / 60 ) + ':' + pad( m % 60 );
+            }
+
+            function localStamp( d ) {
+                return d.getFullYear() + ':' + pad( d.getMonth() + 1 ) + ':' + pad( d.getDate() ) + ' ' + pad( d.getHours() ) + ':' + pad( d.getMinutes() ) + ':' + pad( d.getSeconds() );
+            }
+
+            function viewSpot() {
+                const c = map.getCenter();
+                return { lat: c.lat, lng: ( ( c.lng + 540 ) % 360 ) - 180 };
+            }
+
+            function iso6709( spot ) {
+                return ( spot.lat < 0 ? '-' : '+' ) + pad( spot.lat, 2 ) + '.' + Math.abs( spot.lat ).toFixed( 4 ).split( '.' )[ 1 ] + ( spot.lng < 0 ? '-' : '+' ) + pad( spot.lng, 3 ) + '.' + Math.abs( spot.lng ).toFixed( 4 ).split( '.' )[ 1 ] + '/';
+            }
+
+            function exifBlock( date, spot, text ) {
+                const enc = new TextEncoder();
+                const ascii = ( v ) => enc.encode( v + '\0' );
+                const be = ( n, size ) => { const b = new Uint8Array( size ); new DataView( b.buffer )[ size === 4 ? 'setUint32' : 'setUint16' ]( 0, n ); return b; };
+                const rationals = ( list ) => { const b = new Uint8Array( list.length * 8 ); const v = new DataView( b.buffer ); list.forEach( ( r, i ) => { v.setUint32( i * 8, r[ 0 ] ); v.setUint32( i * 8 + 4, r[ 1 ] ); } ); return b; };
+                const dms = ( deg ) => {
+                    const a = Math.abs( deg );
+                    const d = Math.floor( a );
+                    const m = Math.floor( ( a - d ) * 60 );
+                    return rationals( [ [ d, 1 ], [ m, 1 ], [ Math.round( ( ( a - d ) * 60 - m ) * 60 * 100 ), 100 ] ] );
+                };
+                const entry = ( tag, type, count, bytes ) => ( { bytes: bytes, count: count, tag: tag, type: type } );
+                const asciiEntry = ( tag, v ) => { const b = ascii( v ); return entry( tag, 2, b.length, b ); };
+                const zone = zoneOffset( date );
+                const now = new Date();
+                const ifd = ( entries, base ) => {
+                    const head = 2 + entries.length * 12 + 4;
+                    const out = new Uint8Array( head );
+                    const v = new DataView( out.buffer );
+                    const data = [];
+                    let at = base + head;
+                    v.setUint16( 0, entries.length );
+                    entries.forEach( ( e, i ) => {
+                        const o = 2 + i * 12;
+                        v.setUint16( o, e.tag );
+                        v.setUint16( o + 2, e.type );
+                        v.setUint32( o + 4, e.count );
+                        if ( e.bytes.length <= 4 ) {
+                            out.set( e.bytes, o + 8 );
+                        } else {
+                            v.setUint32( o + 8, at );
+                            const padded = new Uint8Array( e.bytes.length + e.bytes.length % 2 );
+                            padded.set( e.bytes );
+                            data.push( padded );
+                            at += padded.length;
+                        }
+                    } );
+                    const all = new Uint8Array( at - base );
+                    all.set( out );
+                    let pos = head;
+                    data.forEach( ( d ) => { all.set( d, pos ); pos += d.length; } );
+                    return all;
+                };
+                const exif = [
+                    asciiEntry( 0x9003, localStamp( date ) ),
+                    asciiEntry( 0x9004, localStamp( date ) ),
+                    asciiEntry( 0x9010, zone ),
+                    asciiEntry( 0x9011, zone ),
+                    asciiEntry( 0x9012, zone )
+                ];
+                const utc = new Date( date.getTime() );
+                const gps = [
+                    entry( 0x0000, 1, 4, new Uint8Array( [ 2, 3, 0, 0 ] ) ),
+                    asciiEntry( 0x0001, spot.lat < 0 ? 'S' : 'N' ),
+                    entry( 0x0002, 5, 3, dms( spot.lat ) ),
+                    asciiEntry( 0x0003, spot.lng < 0 ? 'W' : 'E' ),
+                    entry( 0x0004, 5, 3, dms( spot.lng ) ),
+                    entry( 0x0007, 5, 3, rationals( [ [ utc.getUTCHours(), 1 ], [ utc.getUTCMinutes(), 1 ], [ utc.getUTCSeconds(), 1 ] ] ) ),
+                    asciiEntry( 0x001D, utc.getUTCFullYear() + ':' + pad( utc.getUTCMonth() + 1 ) + ':' + pad( utc.getUTCDate() ) )
+                ];
+                const main = ( exifAt, gpsAt ) => [
+                    asciiEntry( 0x010E, text ),
+                    asciiEntry( 0x0131, 'Squall' ),
+                    asciiEntry( 0x0132, localStamp( now ) ),
+                    entry( 0x8769, 4, 1, be( exifAt, 4 ) ),
+                    entry( 0x8825, 4, 1, be( gpsAt, 4 ) )
+                ];
+                const size0 = ifd( main( 0, 0 ), 8 ).length;
+                const exifBytes = ifd( exif, 8 + size0 );
+                const gpsAt = 8 + size0 + exifBytes.length;
+                const gpsBytes = ifd( gps, gpsAt );
+                const mainBytes = ifd( main( 8 + size0, gpsAt ), 8 );
+                const tiff = new Uint8Array( 8 + mainBytes.length + exifBytes.length + gpsBytes.length );
+                tiff.set( [ 0x4D, 0x4D, 0, 0x2A, 0, 0, 0, 8 ] );
+                tiff.set( mainBytes, 8 );
+                tiff.set( exifBytes, 8 + mainBytes.length );
+                tiff.set( gpsBytes, 8 + mainBytes.length + exifBytes.length );
+                const head = new Uint8Array( [ 0xFF, 0xE1, 0, 0, 0x45, 0x78, 0x69, 0x66, 0, 0 ] );
+                new DataView( head.buffer ).setUint16( 2, tiff.length + 8 );
+                const out = new Uint8Array( head.length + tiff.length );
+                out.set( head );
+                out.set( tiff, head.length );
+                return out;
+            }
+
+            async function jpegWithMeta( blob, date, spot, text ) {
+                const bytes = new Uint8Array( await blob.arrayBuffer() );
+                let at = 2;
+                if ( bytes[ 2 ] === 0xFF && bytes[ 3 ] === 0xE0 ) { at = 4 + ( ( bytes[ 4 ] << 8 ) | bytes[ 5 ] ); }
+                return new Blob( [ bytes.subarray( 0, at ), exifBlock( date, spot, text ), bytes.subarray( at ) ], { type: 'image/jpeg' } );
+            }
+
             async function saveImage() {
                 if ( exporting || !ready || !frames.length ) {
                     if ( !exporting ) { toast( 'Wait for the loop to finish loading' ); }
@@ -2275,8 +2403,11 @@ mediabunny/dist/modules/src/index.js:
                 try {
                     const { cv, draw } = await stage();
                     draw( at );
-                    const blob = await new Promise( ( done ) => cv.toBlob( done, 'image/png' ) );
-                    showResult( blob, 'png', frames[ at ].ts );
+                    const shot = await new Promise( ( done ) => cv.toBlob( done, 'image/jpeg', .92 ) );
+                    const when = new Date( frames[ at ].ts );
+                    const st = stamp( frames[ at ].ts );
+                    const blob = await jpegWithMeta( shot, when, viewSpot(), 'Squall radar, ' + st.date + ' ' + st.clock + ' ' + st.ampm + ' ' + st.zone );
+                    showResult( blob, 'jpg', frames[ at ].ts );
                 } catch ( err ) {
                     toast( 'Could not save the image. Try again in a moment.' );
                 } finally {
@@ -2307,22 +2438,30 @@ mediabunny/dist/modules/src/index.js:
                 media.src = resultUrl;
                 const row = document.createElement( 'div' );
                 row.className = 'btns';
-                const save = document.createElement( 'a' );
-                save.className = 'btn';
-                save.href = resultUrl;
-                save.download = name;
-                save.innerHTML = '<svg class="ico"><use href="#i-save"/></svg>Save ' + ( ext === 'mp4' ? 'video' : 'image' );
-                row.append( save );
                 const file = new File( [ blob ], name, { type: blob.type } );
-                if ( navigator.canShare && navigator.canShare( { files: [ file ] } ) ) {
-                    const share = document.createElement( 'button' );
-                    share.className = 'btn ghost';
-                    share.type = 'button';
-                    share.innerHTML = '<svg class="ico"><use href="#i-share"/></svg>Share';
-                    share.addEventListener( 'click', () => { navigator.share( { files: [ file ], title: 'Squall radar' } ).catch( () => {} ); } );
+                const canShare = !!navigator.canShare && navigator.canShare( { files: [ file ] } );
+                const share = document.createElement( 'button' );
+                share.className = 'btn';
+                share.type = 'button';
+                share.innerHTML = '<svg class="ico"><use href="#i-save"/></svg>Save to Photos';
+                share.addEventListener( 'click', () => { navigator.share( { files: [ file ], title: 'Squall radar' } ).catch( () => {} ); } );
+                if ( ios && canShare ) {
+                    share.classList.add( 'wide' );
                     row.append( share );
                 } else {
-                    save.classList.add( 'wide' );
+                    const save = document.createElement( 'a' );
+                    save.className = 'btn';
+                    save.href = resultUrl;
+                    save.download = name;
+                    save.innerHTML = '<svg class="ico"><use href="#i-save"/></svg>Save ' + ( ext === 'mp4' ? 'video' : 'image' );
+                    row.append( save );
+                    if ( canShare ) {
+                        share.className = 'btn ghost';
+                        share.innerHTML = '<svg class="ico"><use href="#i-share"/></svg>Share';
+                        row.append( share );
+                    } else {
+                        save.classList.add( 'wide' );
+                    }
                 }
                 const mb = ( blob.size / 1048576 ).toFixed( 1 );
                 const note = document.createElement( 'p' );
