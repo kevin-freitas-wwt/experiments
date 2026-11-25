@@ -1511,6 +1511,13 @@
                 <label for="micSel">Microphone</label>
                 <select class="select" id="micSel"></select>
             </div>
+            <div class="row">
+                <span id="l-geo">Add location to recordings</span>
+                <div class="seg" role="group" aria-labelledby="l-geo" data-setting="geo">
+                    <button data-value="0">Off</button><button data-value="1">On</button>
+                </div>
+            </div>
+            <p class="note">Location is written into the video file's details, so anyone you send the file to can see where it was recorded.</p>
             <p class="note" id="camNote" aria-live="polite"></p>
             <p class="note">Recordings contain the camera and sound only, never the script. Mirroring changes the preview, not the video file.</p>
 
@@ -1751,6 +1758,7 @@
             eyeW: 40,
             flip: "0",
             focus: "1",
+            geo: "0",
             lh: 1.5,
             line: 38,
             mic: "1",
@@ -2234,7 +2242,7 @@
 
         const R = { counting: 0, drag: null, dragging: false, hideTimer: 0, last: 0, lineH: 0, max: 1, playing: false, pos: 0, pxWord: 1, raf: 0, wake: null, words: 0 };
         Object.assign( R, { cams: [], chunks: [], facing: "user", hasAudio: false, mics: [], rec: null, recStart: 0, recTimer: 0, stream: null, wantRec: false } );
-        Object.assign( R, { cueIdx: 0, cues: [], elapsed: 0, hold: 0, mult: 1, pending: false, pinch: null, ptrs: new Map(), recovered: null, reviewFile: null, run: false, saved: false, secs: [], v: 0 } );
+        Object.assign( R, { geoPromise: null, reviewText: "", cueIdx: 0, cues: [], elapsed: 0, hold: 0, mult: 1, pending: false, pinch: null, ptrs: new Map(), recovered: null, reviewFile: null, run: false, saved: false, secs: [], v: 0 } );
 
         function layout() {
             if ( reader.hidden ) {
@@ -2646,6 +2654,7 @@
 
         const HOOKS = {
             cam: () => S.cam === "1" ? startCamera() : stopCamera(),
+            geo: () => S.geo === "1" && getGeo().then( ( g ) => toast( g ? "Location will be added to recordings." : "Location is blocked or unavailable." ) ),
             mic: () => R.stream && !R.rec && startCamera(),
             res: () => R.stream && !R.rec && startCamera()
         };
@@ -2803,6 +2812,125 @@
             HOOKS.cam();
         }
 
+        function getGeo() {
+            return new Promise( ( resolve ) => {
+                if ( !navigator.geolocation ) {
+                    resolve( null );
+                    return;
+                }
+                navigator.geolocation.getCurrentPosition(
+                    ( pos ) => resolve( { alt: pos.coords.altitude, lat: pos.coords.latitude, lon: pos.coords.longitude } ),
+                    () => resolve( null ),
+                    { maximumAge: 300000, timeout: 10000 }
+                );
+            } );
+        }
+
+        function u32( n ) {
+            const b = new Uint8Array( 4 );
+            new DataView( b.buffer ).setUint32( 0, n );
+            return b;
+        }
+
+        function join( ...parts ) {
+            const out = new Uint8Array( parts.reduce( ( n, p ) => n + p.length, 0 ) );
+            let o = 0;
+            parts.forEach( ( p ) => {
+                out.set( p, o );
+                o += p.length;
+            } );
+            return out;
+        }
+
+        function mp4Box( type, ...parts ) {
+            const body = join( ...parts );
+            const head = new Uint8Array( 8 );
+            new DataView( head.buffer ).setUint32( 0, 8 + body.length );
+            for ( let i = 0; i < 4; i++ ) {
+                head[ 4 + i ] = type.charCodeAt( i );
+            }
+            return join( head, body );
+        }
+
+        function iso6709( g ) {
+            const lat = ( g.lat < 0 ? "-" : "+" ) + Math.abs( g.lat ).toFixed( 4 ).padStart( 7, "0" );
+            const lon = ( g.lon < 0 ? "-" : "+" ) + Math.abs( g.lon ).toFixed( 4 ).padStart( 8, "0" );
+            const alt = typeof g.alt === "number" ? ( g.alt < 0 ? "-" : "+" ) + Math.abs( g.alt ).toFixed( 3 ).padStart( 7, "0" ) : "";
+            return lat + lon + alt + "/";
+        }
+
+        function localIso( ms ) {
+            const d = new Date( ms );
+            const pad = ( n ) => String( n ).padStart( 2, "0" );
+            const off = -d.getTimezoneOffset();
+            return d.getFullYear() + "-" + pad( d.getMonth() + 1 ) + "-" + pad( d.getDate() ) + "T" + pad( d.getHours() ) + ":" + pad( d.getMinutes() ) + ":" + pad( d.getSeconds() )
+                + ( off < 0 ? "-" : "+" ) + pad( Math.floor( Math.abs( off ) / 60 ) ) + pad( Math.abs( off ) % 60 );
+        }
+
+        async function tagMp4( blob, info ) {
+            if ( !blob.type.includes( "mp4" ) || !( info.start || info.geo ) ) {
+                return blob;
+            }
+            try {
+                const head = new Uint8Array( await blob.slice( 0, 262144 ).arrayBuffer() );
+                const dv = new DataView( head.buffer );
+                const find = ( from, to, type ) => {
+                    for ( let o = from; o + 8 <= to; ) {
+                        const size = dv.getUint32( o );
+                        if ( size < 8 ) {
+                            return null;
+                        }
+                        if ( String.fromCharCode( head[ o + 4 ], head[ o + 5 ], head[ o + 6 ], head[ o + 7 ] ) === type ) {
+                            return { at: o, size };
+                        }
+                        o += size;
+                    }
+                    return null;
+                };
+                const moov = find( 0, head.length, "moov" );
+                if ( !moov || moov.at + moov.size > head.length || !find( moov.at + 8, moov.at + moov.size, "mvex" ) ) {
+                    return blob;
+                }
+                const mvhd = find( moov.at + 8, moov.at + moov.size, "mvhd" );
+                if ( mvhd && info.start ) {
+                    const secs = Math.round( info.start / 1000 ) + 2082844800;
+                    const v = mvhd.at + 8;
+                    if ( head[ v ] === 0 ) {
+                        dv.setUint32( v + 4, secs );
+                        dv.setUint32( v + 8, secs );
+                    } else {
+                        dv.setBigUint64( v + 4, BigInt( secs ) );
+                        dv.setBigUint64( v + 12, BigInt( secs ) );
+                    }
+                }
+                const text = new TextEncoder();
+                const items = [];
+                if ( info.geo ) {
+                    items.push( [ "com.apple.quicktime.location.ISO6709", iso6709( info.geo ) ] );
+                }
+                if ( info.start ) {
+                    items.push( [ "com.apple.quicktime.creationdate", localIso( info.start ) ] );
+                }
+                const keys = mp4Box( "keys", u32( 0 ), u32( items.length ), ...items.map( ( [ k ] ) => join( u32( 8 + k.length ), text.encode( "mdta" ), text.encode( k ) ) ) );
+                const ilst = mp4Box( "ilst", ...items.map( ( [ , v ], i ) => mp4Box( String.fromCharCode( 0, 0, 0, i + 1 ), mp4Box( "data", u32( 1 ), u32( 0 ), text.encode( v ) ) ) ) );
+                const meta = mp4Box( "meta", u32( 0 ), mp4Box( "hdlr", u32( 0 ), u32( 0 ), text.encode( "mdta" ), new Uint8Array( 13 ) ), keys, ilst );
+                let extra = meta;
+                if ( info.geo ) {
+                    const t = text.encode( iso6709( info.geo ) );
+                    const hdr = new Uint8Array( 4 );
+                    new DataView( hdr.buffer ).setUint16( 0, t.length );
+                    new DataView( hdr.buffer ).setUint16( 2, 0x15C7 );
+                    extra = join( mp4Box( "udta", mp4Box( "\u00a9xyz", hdr, t ) ), meta );
+                }
+                const end = moov.at + moov.size;
+                const newHead = join( head.subarray( 0, end ), extra );
+                new DataView( newHead.buffer ).setUint32( moov.at, moov.size + extra.length );
+                return new Blob( [ newHead, blob.slice( end ) ], { type: blob.type } );
+            } catch ( e ) {
+                return blob;
+            }
+        }
+
         function pickMime() {
             return [ "video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4;codecs=avc1,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm" ]
                 .find( ( t ) => MediaRecorder.isTypeSupported( t ) ) || "";
@@ -2825,7 +2953,8 @@
                 toast( "Replacing your last unsaved recording." );
             }
             R.chunks = [];
-            idbStart( { ms: 0, title, type: ( rec.mimeType || mime ).includes( "mp4" ) ? "video/mp4" : "video/webm" } );
+            R.geoPromise = S.geo === "1" ? getGeo() : Promise.resolve( null );
+            idbStart( { ms: 0, start: Date.now(), title, type: ( rec.mimeType || mime ).includes( "mp4" ) ? "video/mp4" : "video/webm" } );
             rec.ondataavailable = ( e ) => {
                 if ( e.data.size ) {
                     R.chunks.push( e.data );
@@ -2833,8 +2962,9 @@
                 }
             };
             rec.onerror = () => toast( "Recording stopped because of an error." );
-            rec.onstop = () => {
-                const ms = Date.now() - R.recStart;
+            rec.onstop = async () => {
+                const start = R.recStart;
+                const ms = Date.now() - start;
                 const isMp4 = ( rec.mimeType || mime ).includes( "mp4" );
                 const blob = new Blob( R.chunks, { type: isMp4 ? "video/mp4" : "video/webm" } );
                 clearInterval( R.recTimer );
@@ -2843,10 +2973,11 @@
                 reader.dataset.rec = "0";
                 applySettings();
                 if ( blob.size ) {
+                    const geo = await R.geoPromise;
                     R.pending = true;
-                    idbMeta( { ms, title, type: blob.type } );
+                    idbMeta( { geo, label: scriptLabel( current() ), ms, start, title, type: blob.type } );
                     pause();
-                    showReview( blob, ms, title );
+                    showReview( await tagMp4( blob, { geo, start } ), ms, title, start, scriptLabel( current() ) );
                 } else {
                     toast( "Nothing was recorded." );
                 }
@@ -2974,11 +3105,12 @@
             return text.toLowerCase().replace( /[^a-z0-9]+/g, "-" ).replace( /^-|-$/g, "" ) || "recording";
         }
 
-        function showReview( blob, ms, title ) {
+        function showReview( blob, ms, title, start, label ) {
             const ext = blob.type.includes( "mp4" ) ? "mp4" : "webm";
             const name = ( title || slug( scriptLabel( current() ) ) ) + "-" + stampNow() + "." + ext;
             R.saved = false;
-            R.reviewFile = new File( [ blob ], name, { type: blob.type } );
+            R.reviewFile = new File( [ blob ], name, { lastModified: start || Date.now(), type: blob.type } );
+            R.reviewText = ( label || "Recording" ) + ", " + clock( ms / 1000 ) + ". Recorded with Lectern.";
             URL.revokeObjectURL( reviewUrl );
             reviewUrl = URL.createObjectURL( blob );
             reviewVideo.src = reviewUrl;
@@ -3014,15 +3146,16 @@
             $( "#discardRec" ).textContent = "Done";
         } );
         $( "#shareRec" ).addEventListener( "click", () => {
-            navigator.share( { files: [ R.reviewFile ], title: R.reviewFile.name } ).then( () => {
+            navigator.share( { files: [ R.reviewFile ], text: R.reviewText, title: R.reviewFile.name } ).then( () => {
                 R.saved = true;
                 $( "#discardRec" ).textContent = "Done";
             } ).catch( () => {} );
         } );
-        $( "#recoverOpen" ).addEventListener( "click", () => {
+        $( "#recoverOpen" ).addEventListener( "click", async () => {
             if ( R.recovered ) {
                 const { chunks, meta } = R.recovered;
-                showReview( new Blob( chunks, { type: meta.type } ), meta.ms || chunks.length * 1000, meta.title );
+                const blob = await tagMp4( new Blob( chunks, { type: meta.type } ), meta );
+                showReview( blob, meta.ms || chunks.length * 1000, meta.title, meta.start, meta.label );
             }
         } );
         $( "#recoverDelete" ).addEventListener( "click", () => {
