@@ -1187,7 +1187,6 @@
                 <h2>Map style</h2>
                 <div class="seg" id="theme" role="radiogroup" aria-label="Map style"></div>
                 <div class="row"><span id="l-labels">Place names</span><button class="switch" id="labels-sw" type="button" role="switch" aria-checked="true" aria-labelledby="l-labels"></button></div>
-                <div class="row"><span id="l-stack">Stack frames</span><button class="switch" id="stack-sw" type="button" role="switch" aria-checked="false" aria-labelledby="l-stack"></button></div>
             </section>
 
             <section class="group" aria-label="Share">
@@ -1338,7 +1337,7 @@ mediabunny/dist/modules/src/index.js:
 
             function persist() {
                 try {
-                    localStorage.setItem( 'squall', JSON.stringify( { alerts: state.alerts, fps: state.fps, home: state.home, hours: state.hours, labels: state.labels, last: lastView, opacity: state.opacity, start: state.start, stack: state.stack, theme: state.theme } ) );
+                    localStorage.setItem( 'squall', JSON.stringify( { alerts: state.alerts, fps: state.fps, home: state.home, hours: state.hours, labels: state.labels, last: lastView, opacity: state.opacity, start: state.start, theme: state.theme } ) );
                 } catch ( err ) {}
             }
 
@@ -1375,7 +1374,6 @@ mediabunny/dist/modules/src/index.js:
                 opacity: num( param( 'o', 'opacity' ), num( saved.opacity, 75, 20, 100 ), 20, 100 ),
                 playing: true,
                 start: saved.start === 'home' ? 'home' : 'last',
-                stack: query.has( 'k' ) ? query.get( 'k' ) === '1' : !!saved.stack,
                 theme: THEMES.some( ( t ) => t[ 0 ] === query.get( 't' ) ) ? query.get( 't' ) : ( saved.theme || 'auto' )
             };
 
@@ -1452,18 +1450,6 @@ mediabunny/dist/modules/src/index.js:
             const baseLayer = () => tiles[ activeTiles ].base;
             const labelLayer = () => tiles[ activeTiles ].labels;
 
-            const STACK = 6;
-
-            function paintStack( ctx, list, x, y, w, h ) {
-                const last = list.length - 1;
-                list.forEach( ( bmp, i ) => {
-                    const back = last - i;
-                    ctx.globalAlpha = back ? .45 * ( 1 - ( back - 1 ) / STACK ) : 1;
-                    ctx.drawImage( bmp, x, y, w, h );
-                } );
-                ctx.globalAlpha = 1;
-            }
-
             const RadarLayer = L.Layer.extend( {
                 options: { pane: 'radar' },
                 onAdd: function() {
@@ -1482,15 +1468,14 @@ mediabunny/dist/modules/src/index.js:
                 getEvents: function() {
                     return { zoom: this._reset, viewreset: this._reset, zoomanim: this._animateZoom };
                 },
-                setBitmap: function( list, bounds ) {
-                    const bmp = list[ list.length - 1 ];
+                setBitmap: function( bmp, bounds ) {
                     this._bounds = bounds;
                     if ( this._el.width !== bmp.width || this._el.height !== bmp.height ) {
                         this._el.width = bmp.width;
                         this._el.height = bmp.height;
                     }
                     this._ctx.clearRect( 0, 0, bmp.width, bmp.height );
-                    paintStack( this._ctx, list, 0, 0, bmp.width, bmp.height );
+                    this._ctx.drawImage( bmp, 0, 0 );
                     if ( this._map ) { this._reset(); }
                 },
                 clear: function() {
@@ -1805,28 +1790,12 @@ mediabunny/dist/modules/src/index.js:
                 return null;
             }
 
-            function stackFor( set, i ) {
-                const bmp = bitmapFor( set, i );
-                if ( !bmp ) { return []; }
-                const list = [];
-                if ( state.stack ) {
-                    for ( let j = Math.max( 0, i - STACK ); j < i; j++ ) {
-                        const prev = frames[ j ] && set.bmps.get( frames[ j ].ts );
-                        if ( prev && prev !== list[ list.length - 1 ] && prev !== bmp ) { list.push( prev ); }
-                    }
-                }
-                list.push( bmp );
-                return list;
-            }
-
-            const sameList = ( a, b ) => !!a && a.length === b.length && a.every( ( v, i ) => v === b[ i ] );
-
             function paintFrame() {
                 sets.forEach( ( set ) => {
-                    const list = stackFor( set, state.index );
-                    if ( list.length && !sameList( set.shown, list ) ) {
-                        set.layer.setBitmap( list, set.bounds );
-                        set.shown = list;
+                    const bmp = bitmapFor( set, state.index );
+                    if ( bmp && bmp !== set.shown ) {
+                        set.layer.setBitmap( bmp, set.bounds );
+                        set.shown = bmp;
                         $( 'loader' ).hidden = true;
                     }
                 } );
@@ -2013,7 +1982,6 @@ mediabunny/dist/modules/src/index.js:
                 if ( state.theme !== 'auto' ) { p.set( 't', state.theme ); }
                 if ( !state.labels ) { p.set( 'n', '0' ); }
                 if ( state.mode !== 'fwd' ) { p.set( 'm', state.mode === 'rev' ? 'r' : 'b' ); }
-                if ( state.stack ) { p.set( 'k', '1' ); }
                 return location.href.split( /[?#]/ )[ 0 ] + '?' + p.toString();
             }
 
@@ -2192,8 +2160,8 @@ mediabunny/dist/modules/src/index.js:
                     g.clearRect( 0, 0, cw, ch );
                     g.setTransform( kx, 0, 0, ky, 0, 0 );
                     rects.forEach( ( r ) => {
-                        const list = stackFor( r.set, i );
-                        if ( list.length ) { paintStack( g, list, r.nw.x, r.nw.y, r.se.x - r.nw.x, r.se.y - r.nw.y ); }
+                        const bmp = bitmapFor( r.set, i );
+                        if ( bmp ) { g.drawImage( bmp, r.nw.x, r.nw.y, r.se.x - r.nw.x, r.se.y - r.nw.y ); }
                     } );
                     c.setTransform( 1, 0, 0, 1, 0, 0 );
                     c.globalAlpha = state.opacity / 100;
@@ -2782,13 +2750,6 @@ mediabunny/dist/modules/src/index.js:
                 }
             }
 
-            /* Frame stacking */
-
-            function repaintAll() {
-                sets.forEach( ( set ) => { set.shown = null; } );
-                paintFrame();
-            }
-
             /* Home and alerts */
 
             const ALERT_DBZ = 30;
@@ -2934,7 +2895,6 @@ mediabunny/dist/modules/src/index.js:
             bindSwitch( 'live-sw', () => state.live, ( on ) => setLive( on ) );
             const startMark = seg( 'start', [ [ 'home', 'Home' ], [ 'last', 'Last view' ] ], state.start, ( v ) => { state.start = v; persist(); } );
             const syncAlertsSw = bindSwitch( 'alerts-sw', () => state.alerts, ( on ) => { setAlerts( on ); } );
-            bindSwitch( 'stack-sw', () => state.stack, ( on ) => { state.stack = on; persist(); syncUrl(); repaintAll(); } );
             $( 'home-set' ).addEventListener( 'click', () => {
                 if ( fcPoint ) { setHome( fcPoint ); return; }
                 if ( !navigator.geolocation ) { toast( 'Location is not available in this browser' ); return; }
