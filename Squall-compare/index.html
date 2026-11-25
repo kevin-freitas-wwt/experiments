@@ -315,7 +315,7 @@
             const CITY = { lat: 48.4284, lng: -123.3656, name: 'Victoria' };
             const AX = Math.cos( CITY.lat * Math.PI / 180 );
             const FRAMES = 9;
-            const FPS = 1.6;
+            const RATE = 390000;
             const $ = ( id ) => document.getElementById( id );
             const clamp = ( v, lo, hi ) => Math.min( hi, Math.max( lo, v ) );
 
@@ -349,7 +349,7 @@
             const RADAR = ramps.Radar;
             const rampAt = ( ramp, dbz ) => ramp[ Math.round( clamp( ( dbz - 5 ) / 70, 0, 1 ) * 255 ) ];
 
-            const state = { blend: true, cx: 0, cy: 0, floor: 5, k: 0, playing: true, ramp: 'Radar', s: 5 };
+            const state = { blend: true, cx: 0, cy: 0, floor: 5, playing: true, ramp: 'Radar', s: 5, tm: 0, vel: [ 0, 0 ] };
             let frames = [];
             let dirty = true;
 
@@ -399,7 +399,7 @@
                         }
                         grid[ i ] = v;
                     }
-                    return { bmp: bmp, bytes: blob.size, grid: grid, paths: null, shift: [ 0, 0 ], ts: ts };
+                    return { bmp: bmp, bytes: blob.size, grid: grid, paths: null, ts: ts };
                 };
                 const out = [];
                 for ( let i = 0; i < picked.length; i += 3 ) {
@@ -432,6 +432,19 @@
                 const by = Math.floor( bi / n );
                 const peak = ( lo, mid, hi ) => { const d = lo - 2 * mid + hi; return d > 0 ? .5 * ( lo - hi ) / d : 0; };
                 return [ bx - m + ( bx > 0 && bx < n - 1 ? peak( err[ by * n + bx - 1 ], best, err[ by * n + bx + 1 ] ) : 0 ), by - m + ( by > 0 && by < n - 1 ? peak( err[ ( by - 1 ) * n + bx ], best, err[ ( by + 1 ) * n + bx ] ) : 0 ) ];
+            }
+
+            function estimateVelocity() {
+                const found = [];
+                const add = ( a, b, m ) => {
+                    const min = ( frames[ b ].ts - frames[ a ].ts ) / 60000;
+                    const sh = motion( frames[ b ].grid, frames[ a ].grid, m );
+                    found.push( [ sh[ 0 ] / min / 60000, sh[ 1 ] / min / 60000 ] );
+                };
+                for ( let i = 0; i < frames.length - 1; i++ ) { add( i, i + 1, 7 ); }
+                for ( let i = 0; i + 4 < frames.length; i += 2 ) { add( i, i + 4, 15 ); }
+                const mid = ( list ) => list.slice().sort( ( a, b ) => a - b )[ Math.floor( list.length / 2 ) ];
+                return [ mid( found.map( ( f ) => f[ 0 ] ) ), mid( found.map( ( f ) => f[ 1 ] ) ) ];
             }
 
             function buildPaths( frame ) {
@@ -680,7 +693,7 @@
                 } );
             }
 
-            function drawShader( v, i, t ) {
+            function drawShader( v, i, j, t, span ) {
                 const gl = gpu.gl;
                 const u = gpu.u;
                 if ( rampName !== state.ramp ) {
@@ -693,7 +706,6 @@
                 gl.viewport( 0, 0, v.base.width, v.base.height );
                 gl.clearColor( 0, 0, 0, 0 );
                 gl.clear( gl.COLOR_BUFFER_BIT );
-                const j = Math.min( frames.length - 1, i + 1 );
                 gl.activeTexture( gl.TEXTURE0 );
                 gl.bindTexture( gl.TEXTURE_2D, frames[ i ].tex );
                 gl.activeTexture( gl.TEXTURE1 );
@@ -702,7 +714,7 @@
                 gl.bindTexture( gl.TEXTURE_2D, gpu.ramp );
                 gl.uniform2f( u.uRes, v.base.width, v.base.height );
                 gl.uniform2f( u.uCenter, state.cx, state.cy );
-                gl.uniform2f( u.uShift, frames[ i ].shift[ 0 ], frames[ i ].shift[ 1 ] );
+                gl.uniform2f( u.uShift, state.vel[ 0 ] * span, state.vel[ 1 ] * span );
                 gl.uniform1f( u.uScale, state.s * sizes.dpr );
                 gl.uniform1f( u.uT, t );
                 gl.uniform1f( u.uMin, state.floor );
@@ -727,22 +739,25 @@
                 const dt = Math.min( .1, ( now - last ) / 1000 );
                 last = now;
                 if ( frames.length ) {
+                    const first = frames[ 0 ].ts;
+                    const end = frames[ frames.length - 1 ].ts;
                     if ( state.playing ) {
-                        state.k += dt * FPS;
-                        if ( state.k >= frames.length - 1 + .6 ) { state.k = 0; }
+                        state.tm += dt * RATE;
+                        if ( state.tm > end + 90000 ) { state.tm = first; }
                         dirty = true;
                     }
                     if ( dirty ) {
-                        const top = frames.length - 1;
-                        const kk = Math.min( state.k, top );
-                        const i = Math.min( top - 1, Math.floor( kk ) );
-                        const near = Math.round( Math.min( state.k, top ) );
-                        const t = state.blend ? clamp( state.k - i, 0, 1 ) : 0;
+                        const tm = clamp( state.tm, first, end );
+                        let i = 0;
+                        while ( i < frames.length - 2 && frames[ i + 1 ].ts <= tm ) { i++; }
+                        const span = frames[ i + 1 ].ts - frames[ i ].ts;
+                        const into = clamp( ( tm - frames[ i ].ts ) / span, 0, 1 );
+                        const near = into > .5 ? i + 1 : i;
                         drawRaster( views[ 0 ], frames[ near ] );
                         drawVector( views[ 1 ], frames[ near ] );
-                        if ( gpu ) { drawShader( views[ 2 ], i, t ); }
+                        if ( gpu ) { state.blend ? drawShader( views[ 2 ], i, i + 1, into, span ) : drawShader( views[ 2 ], near, near, 0, span ); }
                         views.forEach( drawOver );
-                        $( 'clock' ).textContent = fmt.format( new Date( frames[ near ].ts ) );
+                        $( 'clock' ).textContent = fmt.format( new Date( state.blend ? tm : frames[ near ].ts ) );
                         if ( near !== shownFrame ) { shownFrame = near; stats( near ); }
                         dirty = false;
                     }
@@ -752,6 +767,7 @@
 
             /* Input */
 
+            window.squallCompare = { state: state };
             let drag = null;
             const pointers = new Map();
 
@@ -828,7 +844,8 @@
                     gpu = initGl();
                     fit();
                     frames = await loadFrames();
-                    for ( let i = 0; i < frames.length - 1; i++ ) { frames[ i ].shift = motion( frames[ i + 1 ].grid, frames[ i ].grid, 7 ); }
+                    state.vel = estimateVelocity();
+                    state.tm = frames[ 0 ].ts;
                     if ( gpu ) { gpuFrames(); }
                     $( 'status' ).textContent = gpu ? '' : 'This browser has no WebGL, so the shader view is blank.';
                     document.body.dataset.ready = '';
