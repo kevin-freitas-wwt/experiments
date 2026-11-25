@@ -78,6 +78,7 @@
             background: var(--bg);
             height: 100%;
             margin: 0;
+            min-height: 100dvh;
             overflow: hidden;
             overscroll-behavior: none;
         }
@@ -117,12 +118,13 @@
 
         #map {
             background: var(--bg);
+            bottom: 0;
             cursor: grab;
             font: inherit;
-            height: 100%;
-            inset: 0;
+            left: 0;
             position: fixed;
-            width: 100%;
+            right: 0;
+            top: 0;
             z-index: 0;
         }
 
@@ -148,18 +150,39 @@
             box-shadow: 0 8px 28px rgba(0, 0, 0, .18);
         }
 
+        .stack {
+            align-items: flex-start;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            left: calc(12px + env(safe-area-inset-left));
+            max-width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
+            position: fixed;
+            top: calc(12px + env(safe-area-inset-top));
+            z-index: 500;
+        }
+
         .chip {
             border-radius: 16px;
+            box-sizing: border-box;
+            padding: 10px 14px 12px 12px;
+            transition: width .25s ease;
+            width: 190px;
+        }
+
+        .chip[data-paused] {
+            width: min(290px, calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+        }
+
+        .chip-main {
+            background: none;
+            border: 0;
             column-gap: 10px;
             display: grid;
             grid-template-columns: auto 1fr;
-            left: calc(12px + env(safe-area-inset-left));
-            min-width: 168px;
-            padding: 10px 14px 12px 12px;
-            position: fixed;
+            padding: 0;
             text-align: left;
-            top: calc(12px + env(safe-area-inset-top));
-            z-index: 500;
+            width: 100%;
         }
 
         .chip-icon {
@@ -226,10 +249,14 @@
         .chip-bar {
             background: var(--hair);
             border-radius: 2px;
-            grid-column: 1 / -1;
+            display: block;
             height: 3px;
             margin-top: 10px;
             overflow: hidden;
+        }
+
+        .chip[data-paused] .chip-bar {
+            display: none;
         }
 
         .chip-bar span {
@@ -243,6 +270,55 @@
 
         .chip-bar[data-loading] span {
             opacity: .55;
+        }
+
+        .chip-scrub {
+            display: grid;
+            grid-template-rows: 0fr;
+            transition: grid-template-rows .25s ease;
+        }
+
+        .chip[data-paused] .chip-scrub {
+            grid-template-rows: 1fr;
+        }
+
+        .chip-scrub > div {
+            min-height: 0;
+            overflow: hidden;
+            visibility: hidden;
+        }
+
+        .chip[data-paused] .chip-scrub > div {
+            visibility: visible;
+        }
+
+        .scrub-row {
+            align-items: center;
+            display: flex;
+            gap: 2px;
+            margin: 6px -8px 0;
+        }
+
+        .scrub-row .icon-btn {
+            flex: none;
+            height: 38px;
+            width: 38px;
+        }
+
+        .scrub-row input {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .scrub-row + .span {
+            margin-top: -4px;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .chip,
+            .chip-scrub {
+                transition: none;
+            }
         }
 
         .key {
@@ -513,34 +589,6 @@
             font-variant-numeric: tabular-nums;
         }
 
-        .transport {
-            align-items: center;
-            display: flex;
-            gap: 14px;
-            justify-content: center;
-        }
-
-        .play-btn {
-            align-items: center;
-            background: var(--fg);
-            border: 0;
-            border-radius: 50%;
-            color: var(--ink);
-            display: grid;
-            height: 56px;
-            place-items: center;
-            width: 56px;
-        }
-
-        .play-btn .i-play,
-        .play-btn[data-paused] .i-pause {
-            display: none;
-        }
-
-        .play-btn[data-paused] .i-play {
-            display: block;
-        }
-
         .span {
             color: var(--muted);
             display: flex;
@@ -703,11 +751,7 @@
             font-size: 13px;
             font-weight: 600;
             gap: 7px;
-            left: calc(12px + env(safe-area-inset-left));
             padding: 0;
-            position: fixed;
-            top: calc(104px + env(safe-area-inset-top));
-            z-index: 500;
         }
 
         .pill[hidden] {
@@ -1028,6 +1072,7 @@
         <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
         <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></symbol>
         <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3.5c3.2 4 5.5 6.8 5.5 10a5.5 5.5 0 0 1-11 0c0-3.2 2.3-6 5.5-10z"/></symbol>
+        <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s6.5-5.7 6.5-11a6.5 6.5 0 0 0-13 0c0 5.3 6.5 11 6.5 11z"/><circle cx="12" cy="10" r="2.3"/></symbol>
         <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10.5" r="1.5"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5"/></symbol>
         <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4M8 7.5L12 4l4 3.5M5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V12"/></symbol>
         <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/></symbol>
@@ -1036,17 +1081,30 @@
 
     <div id="map" tabindex="0" role="application" aria-label="Radar map of the United States. Drag to pan, pinch or scroll to zoom."></div>
 
-    <div class="pill glass" id="pill" hidden><button class="pill-open" id="pill-open" type="button"><svg class="ico"><use href="#i-drop"/></svg><span id="pill-text"></span></button><button class="pill-x" id="pill-x" type="button" aria-label="Remove rain spot"><svg class="ico"><use href="#i-close"/></svg></button></div>
-
-    <button class="chip glass" id="chip" type="button" aria-label="Pause loop" data-paused>
-        <span class="chip-icon">
-            <svg class="ico i-pause"><use href="#i-pause"/></svg>
-            <svg class="ico i-play"><use href="#i-play"/></svg>
-        </span>
-        <span class="chip-time"><span id="clock">--:--</span><small id="ampm"></small></span>
-        <span class="chip-date"><span id="date">Loading</span><i class="live" id="live" hidden title="Latest frame"></i></span>
-        <span class="chip-bar" id="barwrap"><span id="bar"></span></span>
-    </button>
+    <div class="stack">
+        <div class="chip glass" id="chip">
+            <button class="chip-main" id="chip-main" type="button" aria-label="Pause loop">
+                <span class="chip-icon">
+                    <svg class="ico i-pause"><use href="#i-pause"/></svg>
+                    <svg class="ico i-play"><use href="#i-play"/></svg>
+                </span>
+                <span class="chip-time"><span id="clock">--:--</span><small id="ampm"></small></span>
+                <span class="chip-date"><span id="date">Loading</span><i class="live" id="live" hidden title="Latest frame"></i></span>
+            </button>
+            <span class="chip-bar" id="barwrap"><span id="bar"></span></span>
+            <div class="chip-scrub">
+                <div>
+                    <div class="scrub-row">
+                        <button class="icon-btn" id="prev" type="button" aria-label="Previous frame"><svg class="ico"><use href="#i-prev"/></svg></button>
+                        <input type="range" id="scrub" min="0" max="0" value="0" aria-label="Frame">
+                        <button class="icon-btn" id="next" type="button" aria-label="Next frame"><svg class="ico"><use href="#i-next"/></svg></button>
+                    </div>
+                    <div class="span"><span id="scrub-a"></span><span id="scrub-b"></span></div>
+                </div>
+            </div>
+        </div>
+        <div class="pill glass" id="pill" hidden><button class="pill-open" id="pill-open" type="button"><svg class="ico"><use href="#i-drop"/></svg><span id="pill-text"></span></button><button class="pill-x" id="pill-x" type="button" aria-label="Remove rain spot"><svg class="ico"><use href="#i-close"/></svg></button></div>
+    </div>
 
     <button class="key glass" id="key" type="button" aria-expanded="false" aria-label="Color key. Radar reflectivity in dBZ. Press for details.">
         <span class="key-title">dBZ</span>
@@ -1080,29 +1138,17 @@
             <button class="icon-btn" id="close" type="button" aria-label="Close controls"><svg class="ico"><use href="#i-close"/></svg></button>
         </header>
         <div class="body">
-            <section class="group" aria-label="Playback">
-                <div class="transport">
-                    <button class="icon-btn" id="prev" type="button" aria-label="Previous frame"><svg class="ico"><use href="#i-prev"/></svg></button>
-                    <button class="play-btn" id="play" type="button" aria-label="Pause loop" data-paused>
-                        <svg class="ico i-pause"><use href="#i-pause"/></svg>
-                        <svg class="ico i-play"><use href="#i-play"/></svg>
-                    </button>
-                    <button class="icon-btn" id="next" type="button" aria-label="Next frame"><svg class="ico"><use href="#i-next"/></svg></button>
-                </div>
-                <input type="range" id="scrub" min="0" max="0" value="0" aria-label="Frame">
-                <div class="span"><span id="scrub-a"></span><span id="scrub-b"></span></div>
-                <div class="pair">
-                    <div class="row"><span id="l-rev">Play in reverse</span><button class="switch" id="rev" type="button" role="switch" aria-checked="false" aria-labelledby="l-rev"></button></div>
-                    <div class="row"><span id="l-bounce">Play as bounce</span><button class="switch" id="bounce" type="button" role="switch" aria-checked="false" aria-labelledby="l-bounce"></button></div>
+            <section class="group" aria-label="My location">
+                <div class="btns">
+                    <button class="btn wide" id="zloc" type="button"><svg class="ico"><use href="#i-locate"/></svg>Go to my location</button>
+                    <button class="btn" id="home-set" type="button"><svg class="ico"><use href="#i-pin"/></svg>Set home</button>
+                    <button class="btn" id="fc-btn" type="button"><svg class="ico"><use href="#i-drop"/></svg>Rain forecast</button>
                 </div>
             </section>
 
-            <section class="group" id="fc" aria-label="Rain at your location">
+            <section class="group" id="fc" aria-label="Rain forecast" hidden>
                 <h2 id="fc-title">Rain at your location</h2>
-                <div id="fc-empty">
-                    <p class="hint">See when rain starts or stops where you are, projected from how the echoes are moving.</p>
-                    <button class="btn" id="fc-btn" type="button" style="margin-top:12px;width:100%"><svg class="ico"><use href="#i-locate"/></svg>Use my location</button>
-                </div>
+                <div id="fc-empty" hidden></div>
                 <div id="fc-body" hidden>
                     <p class="fc-head" id="fc-head"></p>
                     <svg class="fc-chart" id="fc-chart" viewBox="0 0 320 132" role="img" aria-label="Projected rain intensity for the next hour"></svg>
@@ -1113,11 +1159,7 @@
             <section class="group" id="home-g" aria-label="Home and alerts">
                 <h2>Home and alerts</h2>
                 <p class="hint" id="home-v"></p>
-                <div class="btns">
-                    <button class="btn wide" id="home-here" type="button"><svg class="ico"><use href="#i-locate"/></svg>Use my location</button>
-                    <button class="btn wide" id="home-spot" type="button" hidden><svg class="ico"><use href="#i-drop"/></svg>Use chosen spot</button>
-                    <button class="btn ghost wide" id="home-clear" type="button" hidden>Clear home</button>
-                </div>
+                <button class="btn ghost wide" id="home-clear" type="button" hidden>Clear home</button>
                 <div class="row"><span id="l-start">Open on</span><div class="seg" id="start" role="radiogroup" aria-label="Where Squall opens"></div></div>
                 <div class="row"><span id="l-alerts">Alert me to incoming rain</span><button class="switch" id="alerts-sw" type="button" role="switch" aria-checked="false" aria-labelledby="l-alerts"></button></div>
                 <p class="hint" id="alerts-note"></p>
@@ -1125,9 +1167,12 @@
             </section>
 
             <section class="group" aria-label="Loop">
+                <div class="pair">
+                    <div class="row"><span id="l-rev">Play in reverse</span><button class="switch" id="rev" type="button" role="switch" aria-checked="false" aria-labelledby="l-rev"></button></div>
+                    <div class="row"><span id="l-bounce">Play as bounce</span><button class="switch" id="bounce" type="button" role="switch" aria-checked="false" aria-labelledby="l-bounce"></button></div>
+                </div>
                 <h2>Loop length</h2>
                 <div class="seg" id="hours" role="radiogroup" aria-label="Loop length in hours"></div>
-                <p class="hint">NOAA serves about the last 6 hours. Frames you load stay on this device for up to 8 hours, so longer loops fill in over time.</p>
                 <div class="row"><label for="speed">Speed</label><span class="val" id="speed-v"></span></div>
                 <input type="range" id="speed" min="1" max="30" step="1">
                 <div class="row"><label for="opacity">Radar opacity</label><span class="val" id="opacity-v"></span></div>
@@ -1148,15 +1193,6 @@
                 <div class="row"><span id="l-labels">Place names</span><button class="switch" id="labels-sw" type="button" role="switch" aria-checked="true" aria-labelledby="l-labels"></button></div>
                 <div class="row"><span id="l-streak">Wind-stretched view</span><button class="switch" id="streak-sw" type="button" role="switch" aria-checked="false" aria-labelledby="l-streak"></button></div>
                 <p class="hint">Smears echoes back along their path so you can see where the rain is heading. Uses the motion at the center of the view.</p>
-                <div class="row">
-                    <span>View</span>
-                    <div class="stepper">
-                        <button class="icon-btn" id="zout" type="button" aria-label="Zoom out"><svg class="ico"><use href="#i-minus"/></svg></button>
-                        <button class="icon-btn" id="zin" type="button" aria-label="Zoom in"><svg class="ico"><use href="#i-plus"/></svg></button>
-                        <button class="icon-btn" id="zloc" type="button" aria-label="Center on my location"><svg class="ico"><use href="#i-locate"/></svg></button>
-                        <button class="icon-btn" id="zfit" type="button" aria-label="Fit radar coverage"><svg class="ico"><use href="#i-fit"/></svg></button>
-                    </div>
-                </div>
             </section>
 
             <section class="group" aria-label="Share">
@@ -1862,10 +1898,8 @@ mediabunny/dist/modules/src/index.js:
 
             function setPlaying( on ) {
                 state.playing = on;
-                [ $( 'chip' ), $( 'play' ) ].forEach( ( el ) => {
-                    el.toggleAttribute( 'data-paused', !on );
-                    el.setAttribute( 'aria-label', on ? 'Pause loop' : 'Play loop' );
-                } );
+                $( 'chip' ).toggleAttribute( 'data-paused', !on );
+                $( 'chip-main' ).setAttribute( 'aria-label', on ? 'Pause loop' : 'Play loop' );
                 schedule();
             }
 
@@ -2726,7 +2760,7 @@ mediabunny/dist/modules/src/index.js:
 
             function syncHome() {
                 $( 'home-v' ).textContent = homeNote();
-                $( 'home-spot' ).hidden = !fcPoint;
+                $( 'fc' ).hidden = !fcPoint;
                 $( 'home-clear' ).hidden = !state.home;
                 $( 'start' ).closest( '.row' ).hidden = !state.home;
                 $( 'alerts-test' ).hidden = !state.alerts;
@@ -2803,8 +2837,7 @@ mediabunny/dist/modules/src/index.js:
                 $( 'key' ).setAttribute( 'aria-expanded', String( open ) );
             } );
 
-            $( 'chip' ).addEventListener( 'click', togglePlay );
-            $( 'play' ).addEventListener( 'click', togglePlay );
+            $( 'chip-main' ).addEventListener( 'click', togglePlay );
             $( 'prev' ).addEventListener( 'click', () => { setPlaying( false ); step( -1 ); } );
             $( 'next' ).addEventListener( 'click', () => { setPlaying( false ); step( 1 ); } );
             $( 'scrub' ).addEventListener( 'input', ( e ) => {
@@ -2829,7 +2862,8 @@ mediabunny/dist/modules/src/index.js:
             const startMark = seg( 'start', [ [ 'home', 'Home' ], [ 'last', 'Last view' ] ], state.start, ( v ) => { state.start = v; persist(); } );
             const syncAlertsSw = bindSwitch( 'alerts-sw', () => state.alerts, ( on ) => { setAlerts( on ); } );
             bindSwitch( 'streak-sw', () => state.streak, ( on ) => { state.streak = on; persist(); syncUrl(); updateStreak(); } );
-            $( 'home-here' ).addEventListener( 'click', () => {
+            $( 'home-set' ).addEventListener( 'click', () => {
+                if ( fcPoint ) { setHome( fcPoint ); return; }
                 if ( !navigator.geolocation ) { toast( 'Location is not available in this browser' ); return; }
                 navigator.geolocation.getCurrentPosition( ( pos ) => {
                     const ll = L.latLng( pos.coords.latitude, pos.coords.longitude );
@@ -2837,7 +2871,6 @@ mediabunny/dist/modules/src/index.js:
                     setHome( ll );
                 }, () => toast( 'Could not find your location' ), { maximumAge: 60000, timeout: 10000 } );
             } );
-            $( 'home-spot' ).addEventListener( 'click', () => { if ( fcPoint ) { setHome( fcPoint ); } } );
             $( 'home-clear' ).addEventListener( 'click', clearHome );
             $( 'alerts-test' ).addEventListener( 'click', async () => {
                 const ok = await notify( 'Rain heading your way', 'This is a test alert from Squall.' );
@@ -2868,8 +2901,6 @@ mediabunny/dist/modules/src/index.js:
                 loadLoop();
             } );
 
-            $( 'zin' ).addEventListener( 'click', () => map.zoomIn() );
-            $( 'zout' ).addEventListener( 'click', () => map.zoomOut() );
             $( 'zloc' ).addEventListener( 'click', () => locate() );
             $( 'fc-btn' ).addEventListener( 'click', () => locate( true ) );
             $( 'pill-x' ).addEventListener( 'click', clearSpot );
@@ -2877,7 +2908,6 @@ mediabunny/dist/modules/src/index.js:
                 openPanel( true );
                 setTimeout( () => $( 'fc' ).scrollIntoView( { behavior: 'smooth', block: 'start' } ), 60 );
             } );
-            $( 'zfit' ).addEventListener( 'click', () => map.setView( boundsOf( HOME ).getCenter(), fitRegion() ) );
 
             $( 'export' ).addEventListener( 'click', exportVideo );
             $( 'image' ).addEventListener( 'click', saveImage );
@@ -2930,6 +2960,8 @@ mediabunny/dist/modules/src/index.js:
             } );
             map.on( 'moveend', autoRegion );
             map.on( 'moveend', queueStreak );
+            if ( window.visualViewport ) { visualViewport.addEventListener( 'resize', () => map.invalidateSize( { pan: false } ) ); }
+            addEventListener( 'orientationchange', () => setTimeout( () => map.invalidateSize( { pan: false } ), 250 ) );
             let tapTimer = 0;
             let lastTap = null;
             map.on( 'click', ( e ) => {
