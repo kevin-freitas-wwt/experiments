@@ -234,10 +234,19 @@
         }
 
         .list {
+            flex: 1;
             list-style: none;
             margin: 0;
+            min-height: 0;
             overflow: auto;
             padding: 0 .5rem 1rem;
+        }
+
+        .backup {
+            border-top: 1px solid var(--line);
+            display: grid;
+            gap: .5rem;
+            padding: 1rem calc( 1rem + env(safe-area-inset-left) ) calc( 1rem + env(safe-area-inset-bottom) ) 1rem;
         }
 
         .list button {
@@ -533,8 +542,16 @@
 
         .remain {
             color: var(--muted);
+            display: grid;
             font-variant-numeric: tabular-nums;
             font-weight: 500;
+            line-height: 1.15;
+            text-align: right;
+        }
+
+        .remain small {
+            font-size: .75rem;
+            font-weight: 400;
         }
 
         .dock {
@@ -753,22 +770,26 @@
             background: var(--panel);
             border: 1px solid var(--line);
             border-radius: 10px;
-            bottom: calc( 110px + env(safe-area-inset-bottom) );
+            bottom: calc( 24px + env(safe-area-inset-bottom) );
             box-shadow: 0 6px 24px rgb(0 0 0 / .35);
             left: 50%;
             max-width: min( 90vw, 420px );
             opacity: 0;
             padding: .7rem 1rem;
             pointer-events: none;
-            position: absolute;
+            position: fixed;
             transform: translateX( -50% );
             transition: opacity .2s;
             width: max-content;
-            z-index: 7;
+            z-index: 30;
         }
 
         .toast[data-show="true"] {
             opacity: 1;
+        }
+
+        body[data-view="reader"] .toast {
+            bottom: calc( 110px + env(safe-area-inset-bottom) );
         }
 
         .select {
@@ -832,6 +853,160 @@
 
         a.btn {
             text-decoration: none;
+        }
+
+        .chip {
+            align-items: center;
+            background: var(--bg);
+            border: 1px solid var(--line);
+            border-radius: 999px;
+            cursor: pointer;
+            display: inline-flex;
+            justify-content: center;
+            min-height: 36px;
+            padding: 0 .85rem;
+        }
+
+        .chip:hover {
+            background: var(--panel-hi);
+        }
+
+        .chip[aria-pressed="true"] {
+            background: var(--panel-hi);
+            box-shadow: inset 0 -3px 0 var(--tally-hi);
+            font-weight: 700;
+        }
+
+        .presets {
+            display: grid;
+            gap: .5rem;
+            grid-template-columns: repeat( 2, 1fr );
+            margin-bottom: .5rem;
+        }
+
+        .presets .chip {
+            border-radius: 10px;
+            min-height: 44px;
+        }
+
+        .secs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .5rem;
+            margin-bottom: .75rem;
+        }
+
+        .tools {
+            align-items: center;
+            display: flex;
+            flex-wrap: wrap;
+            gap: .5rem;
+            margin-top: .75rem;
+        }
+
+        .target {
+            align-items: center;
+            display: flex;
+            gap: .5rem;
+            margin-left: auto;
+        }
+
+        .target input {
+            background: var(--bg);
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            min-height: 36px;
+            padding: 0 .6rem;
+            width: 5.5rem;
+        }
+
+        .hint {
+            color: var(--muted);
+            font-size: .9rem;
+            margin: .5rem 0 0;
+        }
+
+        .cue {
+            border: 1px solid currentColor;
+            border-radius: 999px;
+            color: var(--muted);
+            display: inline-block;
+            font-size: .38em;
+            font-weight: 500;
+            line-height: 1;
+            margin: 0 .6em;
+            padding: .35em .8em;
+            vertical-align: .4em;
+            white-space: nowrap;
+        }
+
+        .cue[data-kind="pause"] {
+            color: var(--tally-hi);
+        }
+
+        .text .sec {
+            color: var(--muted);
+            font-size: .6em;
+            font-weight: 700;
+            line-height: 1.3;
+            margin: 1.4em 0 .5em;
+        }
+
+        .text .sec:first-child {
+            margin-top: 0;
+        }
+
+        .text strong {
+            background: color-mix( in srgb, var(--tally-hi) 22%, transparent );
+            border-radius: .15em;
+            font-weight: 700;
+            padding: 0 .12em;
+        }
+
+        .hud {
+            background: rgb(0 0 0 / .65);
+            border-radius: 999px;
+            color: #ffffff;
+            font-variant-numeric: tabular-nums;
+            font-weight: 700;
+            left: 50%;
+            opacity: 0;
+            padding: .4rem 1rem;
+            pointer-events: none;
+            position: absolute;
+            top: 50%;
+            transform: translateX( -50% );
+            transition: opacity .15s;
+            z-index: 4;
+        }
+
+        .hud[data-show="true"] {
+            opacity: 1;
+        }
+
+        .rail {
+            background: var(--muted);
+            border-radius: 2px;
+            bottom: 30%;
+            display: none;
+            opacity: .45;
+            pointer-events: none;
+            position: absolute;
+            right: calc( 10px + env(safe-area-inset-right) );
+            top: 30%;
+            transition: opacity .25s;
+            width: 4px;
+            z-index: 2;
+        }
+
+        .reader[data-ui="hidden"] .rail {
+            opacity: 0;
+        }
+
+        @media (pointer: coarse) {
+            .rail {
+                display: block;
+            }
         }
 
         .seg button:disabled {
@@ -949,6 +1124,18 @@
         @media (hover: hover) and (pointer: fine) {
             .keys {
                 display: block;
+            }
+
+            .stage {
+                cursor: grab;
+            }
+
+            .reader[data-ui="hidden"] .stage {
+                cursor: none;
+            }
+
+            .stage[data-drag="true"] {
+                cursor: grabbing;
             }
         }
 
@@ -1091,11 +1278,30 @@
                     </button>
                 </div>
                 <ul class="list" id="list"></ul>
+                <div class="backup">
+                    <button class="btn" id="exportBackup">Export backup</button>
+                    <label class="btn" for="importBackup">Import backup</label>
+                    <input id="importBackup" type="file" accept="application/json,.json" hidden>
+                </div>
             </aside>
             <div class="scrim" id="scrim"></div>
 
             <section class="draft">
                 <input class="title-input" id="title" type="text" placeholder="Untitled script" aria-label="Script title" autocomplete="off">
+                <div class="tools" role="toolbar" aria-label="Script cues">
+                    <button class="chip" data-insert="[pause 2s]">Pause</button>
+                    <button class="chip" data-insert="[slow]">Slow</button>
+                    <button class="chip" data-insert="[fast]">Fast</button>
+                    <button class="chip" data-insert="[normal]">Normal speed</button>
+                    <button class="chip" data-insert="# " data-line="1">Section</button>
+                    <button class="chip" data-wrap="**">Emphasis</button>
+                    <span class="target">
+                        <label for="target">Target</label>
+                        <input id="target" inputmode="decimal" placeholder="m:ss" autocomplete="off">
+                        <button class="chip" id="fit">Fit speed</button>
+                    </span>
+                </div>
+                <p class="hint">Cues go anywhere in the text. A pause or speed change starts when its line reaches the marker. A line starting with # becomes a section.</p>
                 <div class="paper" id="paper">
                     <textarea class="script-input" id="script" aria-label="Script text" spellcheck="true"></textarea>
                     <div class="empty" id="empty" hidden>
@@ -1111,6 +1317,12 @@
                         </svg>
                         <p>Paste your script here, or open a text file.</p>
                     </div>
+                </div>
+                <div class="install" id="recover" hidden>
+                    <svg class="icon"><use href="#i-cam"/></svg>
+                    <span id="recoverText">Unsaved recording found.</span>
+                    <button class="btn" id="recoverOpen">Review</button>
+                    <button class="btn" id="recoverDelete">Delete</button>
                 </div>
                 <div class="install" id="install" hidden>
                     <svg class="icon"><use href="#i-share"/></svg>
@@ -1154,7 +1366,7 @@
                 <svg class="icon"><use href="#i-back"/></svg><span>Edit script</span>
             </button>
             <div class="r-tools">
-                <span class="remain" id="remain"></span>
+                <span class="remain" id="remain"><span id="left"></span><small id="pace"></small></span>
                 <button class="icon-btn" id="camFlip" aria-label="Switch camera" hidden>
                     <svg class="icon"><use href="#i-swap"/></svg>
                 </button>
@@ -1168,7 +1380,8 @@
         </header>
 
         <div class="rec-badge" role="timer" aria-label="Recording time"><span id="recTime">0:00</span></div>
-        <div class="toast" id="toast" role="status" data-show="false"></div>
+        <div class="hud" id="hud" aria-hidden="true" data-show="false"></div>
+        <div class="rail" aria-hidden="true"></div>
 
         <footer class="dock">
             <button class="icon-btn" id="restart" aria-label="Restart from the top">
@@ -1200,6 +1413,16 @@
                 </button>
             </div>
 
+            <h3>Preset</h3>
+            <div class="presets" id="presets" role="group" aria-label="Presets"></div>
+            <p class="note">Each preset remembers the changes you make while it's active.</p>
+            <button class="btn" id="resetPreset" hidden>Reset this preset</button>
+
+            <div id="secBox" hidden>
+                <h3>Sections</h3>
+                <div class="secs" id="secList"></div>
+            </div>
+
             <h3>Text</h3>
             <div class="row">
                 <div class="row-head"><label for="size">Size</label><output id="sizeOut"></output></div>
@@ -1219,6 +1442,19 @@
                     <button data-value="left">Left</button><button data-value="center">Center</button>
                 </div>
             </div>
+
+            <h3>Eye contact</h3>
+            <div class="row">
+                <span id="l-eye">Narrow, centered column</span>
+                <div class="seg" role="group" aria-labelledby="l-eye" data-setting="eye">
+                    <button data-value="0">Off</button><button data-value="1">On</button>
+                </div>
+            </div>
+            <div class="row">
+                <div class="row-head"><label for="eye-w">Column width</label><output id="eyeWOut"></output></div>
+                <input id="eye-w" type="range" min="20" max="70" step="2">
+            </div>
+            <p class="note">Text keeps its size, so lines get shorter and your eyes move less. Raise Marker height toward the camera for the full effect.</p>
 
             <h3>Display</h3>
             <div class="row">
@@ -1321,17 +1557,28 @@
                 </div>
             </div>
 
-            <h3>Keyboard and clicker</h3>
+            <div class="row">
+                <span id="l-ease">Smooth start, stop and speed changes</span>
+                <div class="seg" role="group" aria-labelledby="l-ease" data-setting="ease">
+                    <button data-value="0">Off</button><button data-value="1">On</button>
+                </div>
+            </div>
+
+            <h3>Controls</h3>
+            <p class="note">On a touch screen, pinch to resize the text and drag up or down along the right edge to change speed. On a trackpad, pinch resizes the text.</p>
             <p class="keys">
                 <kbd>Space</kbd> play or pause<br>
                 <kbd>&uarr;</kbd> <kbd>&darr;</kbd> speed<br>
                 <kbd>&larr;</kbd> <kbd>&rarr;</kbd> previous or next paragraph<br>
                 <kbd>Page up</kbd> <kbd>Page down</kbd> jump half a screen<br>
                 <kbd>R</kbd> record, <kbd>C</kbd> camera, <kbd>Home</kbd> restart<br>
-                <kbd>F</kbd> full screen, <kbd>M</kbd> mirror, <kbd>Esc</kbd> back
+                <kbd>F</kbd> full screen, <kbd>M</kbd> mirror, <kbd>Esc</kbd> back<br>
+                <kbd>[</kbd> <kbd>]</kbd> previous or next section, <kbd>1</kbd> to <kbd>4</kbd> presets
             </p>
         </aside>
-    </div>
+    </section>
+
+    <div class="toast" id="toast" role="status" data-show="false"></div>
 
     <dialog class="review" id="review" aria-labelledby="reviewTitle">
         <h2 id="reviewTitle">Recording ready</h2>
@@ -1339,6 +1586,7 @@
         <p class="review-meta" id="reviewMeta"></p>
         <div class="review-actions">
             <button class="btn" id="discardRec">Discard</button>
+            <button class="btn" id="shareRec" hidden>Share</button>
             <a class="btn primary" id="saveRec">Save video</a>
         </div>
     </dialog>
@@ -1350,6 +1598,7 @@
         const KEY_SCRIPTS = "lectern.scripts";
         const KEY_CURRENT = "lectern.current";
         const KEY_SETTINGS = "lectern.settings";
+        const KEY_PRESETS = "lectern.presets";
 
         const SAMPLE = [
             "Welcome to Lectern. This sample script shows how the prompter reads.",
@@ -1386,9 +1635,92 @@
             return [ r, g, b ].map( ( c ) => Math.round( clamp( c, 0, 255 ) ) );
         }
 
+        const CUE = /\[(pause|slow|fast|normal)(?:\s+(\d+(?:\.\d+)?)\s*s?)?\]/gi;
+        const SPEED = { fast: 1.3, normal: 1, slow: .75 };
+
+        function plainText( text ) {
+            return text.replace( /^#{1,3}\s+.*$/gm, " " ).replace( CUE, " " ).replace( /\*\*/g, "" );
+        }
+
         function countWords( text ) {
-            const m = text.trim().match( /\S+/g );
+            const m = plainText( text ).match( /\S+/g );
             return m ? m.length : 0;
+        }
+
+        function pauseSeconds( text ) {
+            let total = 0;
+            for ( const m of text.matchAll( CUE ) ) {
+                if ( m[ 1 ].toLowerCase() === "pause" ) {
+                    total += Number( m[ 2 ] || 2 );
+                }
+            }
+            return total;
+        }
+
+        function appendInline( parent, text ) {
+            const re = new RegExp( CUE.source + "|\\*\\*(.+?)\\*\\*", "gi" );
+            let last = 0;
+            for ( const m of text.matchAll( re ) ) {
+                if ( m.index > last ) {
+                    parent.append( text.slice( last, m.index ) );
+                }
+                if ( m[ 1 ] ) {
+                    const kind = m[ 1 ].toLowerCase();
+                    const sec = Number( m[ 2 ] || 2 );
+                    const cue = document.createElement( "span" );
+                    cue.className = "cue";
+                    cue.dataset.kind = kind;
+                    cue.dataset.sec = sec;
+                    cue.textContent = kind === "pause" ? "pause " + sec + "s" : kind === "normal" ? "normal speed" : kind;
+                    parent.append( cue );
+                } else {
+                    const b = document.createElement( "strong" );
+                    b.textContent = m[ 3 ];
+                    parent.append( b );
+                }
+                last = m.index + m[ 0 ].length;
+            }
+            if ( last < text.length ) {
+                parent.append( text.slice( last ) );
+            }
+        }
+
+        function buildNodes( text ) {
+            const nodes = [];
+            let lines = [];
+            const flush = () => {
+                if ( lines.length ) {
+                    const p = document.createElement( "p" );
+                    appendInline( p, lines.join( "\n" ) );
+                    nodes.push( p );
+                    lines = [];
+                }
+            };
+            text.replace( /\r\n?/g, "\n" ).split( "\n" ).forEach( ( line ) => {
+                const h = line.match( /^#{1,3}\s+(.*\S)\s*$/ );
+                if ( h ) {
+                    flush();
+                    const el = document.createElement( "h2" );
+                    el.className = "sec";
+                    el.textContent = h[ 1 ];
+                    nodes.push( el );
+                } else if ( line.trim() ) {
+                    lines.push( line.trim() );
+                } else {
+                    flush();
+                }
+            } );
+            flush();
+            return nodes;
+        }
+
+        function parseTarget( value ) {
+            const v = value.trim();
+            if ( !v ) {
+                return 0;
+            }
+            const n = v.includes( ":" ) ? Number( v.split( ":" )[ 0 ] ) * 60 + Number( v.split( ":" )[ 1 ] || 0 ) : Number( v ) * 60;
+            return Number.isFinite( n ) && n > 0 ? Math.round( n ) : 0;
         }
 
         function clock( seconds ) {
@@ -1397,7 +1729,7 @@
         }
 
         function newScript( title, text ) {
-            return { id: Date.now().toString( 36 ) + Math.random().toString( 36 ).slice( 2, 6 ), text: text || "", title: title || "", updated: Date.now() };
+            return { id: Date.now().toString( 36 ) + Math.random().toString( 36 ).slice( 2, 6 ), target: 0, text: text || "", title: title || "", updated: Date.now() };
         }
 
         /* State */
@@ -1410,10 +1742,13 @@
             camOp: 35,
             col: null,
             countdown: "3",
+            ease: "1",
             edge: "off",
             edgeB: 80,
             edgeK: 4500,
             edgeT: 8,
+            eye: "0",
+            eyeW: 40,
             flip: "0",
             focus: "1",
             lh: 1.5,
@@ -1421,6 +1756,7 @@
             mic: "1",
             micId: "",
             mirror: "0",
+            preset: "",
             res: "1080",
             size: null,
             theme: "dark",
@@ -1430,6 +1766,28 @@
         const wide = matchMedia( "(min-width: 900px)" ).matches;
         S.col ??= wide ? 64 : 94;
         S.size ??= wide ? 5.5 : 7.5;
+
+        const PRESETS = {
+            webcam: { label: "Webcam", v: { align: "center", cam: "1", camMirror: "auto", camOp: 40, col: 60, countdown: "3", edge: "sides", edgeB: 70, edgeK: 5000, edgeT: 6, eye: "1", eyeW: 40, flip: "0", focus: "1", lh: 1.45, line: 10, mirror: "0", size: 5.5, theme: "dark" } },
+            phone: { label: "Phone selfie", v: { align: "left", cam: "1", camMirror: "auto", camOp: 35, col: 94, countdown: "3", edge: "off", edgeB: 70, edgeK: 4800, edgeT: 6, eye: "0", eyeW: 70, flip: "0", focus: "1", lh: 1.45, line: 16, mirror: "0", size: 7.5, theme: "dark" } },
+            rig: { label: "Glass rig", v: { align: "center", cam: "0", camMirror: "auto", camOp: 35, col: 80, countdown: "3", edge: "off", edgeB: 80, edgeK: 4500, edgeT: 8, eye: "0", eyeW: 40, flip: "0", focus: "1", lh: 1.5, line: 40, mirror: "1", size: 7, theme: "dark" } },
+            tablet: { label: "Tablet stand", v: { align: "left", cam: "1", camMirror: "auto", camOp: 30, col: 62, countdown: "3", edge: "all", edgeB: 70, edgeK: 4500, edgeT: 7, eye: "0", eyeW: 40, flip: "0", focus: "1", lh: 1.5, line: 24, mirror: "0", size: 6, theme: "dark" } }
+        };
+        const PRESET_KEYS = Object.keys( PRESETS.webcam.v );
+        const presetIds = Object.keys( PRESETS );
+        const presets = load( KEY_PRESETS, {} );
+
+        function presetValues( id ) {
+            return Object.assign( {}, PRESETS[ id ].v, presets[ id ] );
+        }
+
+        function saveSettings() {
+            if ( S.preset && PRESETS[ S.preset ] ) {
+                presets[ S.preset ] = Object.fromEntries( PRESET_KEYS.map( ( k ) => [ k, S[ k ] ] ) );
+                save( KEY_PRESETS, presets );
+            }
+            save( KEY_SETTINGS, S );
+        }
 
         let scripts = load( KEY_SCRIPTS, [] );
         if ( !Array.isArray( scripts ) || !scripts.length ) {
@@ -1494,17 +1852,20 @@
         }
 
         function renderStats() {
-            const words = countWords( $( "#script" ).value );
+            const text = $( "#script" ).value;
+            const words = countWords( text );
+            const target = current().target || 0;
             $( "#stats" ).textContent = words
-                ? words + " words, " + clock( words / S.wpm * 60 ) + " at " + S.wpm + " wpm"
+                ? words + " words, " + clock( words / S.wpm * 60 + pauseSeconds( text ) ) + " at " + S.wpm + " wpm" + ( target ? ", target " + clock( target ) : "" )
                 : "No words yet";
-            $( "#empty" ).hidden = $( "#script" ).value.length > 0;
+            $( "#empty" ).hidden = text.length > 0;
         }
 
         function showCurrent() {
             const s = current();
             $( "#title" ).value = s.title;
             $( "#script" ).value = s.text;
+            $( "#target" ).value = s.target ? clock( s.target ) : "";
             renderList();
             renderStats();
         }
@@ -1539,6 +1900,52 @@
             s.updated = Date.now();
             persistSoon();
             renderList();
+        } );
+
+        $$( "[data-insert], [data-wrap]" ).forEach( ( b ) => {
+            b.addEventListener( "click", () => {
+                const ta = $( "#script" );
+                const a = ta.selectionStart;
+                const z = ta.selectionEnd;
+                if ( b.dataset.wrap ) {
+                    const w = b.dataset.wrap;
+                    const picked = ta.value.slice( a, z );
+                    ta.setRangeText( w + picked + w, a, z, "end" );
+                    if ( !picked ) {
+                        ta.selectionStart = ta.selectionEnd = a + w.length;
+                    }
+                } else if ( b.dataset.line ) {
+                    const start = ta.value.lastIndexOf( "\n", a - 1 ) + 1;
+                    ta.setRangeText( b.dataset.insert, start, start, "preserve" );
+                } else {
+                    ta.setRangeText( b.dataset.insert + " ", a, z, "end" );
+                }
+                ta.focus();
+                ta.dispatchEvent( new Event( "input", { bubbles: true } ) );
+            } );
+        } );
+
+        $( "#target" ).addEventListener( "input", ( e ) => {
+            current().target = parseTarget( e.target.value );
+            persistSoon();
+            renderStats();
+        } );
+
+        $( "#fit" ).addEventListener( "click", () => {
+            const text = current().text;
+            const target = current().target || 0;
+            const words = countWords( text );
+            const room = target - pauseSeconds( text );
+            if ( !words || room < 5 ) {
+                toast( "Set a target length first, such as 2:30." );
+                return;
+            }
+            const raw = words / room * 60;
+            S.wpm = clamp( Math.round( raw / 5 ) * 5, 40, 400 );
+            saveSettings();
+            applySettings();
+            renderStats();
+            toast( raw >= 40 && raw <= 400 ? "Speed set to " + S.wpm + " wpm." : "That target needs " + Math.round( raw ) + " wpm. Speed is capped at " + S.wpm + "." );
         } );
 
         $( "#newScript" ).addEventListener( "click", () => {
@@ -1592,6 +1999,85 @@
             reading.readAsText( file );
         }
 
+        function stampNow() {
+            const d = new Date();
+            const pad = ( n ) => String( n ).padStart( 2, "0" );
+            return d.getFullYear() + pad( d.getMonth() + 1 ) + pad( d.getDate() ) + "-" + pad( d.getHours() ) + pad( d.getMinutes() );
+        }
+
+        async function saveFile( blob, name ) {
+            const file = new File( [ blob ], name, { type: blob.type } );
+            if ( ios && navigator.canShare && navigator.canShare( { files: [ file ] } ) ) {
+                try {
+                    await navigator.share( { files: [ file ], title: name } );
+                    return true;
+                } catch ( e ) {
+                    if ( e.name === "AbortError" ) {
+                        return false;
+                    }
+                }
+            }
+            const a = document.createElement( "a" );
+            a.href = URL.createObjectURL( blob );
+            a.download = name;
+            document.body.append( a );
+            a.click();
+            a.remove();
+            setTimeout( () => URL.revokeObjectURL( a.href ), 4000 );
+            return true;
+        }
+
+        $( "#exportBackup" ).addEventListener( "click", async () => {
+            persist();
+            const data = { app: "lectern", exported: new Date().toISOString(), presets, scripts, settings: S, version: 1 };
+            const blob = new Blob( [ JSON.stringify( data, null, 2 ) ], { type: "application/json" } );
+            if ( await saveFile( blob, "lectern-backup-" + stampNow() + ".json" ) ) {
+                toast( "Backup exported with " + scripts.length + " script" + ( scripts.length === 1 ? "" : "s" ) + "." );
+            }
+        } );
+
+        $( "#importBackup" ).addEventListener( "change", ( e ) => {
+            const file = e.target.files[ 0 ];
+            e.target.value = "";
+            if ( !file ) {
+                return;
+            }
+            file.text().then( ( raw ) => {
+                const data = JSON.parse( raw );
+                if ( data.app !== "lectern" || !Array.isArray( data.scripts ) ) {
+                    throw new Error( "not a backup" );
+                }
+                let changed = 0;
+                data.scripts.filter( ( x ) => x && typeof x.id === "string" && typeof x.text === "string" ).forEach( ( x ) => {
+                    const fields = { target: Number( x.target ) || 0, text: x.text, title: String( x.title || "" ), updated: Number( x.updated ) || Date.now() };
+                    const old = scripts.find( ( y ) => y.id === x.id );
+                    if ( !old ) {
+                        scripts.push( { id: x.id, ...fields } );
+                        changed += 1;
+                    } else if ( fields.updated > old.updated ) {
+                        Object.assign( old, fields );
+                        changed += 1;
+                    }
+                } );
+                if ( data.presets && typeof data.presets === "object" ) {
+                    Object.assign( presets, data.presets );
+                    save( KEY_PRESETS, presets );
+                }
+                if ( data.settings && typeof data.settings === "object" ) {
+                    Object.keys( S ).forEach( ( k ) => {
+                        if ( k !== "camId" && k !== "micId" && typeof data.settings[ k ] === typeof S[ k ] ) {
+                            S[ k ] = data.settings[ k ];
+                        }
+                    } );
+                }
+                persist();
+                saveSettings();
+                applySettings();
+                showCurrent();
+                toast( "Imported " + changed + " script" + ( changed === 1 ? "" : "s" ) + " and your settings." );
+            } ).catch( () => toast( "That file isn't a Lectern backup." ) );
+        } );
+
         $( "#file" ).addEventListener( "change", ( e ) => {
             importFile( e.target.files[ 0 ] );
             e.target.value = "";
@@ -1622,12 +2108,13 @@
 
         function applySettings() {
             const r = reader.style;
-            r.setProperty( "--align", S.align );
-            r.setProperty( "--col", S.col );
+            const eye = S.eye === "1";
+            r.setProperty( "--align", eye ? "center" : S.align );
+            r.setProperty( "--col", eye ? S.eyeW : S.col );
             r.setProperty( "--fy", S.flip === "1" ? -1 : 1 );
             r.setProperty( "--lh", S.lh );
             r.setProperty( "--mx", S.mirror === "1" ? -1 : 1 );
-            r.setProperty( "--size", S.size );
+            r.setProperty( "--size", clamp( eye ? S.size * S.col / S.eyeW : S.size, 2, 30 ) );
             reader.dataset.focus = S.focus;
             document.documentElement.dataset.theme = S.theme;
             $( 'meta[name="theme-color"]' ).content = getComputedStyle( document.documentElement ).getPropertyValue( "--bg" ).trim();
@@ -1664,6 +2151,11 @@
             $( "#cam-op" ).value = S.camOp;
             $( "#camOpOut" ).textContent = S.camOp + "%";
 
+            $$( "#presets .chip" ).forEach( ( b ) => b.setAttribute( "aria-pressed", String( b.dataset.id === S.preset ) ) );
+            $( "#resetPreset" ).hidden = !S.preset;
+            $( "#eye-w" ).value = S.eyeW;
+            $( "#eyeWOut" ).textContent = S.eyeW + "%";
+
             $( "#size" ).value = S.size;
             $( "#sizeOut" ).textContent = S.size;
             $( "#col-w" ).value = S.col;
@@ -1673,10 +2165,10 @@
             $( "#wpm" ).innerHTML = "<b>" + S.wpm + "</b><small>wpm</small>";
         }
 
-        [ [ "#size", "size" ], [ "#col-w", "col" ], [ "#lh", "lh" ], [ "#cam-op", "camOp" ], [ "#edge-k", "edgeK" ], [ "#edge-b", "edgeB" ], [ "#edge-t", "edgeT" ], [ "#line", "line" ] ].forEach( ( [ sel, key ] ) => {
+        [ [ "#size", "size" ], [ "#col-w", "col" ], [ "#lh", "lh" ], [ "#cam-op", "camOp" ], [ "#edge-k", "edgeK" ], [ "#edge-b", "edgeB" ], [ "#edge-t", "edgeT" ], [ "#line", "line" ], [ "#eye-w", "eyeW" ] ].forEach( ( [ sel, key ] ) => {
             $( sel ).addEventListener( "input", ( e ) => {
                 S[ key ] = Number( e.target.value );
-                save( KEY_SETTINGS, S );
+                saveSettings();
                 applySettings();
                 layout();
             } );
@@ -1689,11 +2181,39 @@
                     return;
                 }
                 S[ group.dataset.setting ] = b.dataset.value;
-                save( KEY_SETTINGS, S );
+                saveSettings();
                 applySettings();
                 layout();
                 HOOKS[ group.dataset.setting ]?.();
             } );
+        } );
+
+        function applyPreset( id ) {
+            Object.assign( S, presetValues( id ), { preset: id } );
+            saveSettings();
+            applySettings();
+            layout();
+            if ( S.cam === "1" && !R.stream && !reader.hidden ) {
+                startCamera();
+            } else if ( S.cam !== "1" && R.stream ) {
+                stopCamera();
+            }
+            hud( PRESETS[ id ].label );
+        }
+
+        presetIds.forEach( ( id ) => {
+            const b = document.createElement( "button" );
+            b.className = "chip";
+            b.dataset.id = id;
+            b.textContent = PRESETS[ id ].label;
+            b.addEventListener( "click", () => applyPreset( id ) );
+            $( "#presets" ).append( b );
+        } );
+
+        $( "#resetPreset" ).addEventListener( "click", () => {
+            delete presets[ S.preset ];
+            save( KEY_PRESETS, presets );
+            applyPreset( S.preset );
         } );
 
         function setSheet( open ) {
@@ -1714,6 +2234,7 @@
 
         const R = { counting: 0, drag: null, dragging: false, hideTimer: 0, last: 0, lineH: 0, max: 1, playing: false, pos: 0, pxWord: 1, raf: 0, wake: null, words: 0 };
         Object.assign( R, { cams: [], chunks: [], facing: "user", hasAudio: false, mics: [], rec: null, recStart: 0, recTimer: 0, stream: null, wantRec: false } );
+        Object.assign( R, { cueIdx: 0, cues: [], elapsed: 0, hold: 0, mult: 1, pending: false, pinch: null, ptrs: new Map(), recovered: null, reviewFile: null, run: false, saved: false, secs: [], v: 0 } );
 
         function layout() {
             if ( reader.hidden ) {
@@ -1734,19 +2255,53 @@
             const textH = textEl.offsetHeight;
             R.max = Math.max( 1, textH - R.lineH );
             R.pxWord = textH / Math.max( 1, R.words );
+            R.cues = [ ...textEl.querySelectorAll( ".cue" ) ].map( ( el ) => ( { kind: el.dataset.kind, sec: Number( el.dataset.sec ), y: el.offsetTop } ) );
+            R.secs = [ ...textEl.querySelectorAll( ".sec" ) ].map( ( el ) => ( { title: el.textContent, y: el.offsetTop } ) );
             R.pos = progress * R.max;
+            syncCues();
             render();
+        }
+
+        function syncCues() {
+            R.cueIdx = R.cues.findIndex( ( c ) => c.y + R.lineH * .75 > R.pos );
+            if ( R.cueIdx < 0 ) {
+                R.cueIdx = R.cues.length;
+            }
+            R.mult = 1;
+            for ( let i = 0; i < R.cueIdx; i++ ) {
+                if ( R.cues[ i ].kind !== "pause" ) {
+                    R.mult = SPEED[ R.cues[ i ].kind ];
+                }
+            }
+        }
+
+        function remainingSeconds() {
+            const p = clamp( R.pos / R.max, 0, 1 );
+            const pauses = R.cues.reduce( ( t, c ) => c.kind === "pause" && c.y + R.lineH * .75 > R.pos ? t + c.sec : t, 0 );
+            return R.words * ( 1 - p ) / S.wpm * 60 + pauses + Math.max( 0, R.hold );
+        }
+
+        function setText( el, text ) {
+            if ( el.textContent !== text ) {
+                el.textContent = text;
+            }
         }
 
         function render() {
             const p = clamp( R.pos / R.max, 0, 1 );
+            const left = remainingSeconds();
+            const target = current().target || 0;
+            const diff = R.elapsed + left - target;
             colEl.style.transform = "translate3d( 0, " + -R.pos + "px, 0 )";
             $( "#bar" ).style.transform = "scaleX( " + p + " )";
-            $( "#remain" ).textContent = p >= 1 ? "End of script" : clock( R.words * ( 1 - p ) / S.wpm * 60 ) + " left";
+            setText( $( "#left" ), p >= 1 ? "End of script" : R.hold > 0 ? "Pause " + Math.ceil( R.hold ) + "s" : clock( left ) + " left" );
+            setText( $( "#pace" ), target && p < 1 ? ( Math.abs( diff ) < 3 ? "on target" : clock( Math.abs( diff ) ) + ( diff > 0 ? " over" : " under" ) ) : "" );
         }
 
         function setPos( value ) {
             R.pos = clamp( value, 0, R.max );
+            R.hold = 0;
+            syncCues();
             render();
         }
 
@@ -1756,11 +2311,31 @@
             }
             const dt = Math.min( now - R.last, 50 ) / 1000;
             R.last = now;
-            if ( !R.dragging ) {
-                R.pos += S.wpm / 60 * R.pxWord * dt;
+            R.elapsed += dt;
+            if ( R.hold > 0 ) {
+                R.hold -= dt;
+                R.v = 0;
+            } else {
+                const goal = R.run && !R.dragging ? S.wpm / 60 * R.pxWord * R.mult : 0;
+                R.v = S.ease === "1" && !R.dragging ? R.v + ( goal - R.v ) * ( 1 - Math.exp( -dt / .35 ) ) : goal;
+                R.pos += R.v * dt;
+                while ( R.cueIdx < R.cues.length && R.pos >= R.cues[ R.cueIdx ].y + R.lineH * .75 ) {
+                    const c = R.cues[ R.cueIdx++ ];
+                    if ( c.kind === "pause" ) {
+                        R.hold = c.sec;
+                        R.v = 0;
+                        break;
+                    }
+                    R.mult = SPEED[ c.kind ];
+                }
             }
             if ( R.pos >= R.max ) {
                 R.pos = R.max;
+                pause();
+                render();
+                return;
+            }
+            if ( !R.run && R.v < 2 && R.hold <= 0 ) {
                 pause();
                 render();
                 return;
@@ -1770,7 +2345,7 @@
         }
 
         function setPlayIcon() {
-            const on = R.playing || R.counting;
+            const on = ( R.playing && R.run ) || R.counting;
             $( "#play" ).setAttribute( "aria-label", on ? "Pause" : "Play" );
             $( "#play use" ).setAttribute( "href", on ? "#i-pause" : "#i-play" );
         }
@@ -1782,6 +2357,8 @@
                 startRecorder();
             }
             R.playing = true;
+            R.run = true;
+            R.v = 0;
             R.last = performance.now();
             R.raf = requestAnimationFrame( tick );
             setPlayIcon();
@@ -1820,20 +2397,35 @@
             showUI();
         }
 
-        function pause() {
+        function pause( soft ) {
+            if ( soft && R.playing && R.run && R.v > 5 ) {
+                R.run = false;
+                setPlayIcon();
+                showUI();
+                return;
+            }
             R.wantRec = false;
             clearInterval( R.counting );
             R.counting = 0;
             $( "#count" ).hidden = true;
             R.playing = false;
+            R.run = false;
+            R.v = 0;
             cancelAnimationFrame( R.raf );
             setPlayIcon();
             showUI();
         }
 
         function toggle() {
-            if ( R.playing || R.counting ) {
+            if ( R.counting ) {
                 pause();
+            } else if ( R.playing ) {
+                if ( R.run ) {
+                    pause( true );
+                } else {
+                    R.run = true;
+                    setPlayIcon();
+                }
             } else {
                 play();
             }
@@ -1851,9 +2443,10 @@
 
         function bump( step ) {
             S.wpm = clamp( S.wpm + step, 40, 400 );
-            save( KEY_SETTINGS, S );
+            saveSettings();
             applySettings();
             render();
+            hud( S.wpm + " wpm" );
             showUI();
         }
 
@@ -1891,6 +2484,7 @@
         } );
         $( "#restart" ).addEventListener( "click", () => {
             pause();
+            R.elapsed = 0;
             setPos( 0 );
         } );
 
@@ -1905,7 +2499,51 @@
             }
         }
 
+        function jumpSection( dir ) {
+            const ys = R.secs.map( ( x ) => x.y );
+            if ( dir > 0 ) {
+                const next = ys.find( ( y ) => y > R.pos + 4 );
+                if ( next !== undefined ) {
+                    setPos( next );
+                }
+            } else {
+                setPos( [ ...ys ].reverse().find( ( y ) => y < R.pos - 4 ) ?? 0 );
+            }
+        }
+
+        function renderSections() {
+            $( "#secBox" ).hidden = !R.secs.length;
+            $( "#secList" ).replaceChildren( ...R.secs.map( ( x, i ) => {
+                const b = document.createElement( "button" );
+                b.className = "chip";
+                b.textContent = x.title;
+                b.addEventListener( "click", () => {
+                    setSheet( false );
+                    setPos( R.secs[ i ].y );
+                } );
+                return b;
+            } ) );
+        }
+
         /* Touch, mouse and wheel */
+
+        let hudTimer = 0;
+        function hud( text ) {
+            const el = $( "#hud" );
+            el.textContent = text;
+            el.dataset.show = "true";
+            clearTimeout( hudTimer );
+            hudTimer = setTimeout( () => {
+                el.dataset.show = "false";
+            }, 700 );
+        }
+
+        function setSize( value ) {
+            S.size = clamp( Math.round( value * 10 ) / 10, 3, 16 );
+            applySettings();
+            layout();
+            hud( "Size " + S.size );
+        }
 
         stage.addEventListener( "pointerdown", ( e ) => {
             if ( sheet.dataset.open === "true" ) {
@@ -1913,12 +2551,35 @@
                 return;
             }
             stage.setPointerCapture( e.pointerId );
-            R.drag = { moved: false, pos: R.pos, t: performance.now(), y: e.clientY };
+            R.ptrs.set( e.pointerId, { x: e.clientX, y: e.clientY } );
+            if ( R.ptrs.size === 2 ) {
+                const [ a, b ] = [ ...R.ptrs.values() ];
+                R.pinch = { d: Math.hypot( a.x - b.x, a.y - b.y ), size: S.size };
+                R.drag = null;
+                R.dragging = false;
+                return;
+            }
+            if ( R.ptrs.size > 2 ) {
+                return;
+            }
+            const rail = e.pointerType !== "mouse" && e.clientX > innerWidth - 56;
+            R.drag = { mode: rail ? "speed" : "scrub", moved: false, pos: R.pos, t: performance.now(), wpm: S.wpm, y: e.clientY };
+            if ( e.pointerType === "mouse" ) {
+                stage.dataset.drag = "true";
+            }
         } );
 
         stage.addEventListener( "pointermove", ( e ) => {
             if ( e.pointerType === "mouse" ) {
                 showUI();
+            }
+            if ( R.ptrs.has( e.pointerId ) ) {
+                R.ptrs.set( e.pointerId, { x: e.clientX, y: e.clientY } );
+            }
+            if ( R.pinch && R.ptrs.size === 2 ) {
+                const [ a, b ] = [ ...R.ptrs.values() ];
+                setSize( R.pinch.size * Math.hypot( a.x - b.x, a.y - b.y ) / R.pinch.d );
+                return;
             }
             if ( !R.drag ) {
                 return;
@@ -1926,21 +2587,41 @@
             const dy = e.clientY - R.drag.y;
             if ( !R.drag.moved && Math.abs( dy ) > 8 ) {
                 R.drag.moved = true;
-                R.dragging = true;
+                R.dragging = R.drag.mode === "scrub";
             }
-            if ( R.drag.moved ) {
+            if ( !R.drag.moved ) {
+                return;
+            }
+            if ( R.drag.mode === "speed" ) {
+                S.wpm = clamp( Math.round( ( R.drag.wpm - dy * .4 ) / 5 ) * 5, 40, 400 );
+                applySettings();
+                render();
+                hud( S.wpm + " wpm" );
+            } else {
                 setPos( R.drag.pos - dy * ( S.flip === "1" ? -1 : 1 ) );
             }
         } );
 
         function endDrag( e, cancelled ) {
+            R.ptrs.delete( e.pointerId );
+            delete stage.dataset.drag;
+            if ( R.pinch ) {
+                if ( R.ptrs.size < 2 ) {
+                    R.pinch = null;
+                    saveSettings();
+                }
+                return;
+            }
             if ( !R.drag ) {
                 return;
             }
-            const tap = !R.drag.moved && !cancelled && performance.now() - R.drag.t < 500;
+            const d = R.drag;
             R.drag = null;
             R.dragging = false;
-            if ( tap ) {
+            if ( d.mode === "speed" && d.moved ) {
+                saveSettings();
+            }
+            if ( !d.moved && !cancelled && performance.now() - d.t < 500 ) {
                 toggle();
             }
         }
@@ -1948,8 +2629,15 @@
         stage.addEventListener( "pointerup", ( e ) => endDrag( e, false ) );
         stage.addEventListener( "pointercancel", ( e ) => endDrag( e, true ) );
 
+        let sizeSave = 0;
         stage.addEventListener( "wheel", ( e ) => {
             e.preventDefault();
+            if ( e.ctrlKey ) {
+                setSize( S.size - e.deltaY * .03 );
+                clearTimeout( sizeSave );
+                sizeSave = setTimeout( saveSettings, 400 );
+                return;
+            }
             setPos( R.pos + e.deltaY );
             showUI();
         }, { passive: false } );
@@ -2056,7 +2744,7 @@
                     };
                     const message = messages[ e.name ] || "The camera didn't start (" + e.name + ").";
                     S.cam = "0";
-                    save( KEY_SETTINGS, S );
+                    saveSettings();
                     applySettings();
                     setNote( message );
                     toast( message );
@@ -2077,7 +2765,7 @@
             if ( mic ) {
                 S.micId = mic.getSettings().deviceId || S.micId;
             }
-            save( KEY_SETTINGS, S );
+            saveSettings();
             camEl.srcObject = stream;
             camEl.play().catch( () => {} );
             setNote( S.mic === "1" && !R.hasAudio ? "No microphone available. Recordings will have no sound." : "" );
@@ -2110,7 +2798,7 @@
 
         function setCam( on ) {
             S.cam = on ? "1" : "0";
-            save( KEY_SETTINGS, S );
+            saveSettings();
             applySettings();
             HOOKS.cam();
         }
@@ -2132,8 +2820,18 @@
                 toast( "Recording isn't supported with this camera." );
                 return;
             }
+            const title = slug( scriptLabel( current() ) );
+            if ( R.pending ) {
+                toast( "Replacing your last unsaved recording." );
+            }
             R.chunks = [];
-            rec.ondataavailable = ( e ) => e.data.size && R.chunks.push( e.data );
+            idbStart( { ms: 0, title, type: ( rec.mimeType || mime ).includes( "mp4" ) ? "video/mp4" : "video/webm" } );
+            rec.ondataavailable = ( e ) => {
+                if ( e.data.size ) {
+                    R.chunks.push( e.data );
+                    idbAdd( e.data );
+                }
+            };
             rec.onerror = () => toast( "Recording stopped because of an error." );
             rec.onstop = () => {
                 const ms = Date.now() - R.recStart;
@@ -2145,8 +2843,10 @@
                 reader.dataset.rec = "0";
                 applySettings();
                 if ( blob.size ) {
+                    R.pending = true;
+                    idbMeta( { ms, title, type: blob.type } );
                     pause();
-                    showReview( blob, ms );
+                    showReview( blob, ms, title );
                 } else {
                     toast( "Nothing was recorded." );
                 }
@@ -2180,7 +2880,7 @@
             }
             if ( !R.stream ) {
                 S.cam = "1";
-                save( KEY_SETTINGS, S );
+                saveSettings();
                 applySettings();
                 if ( !await startCamera() ) {
                     return;
@@ -2200,22 +2900,94 @@
         const reviewVideo = $( "#reviewVideo" );
         let reviewUrl = "";
 
+        const DB = { handle: null };
+
+        function idb() {
+            DB.handle ??= new Promise( ( resolve, reject ) => {
+                const req = indexedDB.open( "lectern", 1 );
+                req.onupgradeneeded = () => {
+                    req.result.createObjectStore( "chunks", { autoIncrement: true } );
+                    req.result.createObjectStore( "meta" );
+                };
+                req.onsuccess = () => resolve( req.result );
+                req.onerror = () => reject( req.error );
+            } );
+            return DB.handle;
+        }
+
+        async function idbTx( stores, mode, fn ) {
+            const db = await idb();
+            return new Promise( ( resolve, reject ) => {
+                const tx = db.transaction( stores, mode );
+                const out = fn( ...[].concat( stores ).map( ( name ) => tx.objectStore( name ) ) );
+                tx.oncomplete = () => resolve( out && out.result );
+                tx.onerror = () => reject( tx.error );
+                tx.onabort = () => reject( tx.error );
+            } );
+        }
+
+        function safe( promise ) {
+            return promise.catch( () => null );
+        }
+
+        function idbStart( meta ) {
+            return safe( idbTx( [ "chunks", "meta" ], "readwrite", ( c, m ) => {
+                c.clear();
+                m.put( meta, "current" );
+            } ) );
+        }
+
+        function idbAdd( blob ) {
+            return safe( idbTx( "chunks", "readwrite", ( c ) => c.add( blob ) ) );
+        }
+
+        function idbMeta( meta ) {
+            return safe( idbTx( "meta", "readwrite", ( m ) => m.put( meta, "current" ) ) );
+        }
+
+        function idbClear() {
+            return safe( idbTx( [ "chunks", "meta" ], "readwrite", ( c, m ) => {
+                c.clear();
+                m.clear();
+            } ) );
+        }
+
+        async function checkRecovery() {
+            if ( !window.indexedDB || R.rec ) {
+                return;
+            }
+            const meta = await safe( idbTx( "meta", "readonly", ( m ) => m.get( "current" ) ) );
+            const chunks = meta ? await safe( idbTx( "chunks", "readonly", ( c ) => c.getAll() ) ) : null;
+            if ( !meta || !chunks || !chunks.length ) {
+                R.recovered = null;
+                R.pending = false;
+                $( "#recover" ).hidden = true;
+                return;
+            }
+            R.recovered = { chunks, meta };
+            R.pending = true;
+            $( "#recoverText" ).textContent = "Unsaved recording found (" + clock( ( meta.ms || chunks.length * 1000 ) / 1000 ) + ").";
+            $( "#recover" ).hidden = false;
+        }
+
         function slug( text ) {
             return text.toLowerCase().replace( /[^a-z0-9]+/g, "-" ).replace( /^-|-$/g, "" ) || "recording";
         }
 
-        function showReview( blob, ms ) {
-            const d = new Date();
-            const pad = ( n ) => String( n ).padStart( 2, "0" );
-            const stamp = d.getFullYear() + pad( d.getMonth() + 1 ) + pad( d.getDate() ) + "-" + pad( d.getHours() ) + pad( d.getMinutes() );
+        function showReview( blob, ms, title ) {
             const ext = blob.type.includes( "mp4" ) ? "mp4" : "webm";
+            const name = ( title || slug( scriptLabel( current() ) ) ) + "-" + stampNow() + "." + ext;
+            R.saved = false;
+            R.reviewFile = new File( [ blob ], name, { type: blob.type } );
             URL.revokeObjectURL( reviewUrl );
             reviewUrl = URL.createObjectURL( blob );
             reviewVideo.src = reviewUrl;
             $( "#saveRec" ).href = reviewUrl;
-            $( "#saveRec" ).download = slug( scriptLabel( current() ) ) + "-" + stamp + "." + ext;
+            $( "#saveRec" ).download = name;
+            $( "#shareRec" ).hidden = !( navigator.canShare && navigator.canShare( { files: [ R.reviewFile ] } ) );
+            $( "#shareRec" ).textContent = ios ? "Save to Photos" : "Share";
             $( "#discardRec" ).textContent = "Discard";
-            $( "#reviewMeta" ).textContent = clock( ms / 1000 ) + ", " + ( blob.size / 1048576 ).toFixed( 1 ) + " MB, " + ext.toUpperCase() + ". Closing this window deletes the recording."
+            $( "#reviewMeta" ).textContent = clock( ms / 1000 ) + ", " + ( blob.size / 1048576 ).toFixed( 1 ) + " MB, " + ext.toUpperCase() + ". It stays here until you save or discard it."
                 + ( ext === "mp4" ? "" : " This browser can only record WebM. Use Chrome, Edge or Safari to save MP4." );
             review.showModal();
         }
@@ -2226,10 +2998,38 @@
             reviewVideo.load();
             URL.revokeObjectURL( reviewUrl );
             reviewUrl = "";
+            if ( R.saved ) {
+                idbClear();
+                R.pending = false;
+                R.recovered = null;
+            }
+            checkRecovery();
         } );
-        $( "#discardRec" ).addEventListener( "click", () => review.close() );
+        $( "#discardRec" ).addEventListener( "click", () => {
+            R.saved = true;
+            review.close();
+        } );
         $( "#saveRec" ).addEventListener( "click", () => {
+            R.saved = true;
             $( "#discardRec" ).textContent = "Done";
+        } );
+        $( "#shareRec" ).addEventListener( "click", () => {
+            navigator.share( { files: [ R.reviewFile ], title: R.reviewFile.name } ).then( () => {
+                R.saved = true;
+                $( "#discardRec" ).textContent = "Done";
+            } ).catch( () => {} );
+        } );
+        $( "#recoverOpen" ).addEventListener( "click", () => {
+            if ( R.recovered ) {
+                const { chunks, meta } = R.recovered;
+                showReview( new Blob( chunks, { type: meta.type } ), meta.ms || chunks.length * 1000, meta.title );
+            }
+        } );
+        $( "#recoverDelete" ).addEventListener( "click", () => {
+            idbClear();
+            R.pending = false;
+            R.recovered = null;
+            $( "#recover" ).hidden = true;
         } );
 
         $( "#camBtn" ).addEventListener( "click", () => setCam( S.cam !== "1" ) );
@@ -2242,13 +3042,13 @@
         $( "#camSel" ).addEventListener( "change", ( e ) => {
             S.camId = e.target.value;
             S.cam = "1";
-            save( KEY_SETTINGS, S );
+            saveSettings();
             startCamera();
         } );
         $( "#micSel" ).addEventListener( "change", ( e ) => {
             S.micId = e.target.value;
             S.mic = "1";
-            save( KEY_SETTINGS, S );
+            saveSettings();
             applySettings();
             if ( R.stream ) {
                 startCamera();
@@ -2299,21 +3099,22 @@
         } );
 
         function openReader() {
-            const paragraphs = current().text.split( /\n\s*\n/ ).map( ( p ) => p.trim() ).filter( Boolean );
-            textEl.replaceChildren( ...paragraphs.map( ( p ) => {
-                const el = document.createElement( "p" );
-                el.textContent = p;
-                return el;
-            } ) );
+            textEl.replaceChildren( ...buildNodes( current().text ) );
             R.words = countWords( current().text );
             R.pos = 0;
             R.max = 1;
+            R.elapsed = 0;
+            R.hold = 0;
+            R.run = false;
+            R.v = 0;
+            document.body.dataset.view = "reader";
             reader.hidden = false;
             app.inert = true;
             sheet.dataset.open = "false";
             history.pushState( { reader: 1 }, "" );
             applySettings();
             layout();
+            renderSections();
             setPlayIcon();
             showUI();
             lockScreen();
@@ -2329,6 +3130,7 @@
             pause();
             stopCamera();
             reader.hidden = true;
+            delete document.body.dataset.view;
             app.inert = false;
             if ( R.wake ) {
                 R.wake.release().catch( () => {} );
@@ -2382,15 +3184,17 @@
                 "Home": () => setPos( 0 ),
                 "PageDown": () => setPos( R.pos + half ),
                 "PageUp": () => setPos( R.pos - half ),
+                "[": () => jumpSection( -1 ),
+                "]": () => jumpSection( 1 ),
                 "c": () => setCam( S.cam !== "1" ),
                 "f": toggleFullscreen,
                 "r": toggleRecord,
                 "m": () => {
                     S.mirror = S.mirror === "1" ? "0" : "1";
-                    save( KEY_SETTINGS, S );
+                    saveSettings();
                     applySettings();
                 }
-            }[ e.key ];
+            }[ e.key ] || ( /^[1-4]$/.test( e.key ) ? () => applyPreset( presetIds[ Number( e.key ) - 1 ] ) : null );
             if ( act ) {
                 const ran = act();
                 if ( ran !== false && !( onControl && ( e.key === " " || e.key === "Enter" ) ) ) {
@@ -2403,6 +3207,7 @@
         applySettings();
         showCurrent();
         refreshDevices();
+        checkRecovery();
 
         const ios = /iphone|ipad|ipod/i.test( navigator.userAgent ) || ( navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1 );
         const standalone = navigator.standalone === true || matchMedia( "(display-mode: standalone)" ).matches;
