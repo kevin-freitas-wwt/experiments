@@ -136,10 +136,19 @@
             filter: var(--tint);
         }
 
-        .radar-canvas {
+        .radar-canvas,
+        .radar-gl {
             pointer-events: none;
             position: absolute;
             transform-origin: 0 0;
+        }
+
+        #gl-opts {
+            display: contents;
+        }
+
+        #gl-opts[hidden] {
+            display: none;
         }
 
         .glass {
@@ -1173,6 +1182,11 @@
                 <input type="range" id="speed" min="1" max="30" step="1">
                 <div class="row"><label for="opacity">Radar opacity</label><span class="val" id="opacity-v"></span></div>
                 <input type="range" id="opacity" min="20" max="100" step="5">
+                <div id="gl-opts">
+                    <div class="row"><label for="floor">Hide below</label><span class="val" id="floor-v"></span></div>
+                    <input type="range" id="floor" min="5" max="40" step="1">
+                    <div class="row"><span id="l-blend">Blend frames</span><button class="switch" id="blend-sw" type="button" role="switch" aria-checked="true" aria-labelledby="l-blend"></button></div>
+                </div>
             </section>
 
             <section class="group" aria-label="End time">
@@ -1187,6 +1201,10 @@
                 <h2>Map style</h2>
                 <div class="seg" id="theme" role="radiogroup" aria-label="Map style"></div>
                 <div class="row"><span id="l-labels">Place names</span><button class="switch" id="labels-sw" type="button" role="switch" aria-checked="true" aria-labelledby="l-labels"></button></div>
+            </section>
+
+            <section class="group" aria-label="Rendering" id="render-g">
+                <div class="row"><span id="l-raw">Raw radar images</span><button class="switch" id="raw-sw" type="button" role="switch" aria-checked="false" aria-labelledby="l-raw"></button></div>
             </section>
 
             <section class="group" aria-label="Share">
@@ -1337,7 +1355,7 @@ mediabunny/dist/modules/src/index.js:
 
             function persist() {
                 try {
-                    localStorage.setItem( 'squall', JSON.stringify( { alerts: state.alerts, fps: state.fps, home: state.home, hours: state.hours, labels: state.labels, last: lastView, opacity: state.opacity, start: state.start, theme: state.theme } ) );
+                    localStorage.setItem( 'squall', JSON.stringify( { alerts: state.alerts, fps: state.fps, home: state.home, hours: state.hours, blend: state.blend, floor: state.floor, labels: state.labels, last: lastView, opacity: state.opacity, raw: state.raw, start: state.start, theme: state.theme } ) );
                 } catch ( err ) {}
             }
 
@@ -1361,8 +1379,10 @@ mediabunny/dist/modules/src/index.js:
 
             const state = {
                 alerts: !!saved.alerts && validLL( saved.home ),
+                blend: saved.blend !== false,
                 dir: modeParam === 'r' ? -1 : 1,
                 end: endParam,
+                floor: num( saved.floor, 5, 5, 40 ),
                 home: validLL( saved.home ) ? { lat: saved.home.lat, lng: saved.home.lng } : null,
                 fps: num( param( 's', 'speed' ), num( saved.fps, 8, 1, 30 ), 1, 30 ),
                 region: 'nw',
@@ -1373,8 +1393,10 @@ mediabunny/dist/modules/src/index.js:
                 mode: modeParam === 'r' ? 'rev' : modeParam === 'b' ? 'bounce' : 'fwd',
                 opacity: num( param( 'o', 'opacity' ), num( saved.opacity, 75, 20, 100 ), 20, 100 ),
                 playing: true,
+                raw: saved.raw === true,
                 start: saved.start === 'home' ? 'home' : 'last',
-                theme: THEMES.some( ( t ) => t[ 0 ] === query.get( 't' ) ) ? query.get( 't' ) : ( saved.theme || 'auto' )
+                theme: THEMES.some( ( t ) => t[ 0 ] === query.get( 't' ) ) ? query.get( 't' ) : ( saved.theme || 'auto' ),
+                vel: { x: 0, y: 0 }
             };
 
             const fmtClock = new Intl.DateTimeFormat( 'en-US', { hour: 'numeric', hour12: true, minute: '2-digit', timeZone: TZ } );
@@ -1577,6 +1599,30 @@ mediabunny/dist/modules/src/index.js:
                 return createImageBitmap( small );
             }
 
+            const grab = document.createElement( 'canvas' );
+            const grabCtx = grab.getContext( '2d', { willReadFrequently: true } );
+
+            async function decodeGrid( blob, px, bx ) {
+                const src = await createImageBitmap( blob );
+                const k = px / Math.max( bx.w, bx.h );
+                const w = Math.round( bx.w * k );
+                const h = Math.round( bx.h * k );
+                grab.width = w;
+                grab.height = h;
+                grabCtx.imageSmoothingQuality = 'high';
+                grabCtx.drawImage( src, 0, 0, w, h );
+                src.close();
+                const rgba = grabCtx.getImageData( 0, 0, w, h ).data;
+                const data = new Uint8Array( w * h );
+                for ( let i = 0; i < data.length; i++ ) {
+                    const a = rgba[ 4 * i + 3 ];
+                    if ( a < 8 ) { continue; }
+                    const v = toDbz( rgba[ 4 * i ], rgba[ 4 * i + 1 ], rgba[ 4 * i + 2 ], 255 );
+                    data[ i ] = Math.round( ( a < 200 ? v * a / 200 : v ) * 3 );
+                }
+                return { close: function() { dropGrid( this ); }, data: data, h: h, w: w };
+            }
+
             const frameUrl = ( ts, bx ) => WMS + '&request=GetMap&layers=' + LAYER + '&styles=&format=image/png&transparent=true&crs=EPSG:3857&width=' + bx.w + '&height=' + bx.h + '&bbox=' + bx.bbox + '&time=' + new Date( ts ).toISOString();
 
             async function store() {
@@ -1599,7 +1645,7 @@ mediabunny/dist/modules/src/index.js:
 
             async function fetchFrame( url, px, bx ) {
                 const blob = await frameBlob( url );
-                return exclusive( () => decode( blob, px, bx ) );
+                return exclusive( () => state.raw ? decode( blob, px, bx ) : decodeGrid( blob, px, bx ) );
             }
 
             async function cachedTimes() {
@@ -1682,10 +1728,326 @@ mediabunny/dist/modules/src/index.js:
             function targetSize( n, count, bx ) {
                 const budget = ( matchMedia( '(pointer: coarse)' ).matches ? 90 : 240 ) * 1e6 / Math.max( 1, count );
                 const q = Math.min( bx.w, bx.h ) / Math.max( bx.w, bx.h );
-                return Math.min( Math.max( bx.w, bx.h ), Math.max( 256, 64 * Math.floor( Math.sqrt( budget / ( 4 * n * q ) ) / 64 ) ) );
+                return Math.min( state.raw || !gpu ? 1e5 : gpu.max, Math.max( bx.w, bx.h ), Math.max( 256, 64 * Math.floor( Math.sqrt( budget / ( ( state.raw ? 4 : 1 ) * n * q ) ) / 64 ) ) );
             }
 
             const anyShown = () => Array.from( sets.values() ).some( ( set ) => set.shown );
+
+            /* GPU renderer */
+
+            const VERT = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
+            const FRAG = [
+                '#ifdef GL_FRAGMENT_PRECISION_HIGH',
+                'precision highp float;',
+                '#else',
+                'precision mediump float;',
+                '#endif',
+                'uniform sampler2D uA,uB,uRamp;',
+                'uniform vec2 uRes,uSize,uOrigin,uStep,uShift;',
+                'uniform float uT,uMin;',
+                'float cub(sampler2D t,vec2 uv){',
+                '  vec2 q=uv*uSize-.5;vec2 i=floor(q);vec2 f=q-i;',
+                '  vec2 w0=(1.-f)*(1.-f)*(1.-f)/6.;',
+                '  vec2 w1=(4.-6.*f*f+3.*f*f*f)/6.;',
+                '  vec2 w2=(1.+3.*f+3.*f*f-3.*f*f*f)/6.;',
+                '  vec2 w3=f*f*f/6.;',
+                '  vec2 g0=w0+w1;vec2 g1=w2+w3;',
+                '  vec2 p0=(i+.5+w1/g0-1.)/uSize;vec2 p1=(i+.5+w3/g1+1.)/uSize;',
+                '  float a=texture2D(t,vec2(p0.x,p0.y)).r;',
+                '  float b=texture2D(t,vec2(p1.x,p0.y)).r;',
+                '  float c=texture2D(t,vec2(p0.x,p1.y)).r;',
+                '  float d=texture2D(t,vec2(p1.x,p1.y)).r;',
+                '  return (g0.y*(g0.x*a+g1.x*b)+g1.y*(g0.x*c+g1.x*d))*255./3.;',
+                '}',
+                'void main(){',
+                '  vec2 uv=uOrigin+vec2(gl_FragCoord.x,uRes.y-gl_FragCoord.y)*uStep;',
+                '  if(uv.x<0.||uv.y<0.||uv.x>1.||uv.y>1.){gl_FragColor=vec4(0.);return;}',
+                '  float d=cub(uA,uv-uShift*uT);',
+                '  if(uT>.001){d=mix(d,cub(uB,uv+uShift*(1.-uT)),uT);}',
+                '  float al=smoothstep(uMin-1.2,uMin+1.2,d);',
+                '  vec3 col=texture2D(uRamp,vec2((clamp((d-5.)/70.,0.,1.)*255.+.5)/256.,.5)).rgb;',
+                '  gl_FragColor=vec4(col*al,al);',
+                '}'
+            ].join( '\n' );
+
+            const tween = { at: 0, dur: 1, next: -1 };
+            let gpu = null;
+            let xgl = null;
+            let glBroken = false;
+            let raf = 0;
+            let velAt = null;
+            let velKey = '';
+            let velToken = 0;
+            let velTimer = 0;
+
+            function makeGl( canvas ) {
+                const gl = canvas.getContext( 'webgl', { alpha: true, antialias: false, depth: false, premultipliedAlpha: true, stencil: false } );
+                if ( !gl ) { return null; }
+                const r = { canvas: canvas, gl: gl, lost: false, max: gl.getParameter( gl.MAX_TEXTURE_SIZE ), texs: new WeakMap(), u: {} };
+
+                function upload( unit, format, w, h, data ) {
+                    const t = gl.createTexture();
+                    gl.activeTexture( gl.TEXTURE0 + unit );
+                    gl.bindTexture( gl.TEXTURE_2D, t );
+                    gl.pixelStorei( gl.UNPACK_ALIGNMENT, 1 );
+                    gl.texImage2D( gl.TEXTURE_2D, 0, format, w, h, 0, format, gl.UNSIGNED_BYTE, data );
+                    gl.texParameteri( gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR );
+                    gl.texParameteri( gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR );
+                    gl.texParameteri( gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE );
+                    gl.texParameteri( gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE );
+                    return t;
+                }
+
+                function build() {
+                    const compile = ( type, src ) => {
+                        const o = gl.createShader( type );
+                        gl.shaderSource( o, src );
+                        gl.compileShader( o );
+                        if ( !gl.getShaderParameter( o, gl.COMPILE_STATUS ) ) { throw new Error( gl.getShaderInfoLog( o ) ); }
+                        return o;
+                    };
+                    const prog = gl.createProgram();
+                    gl.attachShader( prog, compile( gl.VERTEX_SHADER, VERT ) );
+                    gl.attachShader( prog, compile( gl.FRAGMENT_SHADER, FRAG ) );
+                    gl.linkProgram( prog );
+                    gl.useProgram( prog );
+                    gl.bindBuffer( gl.ARRAY_BUFFER, gl.createBuffer() );
+                    gl.bufferData( gl.ARRAY_BUFFER, new Float32Array( [ -1, -1, 1, -1, -1, 1, 1, 1 ] ), gl.STATIC_DRAW );
+                    const loc = gl.getAttribLocation( prog, 'p' );
+                    gl.enableVertexAttribArray( loc );
+                    gl.vertexAttribPointer( loc, 2, gl.FLOAT, false, 0, 0 );
+                    [ 'uA', 'uB', 'uRamp', 'uRes', 'uSize', 'uOrigin', 'uStep', 'uShift', 'uT', 'uMin' ].forEach( ( n ) => { r.u[ n ] = gl.getUniformLocation( prog, n ); } );
+                    gl.uniform1i( r.u.uA, 0 );
+                    gl.uniform1i( r.u.uB, 1 );
+                    gl.uniform1i( r.u.uRamp, 2 );
+                    gl.enable( gl.BLEND );
+                    gl.blendFunc( gl.ONE, gl.ONE_MINUS_SRC_ALPHA );
+                    const ramp = new Uint8Array( 256 * 4 );
+                    for ( let k = 0; k < 256; k++ ) { ramp.set( [ ...PAL[ clamp( Math.round( 70 * k / 255 ), 0, 70 ) ], 255 ], k * 4 ); }
+                    upload( 2, gl.RGBA, 256, 1, ramp );
+                    r.texs = new WeakMap();
+                }
+
+                r.tex = ( grid ) => {
+                    let t = r.texs.get( grid );
+                    if ( !t ) {
+                        t = upload( 0, gl.LUMINANCE, grid.w, grid.h, grid.data );
+                        r.texs.set( grid, t );
+                    }
+                    return t;
+                };
+
+                r.drop = ( grid ) => {
+                    const t = r.texs.get( grid );
+                    if ( t && !r.lost ) { gl.deleteTexture( t ); }
+                    r.texs.delete( grid );
+                };
+
+                r.draw = ( v, list, floor ) => {
+                    if ( r.lost ) { return; }
+                    if ( canvas.width !== v.w || canvas.height !== v.h ) {
+                        canvas.width = v.w;
+                        canvas.height = v.h;
+                    }
+                    gl.viewport( 0, 0, v.w, v.h );
+                    gl.clearColor( 0, 0, 0, 0 );
+                    gl.clear( gl.COLOR_BUFFER_BIT );
+                    list.forEach( ( it ) => {
+                        const bw = it.box.maxx - it.box.minx;
+                        const bh = it.box.maxy - it.box.miny;
+                        const x0 = ( v.ox - it.box.minx ) / bw;
+                        const y0 = ( it.box.maxy - v.oy ) / bh;
+                        if ( x0 + v.w * v.px / bw < 0 || x0 > 1 || y0 + v.h * v.py / bh < 0 || y0 > 1 ) { return; }
+                        gl.activeTexture( gl.TEXTURE0 );
+                        gl.bindTexture( gl.TEXTURE_2D, r.tex( it.a ) );
+                        gl.activeTexture( gl.TEXTURE1 );
+                        gl.bindTexture( gl.TEXTURE_2D, it.b === it.a ? r.tex( it.a ) : r.tex( it.b ) );
+                        gl.activeTexture( gl.TEXTURE0 );
+                        gl.uniform2f( r.u.uRes, v.w, v.h );
+                        gl.uniform2f( r.u.uSize, it.a.w, it.a.h );
+                        gl.uniform2f( r.u.uOrigin, x0, y0 );
+                        gl.uniform2f( r.u.uStep, v.px / bw, v.py / bh );
+                        gl.uniform2f( r.u.uShift, it.sx, it.sy );
+                        gl.uniform1f( r.u.uT, it.t );
+                        gl.uniform1f( r.u.uMin, floor );
+                        gl.drawArrays( gl.TRIANGLE_STRIP, 0, 4 );
+                    } );
+                };
+
+                canvas.addEventListener( 'webglcontextlost', ( e ) => {
+                    e.preventDefault();
+                    r.lost = true;
+                } );
+                canvas.addEventListener( 'webglcontextrestored', () => {
+                    build();
+                    r.lost = false;
+                    if ( r === gpu ) { requestDraw(); }
+                } );
+                try { build(); } catch ( err ) { return null; }
+                return r;
+            }
+
+            const dropGrid = ( grid ) => { [ gpu, xgl ].forEach( ( r ) => { if ( r ) { r.drop( grid ); } } ); };
+            const glActive = () => !state.raw && !!gpu;
+
+            const glCanvas = document.createElement( 'canvas' );
+            glCanvas.className = 'radar-gl leaflet-zoom-animated';
+
+            function viewOf( w, h, bw, bh ) {
+                const tl = map.containerPointToLatLng( [ 0, 0 ] );
+                const mpp = 2 * Math.PI * EARTH / ( 256 * Math.pow( 2, map.getZoom() ) );
+                return { h: bh, ox: mx( tl.lng ), oy: my( tl.lat ), px: mpp * w / bw, py: mpp * h / bh, w: bw };
+            }
+
+            function glItems( i, j, t ) {
+                const gap = j !== i && frames[ i ] && frames[ j ] ? frames[ j ].ts - frames[ i ].ts : 0;
+                return Array.from( sets.values() ).sort( ( a, b ) => a.layer._z - b.layer._z ).map( ( set ) => {
+                    const a = bitmapFor( set, i );
+                    if ( !a ) { return null; }
+                    const b = ( j !== i && bitmapFor( set, j ) ) || a;
+                    if ( !set.merc ) {
+                        const m = set.box.bbox.split( ',' ).map( Number );
+                        set.merc = { maxx: m[ 2 ], maxy: m[ 3 ], minx: m[ 0 ], miny: m[ 1 ] };
+                    }
+                    const still = a === b;
+                    return {
+                        a: a,
+                        b: b,
+                        box: set.merc,
+                        sx: still ? 0 : state.vel.x * gap / ( set.merc.maxx - set.merc.minx ),
+                        sy: still ? 0 : -state.vel.y * gap / ( set.merc.maxy - set.merc.miny ),
+                        t: still ? 0 : t
+                    };
+                } ).filter( Boolean );
+            }
+
+            function tweenNow() {
+                const i = clamp( state.index, 0, Math.max( 0, frames.length - 1 ) );
+                if ( !state.blend || !state.playing || tween.next < 0 || tween.next === i || !frames[ tween.next ] ) { return [ i, i, 0 ]; }
+                return [ i, tween.next, clamp( ( performance.now() - tween.at ) / tween.dur, 0, 1 ) ];
+            }
+
+            function drawNow() {
+                if ( !glActive() || !map.hasLayer( glLayer ) ) { return undefined; }
+                const [ i, j, t ] = tweenNow();
+                const size = map.getSize();
+                gpu.draw( viewOf( size.x, size.y, glCanvas.width, glCanvas.height ), frames.length ? glItems( i, j, t ) : [], state.floor );
+                return t;
+            }
+
+            function requestDraw() {
+                if ( raf || !glActive() ) { return; }
+                raf = requestAnimationFrame( () => {
+                    raf = 0;
+                    const t = drawNow();
+                    if ( t !== undefined && t < 1 && tween.next >= 0 && state.playing && state.blend ) { requestDraw(); }
+                } );
+            }
+
+            const GlLayer = L.Layer.extend( {
+                options: { pane: 'radar' },
+                onAdd: function() {
+                    this.getPane().appendChild( glCanvas );
+                    this._fit();
+                },
+                onRemove: function() {
+                    L.DomUtil.remove( glCanvas );
+                },
+                getEvents: function() {
+                    return { move: this._move, resize: this._fit, viewreset: this._move, zoom: this._move, zoomanim: this._zoomAnim };
+                },
+                _fit: function() {
+                    const size = this._map.getSize();
+                    const dpr = Math.min( 1.5, window.devicePixelRatio || 1 );
+                    glCanvas.width = Math.round( size.x * dpr );
+                    glCanvas.height = Math.round( size.y * dpr );
+                    glCanvas.style.width = size.x + 'px';
+                    glCanvas.style.height = size.y + 'px';
+                    this._move();
+                },
+                _move: function() {
+                    L.DomUtil.setPosition( glCanvas, this._map.containerPointToLayerPoint( [ 0, 0 ] ) );
+                    this._center = this._map.getCenter();
+                    this._zoom = this._map.getZoom();
+                    drawNow();
+                },
+                _zoomAnim: function( e ) {
+                    const m = this._map;
+                    const scale = m.getZoomScale( e.zoom, this._zoom );
+                    const offset = m.getSize().multiplyBy( .5 * -scale ).add( m.project( this._center, e.zoom ) ).subtract( m._getNewPixelOrigin( e.center, e.zoom ) );
+                    L.DomUtil.setTransform( glCanvas, offset, scale );
+                }
+            } );
+            const glLayer = new GlLayer();
+
+            function exportGl( w, h ) {
+                if ( !xgl ) { xgl = makeGl( document.createElement( 'canvas' ) ); }
+                if ( xgl ) {
+                    xgl.canvas.width = w;
+                    xgl.canvas.height = h;
+                }
+                return xgl;
+            }
+
+            function ensureGl() {
+                if ( gpu ) { return true; }
+                if ( !glBroken ) {
+                    gpu = makeGl( glCanvas );
+                    if ( !gpu ) { glBroken = true; }
+                }
+                return !glBroken;
+            }
+
+            function applyRenderer() {
+                if ( !state.raw && !ensureGl() ) { state.raw = true; }
+                $( 'render-g' ).hidden = glBroken;
+                $( 'gl-opts' ).hidden = state.raw;
+                $( 'raw-sw' ).setAttribute( 'aria-checked', String( state.raw ) );
+                document.body.dataset.render = state.raw ? 'raw' : 'gpu';
+                if ( state.raw ) {
+                    glLayer.remove();
+                } else {
+                    if ( !map.hasLayer( glLayer ) ) { glLayer.addTo( map ); }
+                    sets.forEach( ( set ) => set.layer.clear() );
+                }
+            }
+
+            function setRaw( on ) {
+                if ( !on && !ensureGl() ) {
+                    toast( 'GPU drawing is not available on this device' );
+                    return;
+                }
+                state.raw = on;
+                persist();
+                sets.forEach( ( set ) => {
+                    emptySet( set );
+                    set.px = 0;
+                } );
+                applyRenderer();
+                loadLoop( true );
+            }
+
+            async function refreshVelocity() {
+                if ( !glActive() || !ready || !frames.length ) { return; }
+                const c = map.getCenter();
+                const key = String( frames[ frames.length - 1 ].ts );
+                if ( velAt && key === velKey && map.distance( velAt, c ) < 100000 ) { return; }
+                const token = ++velToken;
+                try {
+                    const m = await motionAt( { lat: c.lat, lng: c.lng } );
+                    if ( token !== velToken ) { return; }
+                    const k = ( m.conf === 'ok' ? 1 : m.conf === 'low' ? .5 : 0 ) / Math.cos( c.lat * Math.PI / 180 ) / 3600;
+                    state.vel = m.vel ? { x: m.vel.e * k, y: m.vel.n * k } : { x: 0, y: 0 };
+                    velAt = c;
+                    velKey = key;
+                    requestDraw();
+                } catch ( err ) {}
+            }
+
+            function moved() {
+                clearTimeout( velTimer );
+                velTimer = setTimeout( refreshVelocity, 700 );
+            }
 
             async function loadLoop( keepIndex ) {
                 const token = ++loadToken;
@@ -1780,6 +2142,7 @@ mediabunny/dist/modules/src/index.js:
                 warm( token );
                 refreshForecast();
                 checkAlerts();
+                refreshVelocity();
             }
 
             function bitmapFor( set, i ) {
@@ -1791,6 +2154,17 @@ mediabunny/dist/modules/src/index.js:
             }
 
             function paintFrame() {
+                if ( glActive() ) {
+                    sets.forEach( ( set ) => {
+                        const grid = bitmapFor( set, state.index );
+                        if ( grid ) {
+                            set.shown = grid;
+                            $( 'loader' ).hidden = true;
+                        }
+                    } );
+                    requestDraw();
+                    return;
+                }
                 sets.forEach( ( set ) => {
                     const bmp = bitmapFor( set, state.index );
                     if ( bmp && bmp !== set.shown ) {
@@ -1859,12 +2233,28 @@ mediabunny/dist/modules/src/index.js:
 
             function schedule() {
                 clearTimeout( timer );
+                tween.next = -1;
                 if ( !state.playing || !ready || exporting || document.hidden ) { return; }
                 const atEnd = state.dir > 0 ? state.index === frames.length - 1 : state.index === 0;
+                const next = atEnd ? -1 : peekNext();
+                const gap = next >= 0 ? Math.abs( frames[ next ].ts - frames[ state.index ].ts ) : 0;
+                const wait = atEnd ? DWELL : 1000 / state.fps * ( glActive() && state.blend ? clamp( gap / 240000, .5, 2 ) : 1 );
+                tween.at = performance.now();
+                tween.dur = wait;
+                tween.next = next;
                 timer = setTimeout( () => {
                     advance();
                     schedule();
-                }, atEnd ? DWELL : 1000 / state.fps );
+                }, wait );
+                requestDraw();
+            }
+
+            function peekNext() {
+                const last = frames.length - 1;
+                if ( last < 1 ) { return -1; }
+                if ( state.mode !== 'bounce' ) { return ( state.index + state.dir + frames.length ) % frames.length; }
+                const dir = state.dir > 0 && state.index >= last ? -1 : state.dir < 0 && state.index <= 0 ? 1 : state.dir;
+                return state.index + dir;
             }
 
             function setPlaying( on ) {
@@ -2145,6 +2535,8 @@ mediabunny/dist/modules/src/index.js:
                 cv.width = cw;
                 cv.height = ch;
                 const c = cv.getContext( '2d' );
+                const xr = glActive() ? exportGl( cw, ch ) : null;
+                const xv = xr ? viewOf( w, h, cw, ch ) : null;
                 const group = document.createElement( 'canvas' );
                 group.width = cw;
                 group.height = ch;
@@ -2159,10 +2551,17 @@ mediabunny/dist/modules/src/index.js:
                     g.setTransform( 1, 0, 0, 1, 0, 0 );
                     g.clearRect( 0, 0, cw, ch );
                     g.setTransform( kx, 0, 0, ky, 0, 0 );
-                    rects.forEach( ( r ) => {
-                        const bmp = bitmapFor( r.set, i );
-                        if ( bmp ) { g.drawImage( bmp, r.nw.x, r.nw.y, r.se.x - r.nw.x, r.se.y - r.nw.y ); }
-                    } );
+                    if ( xr ) {
+                        xr.draw( xv, glItems( i, i, 0 ), state.floor );
+                        g.setTransform( 1, 0, 0, 1, 0, 0 );
+                        g.drawImage( xr.canvas, 0, 0 );
+                        g.setTransform( kx, 0, 0, ky, 0, 0 );
+                    } else {
+                        rects.forEach( ( r ) => {
+                            const bmp = bitmapFor( r.set, i );
+                            if ( bmp ) { g.drawImage( bmp, r.nw.x, r.nw.y, r.se.x - r.nw.x, r.se.y - r.nw.y ); }
+                        } );
+                    }
                     c.setTransform( 1, 0, 0, 1, 0, 0 );
                     c.globalAlpha = state.opacity / 100;
                     c.drawImage( group, 0, 0 );
@@ -2926,6 +3325,9 @@ mediabunny/dist/modules/src/index.js:
 
             bindRange( 'speed', () => state.fps, ( v ) => { state.fps = v; schedule(); }, ( v ) => v + ' frames per second' );
             bindRange( 'opacity', () => state.opacity, ( v ) => { state.opacity = v; setRadarOpacity( v / 100 ); }, ( v ) => v + '%' );
+            bindRange( 'floor', () => state.floor, ( v ) => { state.floor = v; requestDraw(); }, ( v ) => v + ' dBZ' );
+            bindSwitch( 'blend-sw', () => state.blend, ( on ) => { state.blend = on; schedule(); requestDraw(); persist(); } );
+            bindSwitch( 'raw-sw', () => state.raw, ( on ) => { setRaw( on ); } );
 
             $( 'end' ).addEventListener( 'change', ( e ) => {
                 if ( !e.target.value ) { return; }
@@ -2992,6 +3394,7 @@ mediabunny/dist/modules/src/index.js:
                 persist();
             } );
             map.on( 'moveend', autoRegion );
+            map.on( 'moveend', moved );
             if ( window.visualViewport ) { visualViewport.addEventListener( 'resize', () => map.invalidateSize( { pan: false } ) ); }
             addEventListener( 'orientationchange', () => setTimeout( () => map.invalidateSize( { pan: false } ), 250 ) );
             let tapTimer = 0;
@@ -3050,6 +3453,7 @@ mediabunny/dist/modules/src/index.js:
             if ( state.alerts && 'Notification' in window && Notification.permission === 'granted' ) {
                 ensureWorker();
             }
+            applyRenderer();
             loadLoop();
         } )();
     </script>
