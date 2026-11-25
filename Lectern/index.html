@@ -1511,13 +1511,7 @@
                 <label for="micSel">Microphone</label>
                 <select class="select" id="micSel"></select>
             </div>
-            <div class="row">
-                <span id="l-geo">Add location to recordings</span>
-                <div class="seg" role="group" aria-labelledby="l-geo" data-setting="geo">
-                    <button data-value="0">Off</button><button data-value="1">On</button>
-                </div>
-            </div>
-            <p class="note">Location is written into the video file's details, so anyone you send the file to can see where it was recorded.</p>
+            <p class="note">Recordings include the date and your location in the file's details, so anyone you send the file to can see where it was made.</p>
             <p class="note" id="camNote" aria-live="polite"></p>
             <p class="note">Recordings contain the camera and sound only, never the script. Mirroring changes the preview, not the video file.</p>
 
@@ -1758,7 +1752,6 @@
             eyeW: 40,
             flip: "0",
             focus: "1",
-            geo: "0",
             lh: 1.5,
             line: 38,
             mic: "1",
@@ -2654,7 +2647,6 @@
 
         const HOOKS = {
             cam: () => S.cam === "1" ? startCamera() : stopCamera(),
-            geo: () => S.geo === "1" && getGeo().then( ( g ) => toast( g ? "Location will be added to recordings." : "Location is blocked or unavailable." ) ),
             mic: () => R.stream && !R.rec && startCamera(),
             res: () => R.stream && !R.rec && startCamera()
         };
@@ -2953,7 +2945,7 @@
                 toast( "Replacing your last unsaved recording." );
             }
             R.chunks = [];
-            R.geoPromise = S.geo === "1" ? getGeo() : Promise.resolve( null );
+            R.geoPromise = getGeo();
             idbStart( { ms: 0, start: Date.now(), title, type: ( rec.mimeType || mime ).includes( "mp4" ) ? "video/mp4" : "video/webm" } );
             rec.ondataavailable = ( e ) => {
                 if ( e.data.size ) {
