@@ -1157,12 +1157,9 @@
             </section>
 
             <section class="group" id="home-g" aria-label="Home and alerts">
-                <h2>Home and alerts</h2>
-                <p class="hint" id="home-v"></p>
                 <button class="btn ghost wide" id="home-clear" type="button" hidden>Clear home</button>
                 <div class="row"><span id="l-start">Open on</span><div class="seg" id="start" role="radiogroup" aria-label="Where Squall opens"></div></div>
                 <div class="row"><span id="l-alerts">Alert me to incoming rain</span><button class="switch" id="alerts-sw" type="button" role="switch" aria-checked="false" aria-labelledby="l-alerts"></button></div>
-                <p class="hint" id="alerts-note"></p>
                 <button class="btn ghost wide" id="alerts-test" type="button" hidden>Send a test alert</button>
             </section>
 
@@ -1192,7 +1189,6 @@
                 <div class="seg" id="theme" role="radiogroup" aria-label="Map style"></div>
                 <div class="row"><span id="l-labels">Place names</span><button class="switch" id="labels-sw" type="button" role="switch" aria-checked="true" aria-labelledby="l-labels"></button></div>
                 <div class="row"><span id="l-streak">Wind-stretched view</span><button class="switch" id="streak-sw" type="button" role="switch" aria-checked="false" aria-labelledby="l-streak"></button></div>
-                <p class="hint">Smears echoes back along their path so you can see where the rain is heading. Uses the motion at the center of the view.</p>
             </section>
 
             <section class="group" aria-label="Share">
@@ -2756,23 +2752,12 @@ mediabunny/dist/modules/src/index.js:
                 }
             }
 
-            const homeNote = () => state.home ? 'Home is ' + state.home.lat.toFixed( 3 ) + ', ' + state.home.lng.toFixed( 3 ) + '. Squall can open here and watch for rain heading to it.' : 'Choose a home to open the map there and get alerts when rain is heading your way.';
-
             function syncHome() {
-                $( 'home-v' ).textContent = homeNote();
                 $( 'fc' ).hidden = !fcPoint;
                 $( 'home-clear' ).hidden = !state.home;
                 $( 'start' ).closest( '.row' ).hidden = !state.home;
                 $( 'alerts-test' ).hidden = !state.alerts;
                 syncAlertsSw();
-            }
-
-            function alertsNote( msg ) {
-                $( 'alerts-note' ).textContent = msg;
-            }
-
-            function describeAlerts() {
-                alertsNote( state.alerts ? 'Alerts are on. Squall notifies you while it is open, including in the background on desktop.' : 'While Squall is open, get a notification when moderate or heavier rain is heading for home within the hour.' );
             }
 
             async function ensureWorker() {
@@ -2792,19 +2777,17 @@ mediabunny/dist/modules/src/index.js:
                     state.alerts = false;
                     persist();
                     syncHome();
-                    describeAlerts();
                     return;
                 }
                 if ( !state.home ) { toast( 'Choose a home first' ); syncHome(); return; }
-                if ( !( 'Notification' in window ) ) { alertsNote( 'This browser can not show notifications.' ); syncHome(); return; }
-                if ( ios && !standalone ) { alertsNote( 'On iPhone, add Squall to your Home Screen first, then turn this on from the app.' ); syncHome(); return; }
+                if ( !( 'Notification' in window ) ) { toast( 'This browser can not show notifications.' ); syncHome(); return; }
+                if ( ios && !standalone ) { toast( 'On iPhone, add Squall to your Home Screen first, then turn this on from the app.' ); syncHome(); return; }
                 const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
-                if ( perm !== 'granted' ) { alertsNote( 'Notifications are blocked. Allow them in your browser or system settings, then try again.' ); syncHome(); return; }
+                if ( perm !== 'granted' ) { toast( 'Notifications are blocked. Allow them in your browser or system settings, then try again.' ); syncHome(); return; }
                 await ensureWorker();
                 state.alerts = true;
                 persist();
                 syncHome();
-                describeAlerts();
                 checkAlerts();
             }
 
@@ -3011,7 +2994,6 @@ mediabunny/dist/modules/src/index.js:
             setPlaying( true );
             syncLabels();
             syncHome();
-            describeAlerts();
             if ( openAtHome ) {
                 showHere( homeLL(), 0 );
                 setSpot( homeLL(), 'home' );
