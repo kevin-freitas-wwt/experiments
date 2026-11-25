@@ -1,0 +1,844 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Radar rendering, three ways</title>
+    <meta name="description" content="The same NOAA radar frame over Victoria, BC drawn as a stretched image, as vector contours and with a GPU shader.">
+    <meta property="og:title" content="Radar rendering, three ways">
+    <meta property="og:description" content="The same NOAA radar frame over Victoria, BC drawn as a stretched image, as vector contours and with a GPU shader.">
+    <meta property="og:type" content="website">
+    <meta property="og:image" content="thumb.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <style>
+        :root {
+            --accent: #3d4bff;
+            --bg: #e9edf1;
+            --card: #fbfcfd;
+            --hair: #cfd6de;
+            --ink: #121a22;
+            --muted: #5b6875;
+            --well: #0e1822;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html {
+            -webkit-text-size-adjust: 100%;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--ink);
+            font: 400 15px/1.45 "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+            margin: 0;
+            padding: 28px max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left));
+        }
+
+        main {
+            margin: 0 auto;
+            max-width: 1480px;
+        }
+
+        h1 {
+            font-size: clamp(26px, 3.4vw, 40px);
+            font-weight: 700;
+            letter-spacing: -.03em;
+            line-height: 1.05;
+            margin: 0;
+        }
+
+        .lede {
+            color: var(--muted);
+            margin: 8px 0 0;
+            max-width: 62ch;
+        }
+
+        .bar {
+            align-items: center;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px 22px;
+            margin: 22px 0 18px;
+        }
+
+        button {
+            color: inherit;
+            font: inherit;
+        }
+
+        .play {
+            align-items: center;
+            background: var(--ink);
+            border: 0;
+            border-radius: 999px;
+            color: #fff;
+            cursor: pointer;
+            display: inline-flex;
+            font-weight: 600;
+            gap: 8px;
+            height: 40px;
+            padding: 0 18px 0 14px;
+        }
+
+        .play svg {
+            height: 14px;
+            width: 14px;
+        }
+
+        .play .i-pause {
+            display: none;
+        }
+
+        .play .i-play {
+            display: block;
+        }
+
+        .play[data-on] .i-pause {
+            display: block;
+        }
+
+        .play[data-on] .i-play {
+            display: none;
+        }
+
+        .clock {
+            font-variant-numeric: tabular-nums;
+            font-weight: 600;
+            min-width: 14ch;
+        }
+
+        .field {
+            align-items: center;
+            display: flex;
+            gap: 10px;
+        }
+
+        .field > span {
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        .seg {
+            background: #dde3ea;
+            border-radius: 10px;
+            display: inline-flex;
+            padding: 3px;
+        }
+
+        .seg button {
+            background: transparent;
+            border: 0;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+            padding: 6px 12px;
+        }
+
+        .seg button[aria-pressed="true"] {
+            background: var(--card);
+            box-shadow: 0 1px 3px rgba(18, 26, 34, .18);
+        }
+
+        input[type="range"] {
+            accent-color: var(--accent);
+            width: 140px;
+        }
+
+        .check {
+            align-items: center;
+            cursor: pointer;
+            display: inline-flex;
+            gap: 8px;
+            user-select: none;
+        }
+
+        .check input {
+            accent-color: var(--accent);
+            height: 18px;
+            width: 18px;
+        }
+
+        .panels {
+            display: grid;
+            gap: 16px;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
+        .panel {
+            background: var(--card);
+            border: 1px solid var(--hair);
+            border-radius: 18px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .panel header {
+            padding: 14px 16px 12px;
+        }
+
+        .panel h2 {
+            font-size: 17px;
+            letter-spacing: -.01em;
+            margin: 0;
+        }
+
+        .panel header p {
+            color: var(--muted);
+            font-size: 13px;
+            margin: 2px 0 0;
+        }
+
+        .view {
+            aspect-ratio: 1 / 1;
+            background: var(--well);
+            cursor: grab;
+            position: relative;
+            touch-action: none;
+        }
+
+        .view:active {
+            cursor: grabbing;
+        }
+
+        .view canvas {
+            height: 100%;
+            left: 0;
+            position: absolute;
+            top: 0;
+            width: 100%;
+        }
+
+        .view .over {
+            pointer-events: none;
+        }
+
+        .panel footer {
+            color: var(--muted);
+            display: flex;
+            flex-wrap: wrap;
+            font-size: 13px;
+            gap: 4px 16px;
+            padding: 12px 16px 14px;
+        }
+
+        .panel footer b {
+            color: var(--ink);
+            font-variant-numeric: tabular-nums;
+            font-weight: 650;
+        }
+
+        .tag {
+            background: #dde3ea;
+            border-radius: 6px;
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 600;
+            padding: 1px 7px;
+        }
+
+        .status {
+            color: var(--muted);
+            margin: 14px 0 0;
+            min-height: 1.4em;
+        }
+
+        @media (max-width: 980px) {
+            .panels {
+                grid-template-columns: 1fr;
+            }
+
+            .view {
+                aspect-ratio: 4 / 3;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .seg button {
+                transition: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <main>
+        <h1>Radar rendering, three ways</h1>
+        <p class="lede">The same NOAA radar frames over Victoria, BC. Intensity is in dBZ (decibels of Z), the standard radar reflectivity scale. Drag to pan and scroll or pinch to zoom, all three views move together.</p>
+
+        <div class="bar">
+            <button class="play" id="play" type="button" data-on aria-label="Pause loop">
+                <svg class="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke="currentColor" stroke-width="4" fill="none"/></svg>
+                <svg class="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg>
+                <span id="play-label">Pause</span>
+            </button>
+            <span class="clock" id="clock">Loading</span>
+            <div class="field"><span>Colors</span><div class="seg" id="ramps"></div></div>
+            <label class="field"><span>Hide below</span><input id="floor" type="range" min="5" max="40" step="1" value="5"><span id="floor-v">5 dBZ</span></label>
+            <label class="check"><input id="blend" type="checkbox" checked>Blend frames</label>
+        </div>
+
+        <div class="panels">
+            <section class="panel">
+                <header><h2>Stretched image</h2><p>What Squall draws today. Colors are baked into the picture.</p></header>
+                <div class="view" id="v0"><canvas class="base"></canvas><canvas class="over"></canvas></div>
+                <footer id="s0"></footer>
+            </section>
+            <section class="panel">
+                <header><h2>Vector contours</h2><p>Outlines traced at every 3 dBZ and filled. Edges are smooth, colors are live.</p></header>
+                <div class="view" id="v1"><canvas class="base"></canvas><canvas class="over"></canvas></div>
+                <footer id="s1"></footer>
+            </section>
+            <section class="panel">
+                <header><h2>GPU shader</h2><p>The intensity grid goes to the GPU (graphics processing unit), which smooths and colors every pixel.</p></header>
+                <div class="view" id="v2"><canvas class="base"></canvas><canvas class="over"></canvas></div>
+                <footer id="s2"></footer>
+            </section>
+        </div>
+        <p class="status" id="status"></p>
+    </main>
+
+    <script>(()=>{function F(n,e){return n==null||e==null?NaN:n<e?-1:n>e?1:n>=e?0:NaN}function Y(n,e){return n==null||e==null?NaN:e<n?-1:e>n?1:e>=n?0:NaN}function C(n){let e,o,f;n.length!==2?(e=F,o=(c,h)=>F(n(c),h),f=(c,h)=>n(c)-h):(e=n===F||n===Y?n:H,o=n,f=n);function r(c,h,t=0,l=c.length){if(t<l){if(e(h,h)!==0)return l;do{let s=t+l>>>1;o(c[s],h)<0?t=s+1:l=s}while(t<l)}return t}function i(c,h,t=0,l=c.length){if(t<l){if(e(h,h)!==0)return l;do{let s=t+l>>>1;o(c[s],h)<=0?t=s+1:l=s}while(t<l)}return t}function u(c,h,t=0,l=c.length){let s=r(c,h,t,l-1);return s>t&&f(c[s-1],h)>-f(c[s],h)?s-1:s}return{left:r,center:u,right:i}}function H(){return 0}function J(n){return n===null?NaN:+n}var L=C(F),yn=L.right,Mn=L.left,xn=C(J).center;var K=P(S),pn=P(Q);function P(n){return function(e,o,f=o){if(!((o=+o)>=0))throw new RangeError("invalid rx");if(!((f=+f)>=0))throw new RangeError("invalid ry");let{data:r,width:i,height:u}=e;if(!((i=Math.floor(i))>=0))throw new RangeError("invalid width");if(!((u=Math.floor(u!==void 0?u:r.length/i))>=0))throw new RangeError("invalid height");if(!i||!u||!o&&!f)return e;let c=o&&n(o),h=f&&n(f),t=r.slice();return c&&h?(N(c,t,r,i,u),N(c,r,t,i,u),N(c,t,r,i,u),z(h,r,t,i,u),z(h,t,r,i,u),z(h,r,t,i,u)):c?(N(c,r,t,i,u),N(c,t,r,i,u),N(c,r,t,i,u)):h&&(z(h,r,t,i,u),z(h,t,r,i,u),z(h,r,t,i,u)),e}}function N(n,e,o,f,r){for(let i=0,u=f*r;i<u;)n(e,o,i,i+=f,1)}function z(n,e,o,f,r){for(let i=0,u=f*r;i<f;++i)n(e,o,i,i+u,f)}function Q(n){let e=S(n);return(o,f,r,i,u)=>{r<<=2,i<<=2,u<<=2,e(o,f,r+0,i+0,u),e(o,f,r+1,i+1,u),e(o,f,r+2,i+2,u),e(o,f,r+3,i+3,u)}}function S(n){let e=Math.floor(n);if(e===n)return Z(n);let o=n-e,f=2*n+1;return(r,i,u,c,h)=>{if(!((c-=h)>=u))return;let t=e*i[u],l=h*e,s=l+h;for(let d=u,m=u+l;d<m;d+=h)t+=i[Math.min(c,d)];for(let d=u,m=c;d<=m;d+=h)t+=i[Math.min(c,d+l)],r[d]=(t+o*(i[Math.max(u,d-s)]+i[Math.min(c,d+s)]))/f,t-=i[Math.max(u,d-l)]}}function Z(n){let e=2*n+1;return(o,f,r,i,u)=>{if(!((i-=u)>=r))return;let c=n*f[r],h=u*n;for(let t=r,l=r+h;t<l;t+=u)c+=f[Math.min(i,t)];for(let t=r,l=i;t<=l;t+=u)c+=f[Math.min(i,t+h)],o[t]=c/e,c-=f[Math.max(r,t-h)]}}function _(n,e){let o=0;if(e===void 0)for(let f of n)f!=null&&(f=+f)>=f&&++o;else{let f=-1;for(let r of n)(r=e(r,++f,n))!=null&&(r=+r)>=r&&++o}return o}function D(n,e){let o,f;if(e===void 0)for(let r of n)r!=null&&(o===void 0?r>=r&&(o=f=r):(o>r&&(o=r),f<r&&(f=r)));else{let r=-1;for(let i of n)(i=e(i,++r,n))!=null&&(o===void 0?i>=i&&(o=f=i):(o>i&&(o=i),f<i&&(f=i)))}return[o,f]}var v=Array.prototype,An=v.slice;var nn=Math.sqrt(50),tn=Math.sqrt(10),en=Math.sqrt(2);function O(n,e,o){let f=(e-n)/Math.max(0,o),r=Math.floor(Math.log10(f)),i=f/Math.pow(10,r),u=i>=nn?10:i>=tn?5:i>=en?2:1,c,h,t;return r<0?(t=Math.pow(10,-r)/u,c=Math.round(n*t),h=Math.round(e*t),c/t<n&&++c,h/t>e&&--h,t=-t):(t=Math.pow(10,r)*u,c=Math.round(n/t),h=Math.round(e/t),c*t<n&&++c,h*t>e&&--h),h<c&&.5<=o&&o<2?O(n,e,o*2):[c,h,t]}function B(n,e,o){if(e=+e,n=+n,o=+o,!(o>0))return[];if(n===e)return[n];let f=e<n,[r,i,u]=f?O(e,n,o):O(n,e,o);if(!(i>=r))return[];let c=i-r+1,h=new Array(c);if(f)if(u<0)for(let t=0;t<c;++t)h[t]=(i-t)/-u;else for(let t=0;t<c;++t)h[t]=(i-t)*u;else if(u<0)for(let t=0;t<c;++t)h[t]=(r+t)/-u;else for(let t=0;t<c;++t)h[t]=(r+t)*u;return h}function rn(n,e,o){return e=+e,n=+n,o=+o,O(n,e,o)[2]}function U(n,e,o){let f;for(;;){let r=rn(n,e,o);if(r===f||r===0||!isFinite(r))return[n,e];if(r>0){let i=Math.ceil(n/r),u=Math.floor(e/r);n=(i-(i*r>n))*r,e=(u+(u*r<e))*r}else if(r<0){let i=-r,u=Math.ceil(n*i),c=Math.floor(e*i);n=(u-(u/i>n))/i,e=(c+(c/i<e))/i}f=r}}function $(n){return Math.max(1,Math.ceil(Math.log(_(n))/Math.LN2)+1)}var bn=on(Math.random);function on(n){return function(o,f=0,r=o.length){let i=r-(f=+f);for(;i;){let u=n()*i--|0,c=o[i+f];o[i+f]=o[u+f],o[u+f]=c}return o}}var fn=Array.prototype,un=fn.slice;function cn(n,e){return n-e}function ln(n){for(var e=0,o=n.length,f=n[o-1][1]*n[0][0]-n[o-1][0]*n[0][1];++e<o;)f+=n[e-1][1]*n[e][0]-n[e-1][0]*n[e][1];return f}var G=n=>()=>n;function hn(n,e){for(var o=-1,f=e.length,r;++o<f;)if(r=sn(n,e[o]))return r;return 0}function sn(n,e){for(var o=e[0],f=e[1],r=-1,i=0,u=n.length,c=u-1;i<u;c=i++){var h=n[i],t=h[0],l=h[1],s=n[c],d=s[0],m=s[1];if(dn(h,s,e))return 0;l>f!=m>f&&o<(d-t)*(f-l)/(m-l)+t&&(r=-r)}return r}function dn(n,e,o){var f;return an(n,e,o)&&mn(n[f=+(n[0]===e[0])],o[f],e[f])}function an(n,e,o){return(e[0]-n[0])*(o[1]-n[1])===(o[0]-n[0])*(e[1]-n[1])}function mn(n,e,o){return n<=e&&e<=o||o<=e&&e<=n}function gn(){}var b=[[],[[[1,1.5],[.5,1]]],[[[1.5,1],[1,1.5]]],[[[1.5,1],[.5,1]]],[[[1,.5],[1.5,1]]],[[[1,1.5],[.5,1]],[[1,.5],[1.5,1]]],[[[1,.5],[1,1.5]]],[[[1,.5],[.5,1]]],[[[.5,1],[1,.5]]],[[[1,1.5],[1,.5]]],[[[.5,1],[1,.5]],[[1.5,1],[1,1.5]]],[[[1.5,1],[1,.5]]],[[[.5,1],[1.5,1]]],[[[1,1.5],[1.5,1]]],[[[.5,1],[1,1.5]]],[]];function X(){var n=1,e=1,o=$,f=h;function r(t){var l=o(t);if(Array.isArray(l))l=l.slice().sort(cn);else{let s=D(t,wn);for(l=B(...U(s[0],s[1],l),l);l[l.length-1]>=s[1];)l.pop();for(;l[1]<s[0];)l.shift()}return l.map(s=>i(t,s))}function i(t,l){let s=l==null?NaN:+l;if(isNaN(s))throw new Error(`invalid value: ${l}`);var d=[],m=[];return u(t,s,function(a){f(a,t,s),ln(a)>0?d.push([a]):m.push(a)}),m.forEach(function(a){for(var w=0,p=d.length,y;w<p;++w)if(hn((y=d[w])[0],a)!==-1){y.push(a);return}}),{type:"MultiPolygon",value:l,coordinates:d}}function u(t,l,s){var d=new Array,m=new Array,a,w,p,y,M,j;for(a=w=-1,y=E(t[0],l),b[y<<1].forEach(A);++a<n-1;)p=y,y=E(t[a+1],l),b[p|y<<1].forEach(A);for(b[y<<0].forEach(A);++w<e-1;){for(a=-1,y=E(t[w*n+n],l),M=E(t[w*n],l),b[y<<1|M<<2].forEach(A);++a<n-1;)p=y,y=E(t[w*n+n+a+1],l),j=M,M=E(t[w*n+a+1],l),b[p|y<<1|M<<2|j<<3].forEach(A);b[y|M<<3].forEach(A)}for(a=-1,M=t[w*n]>=l,b[M<<2].forEach(A);++a<n-1;)j=M,M=E(t[w*n+a+1],l),b[M<<2|j<<3].forEach(A);b[M<<3].forEach(A);function A(q){var T=[q[0][0]+a,q[0][1]+w],I=[q[1][0]+a,q[1][1]+w],k=c(T),R=c(I),g,x;(g=m[k])?(x=d[R])?(delete m[g.end],delete d[x.start],g===x?(g.ring.push(I),s(g.ring)):d[g.start]=m[x.end]={start:g.start,end:x.end,ring:g.ring.concat(x.ring)}):(delete m[g.end],g.ring.push(I),m[g.end=R]=g):(g=d[R])?(x=m[k])?(delete d[g.start],delete m[x.end],g===x?(g.ring.push(I),s(g.ring)):d[x.start]=m[g.end]={start:x.start,end:g.end,ring:x.ring.concat(g.ring)}):(delete d[g.start],g.ring.unshift(T),d[g.start=k]=g):d[k]=m[R]={start:k,end:R,ring:[T,I]}}}function c(t){return t[0]*2+t[1]*(n+1)*4}function h(t,l,s){t.forEach(function(d){var m=d[0],a=d[1],w=m|0,p=a|0,y=V(l[p*n+w]);m>0&&m<n&&w===m&&(d[0]=W(m,V(l[p*n+w-1]),y,s)),a>0&&a<e&&p===a&&(d[1]=W(a,V(l[(p-1)*n+w]),y,s))})}return r.contour=i,r.size=function(t){if(!arguments.length)return[n,e];var l=Math.floor(t[0]),s=Math.floor(t[1]);if(!(l>=0&&s>=0))throw new Error("invalid size");return n=l,e=s,r},r.thresholds=function(t){return arguments.length?(o=typeof t=="function"?t:Array.isArray(t)?G(un.call(t)):G(t),r):o},r.smooth=function(t){return arguments.length?(f=t?h:gn,r):f===h},r}function wn(n){return isFinite(n)?n:NaN}function E(n,e){return n==null?!1:+n>=e}function V(n){return n==null||isNaN(n=+n)?-1/0:n}function W(n,e,o,f){let r=f-e,i=o-e,u=isFinite(r)||isFinite(i)?r/i:Math.sign(r)/Math.sign(i);return isNaN(u)?n:n+u-.5}window.D3C={contours:X};})();
+</script>
+    <script>
+        ( function() {
+            const WMS = 'https://nowcoast.noaa.gov/geoserver/observations/weather_radar/ows?service=WMS&version=1.3.0';
+            const LAYER = 'conus_base_reflectivity_mosaic';
+            const BOX = { e: -121.7, n: 49.3, s: 47.5, w: -124.9 };
+            const GW = 320;
+            const GH = 180;
+            const CITY = { lat: 48.4284, lng: -123.3656, name: 'Victoria' };
+            const AX = Math.cos( CITY.lat * Math.PI / 180 );
+            const FRAMES = 9;
+            const FPS = 1.6;
+            const $ = ( id ) => document.getElementById( id );
+            const clamp = ( v, lo, hi ) => Math.min( hi, Math.max( lo, v ) );
+
+            const RAMPS = {
+                Radar: '5:599494 10:00ECEC 15:01A0F6 20:0000F6 25:00FF00 30:00C800 35:009000 40:FFFF00 45:E7C000 50:FF9000 55:FF0000 60:DC0000 65:C00000 70:FF00FF 75:9955C9',
+                Viridis: '5:440154 20:3B528B 35:21908C 50:5DC863 65:FDE725 75:FFFFFF',
+                Ice: '5:1B3A5C 20:2F6DB5 35:6FB1E8 50:C9E9FF 65:FFFFFF 75:FFFFFF'
+            };
+
+            function buildRamp( text ) {
+                const stops = text.split( ' ' ).map( ( p ) => {
+                    const [ d, h ] = p.split( ':' );
+                    return [ +d, [ 0, 2, 4 ].map( ( i ) => parseInt( h.substr( i, 2 ), 16 ) ) ];
+                } );
+                const out = [];
+                for ( let i = 0; i < 256; i++ ) {
+                    const dbz = 5 + i / 255 * 70;
+                    let a = stops[ 0 ];
+                    let b = stops[ stops.length - 1 ];
+                    for ( let k = 0; k < stops.length - 1; k++ ) {
+                        if ( dbz >= stops[ k ][ 0 ] && dbz <= stops[ k + 1 ][ 0 ] ) { a = stops[ k ]; b = stops[ k + 1 ]; break; }
+                    }
+                    const t = b[ 0 ] === a[ 0 ] ? 0 : clamp( ( dbz - a[ 0 ] ) / ( b[ 0 ] - a[ 0 ] ), 0, 1 );
+                    out.push( a[ 1 ].map( ( v, j ) => Math.round( v + ( b[ 1 ][ j ] - v ) * t ) ) );
+                }
+                return out;
+            }
+
+            const ramps = {};
+            Object.keys( RAMPS ).forEach( ( k ) => { ramps[ k ] = buildRamp( RAMPS[ k ] ); } );
+            const RADAR = ramps.Radar;
+            const rampAt = ( ramp, dbz ) => ramp[ Math.round( clamp( ( dbz - 5 ) / 70, 0, 1 ) * 255 ) ];
+
+            const state = { blend: true, cx: 0, cy: 0, floor: 5, k: 0, playing: true, ramp: 'Radar', s: 5 };
+            let frames = [];
+            let dirty = true;
+
+            /* Data */
+
+            async function loadFrames() {
+                const caps = await ( await fetch( WMS + '&request=GetCapabilities' ) ).text();
+                const at = caps.indexOf( '<Name>' + LAYER + '</Name>' );
+                const dim = /<Dimension[^>]*name="time"[^>]*>([^<]*)</.exec( caps.slice( at ) );
+                const times = dim[ 1 ].split( ',' ).map( ( v ) => Date.parse( v.trim() ) ).filter( Number.isFinite ).sort( ( a, b ) => a - b );
+                const picked = [];
+                for ( let i = times.length - 1; i >= 0 && picked.length < FRAMES; i-- ) {
+                    if ( !picked.length || picked[ 0 ] - times[ i ] >= 3.2 * 60000 ) { picked.unshift( times[ i ] ); }
+                }
+                const one = async ( ts ) => {
+                    const url = WMS + '&request=GetMap&layers=' + LAYER + '&styles=&format=image/png&transparent=true&crs=EPSG:4326&width=' + GW + '&height=' + GH + '&bbox=' + [ BOX.s, BOX.w, BOX.n, BOX.e ].join( ',' ) + '&time=' + new Date( ts ).toISOString();
+                    let res = await fetch( url );
+                    for ( let n = 0; !res.ok && n < 3; n++ ) {
+                        await new Promise( ( done ) => setTimeout( done, 500 * ( n + 1 ) ) );
+                        res = await fetch( url );
+                    }
+                    if ( !res.ok ) { return null; }
+                    const blob = await res.blob();
+                    const bmp = await createImageBitmap( blob );
+                    const c = document.createElement( 'canvas' );
+                    c.width = GW;
+                    c.height = GH;
+                    const x = c.getContext( '2d', { willReadFrequently: true } );
+                    x.drawImage( bmp, 0, 0 );
+                    const px = x.getImageData( 0, 0, GW, GH ).data;
+                    const grid = new Float32Array( GW * GH );
+                    const cache = new Map();
+                    for ( let i = 0; i < grid.length; i++ ) {
+                        const a = px[ i * 4 + 3 ];
+                        if ( a < 128 ) { continue; }
+                        const key = ( px[ i * 4 ] << 16 ) | ( px[ i * 4 + 1 ] << 8 ) | px[ i * 4 + 2 ];
+                        let v = cache.get( key );
+                        if ( v === undefined ) {
+                            let low = Infinity;
+                            v = 0;
+                            for ( let k = 0; k < 71; k++ ) {
+                                const p = rampAt( RADAR, 5 + k );
+                                const d = ( p[ 0 ] - px[ i * 4 ] ) ** 2 + ( p[ 1 ] - px[ i * 4 + 1 ] ) ** 2 + ( p[ 2 ] - px[ i * 4 + 2 ] ) ** 2;
+                                if ( d < low ) { low = d; v = 5 + k; }
+                            }
+                            cache.set( key, v );
+                        }
+                        grid[ i ] = v;
+                    }
+                    return { bmp: bmp, bytes: blob.size, grid: grid, paths: null, shift: [ 0, 0 ], ts: ts };
+                };
+                const out = [];
+                for ( let i = 0; i < picked.length; i += 3 ) {
+                    out.push( ...await Promise.all( picked.slice( i, i + 3 ).map( one ) ) );
+                }
+                return out.filter( Boolean );
+            }
+
+            function motion( a, b, m ) {
+                const n = 2 * m + 1;
+                const err = new Float64Array( n * n );
+                for ( let sy = -m; sy <= m; sy++ ) {
+                    for ( let sx = -m; sx <= m; sx++ ) {
+                        let sum = 0;
+                        for ( let y = m; y < GH - m; y++ ) {
+                            const ra = y * GW;
+                            const rb = ( y - sy ) * GW - sx;
+                            for ( let x = m; x < GW - m; x++ ) {
+                                const d = a[ ra + x ] - b[ rb + x ];
+                                sum += d * d;
+                            }
+                        }
+                        err[ ( sy + m ) * n + sx + m ] = sum;
+                    }
+                }
+                let best = Infinity;
+                let bi = 0;
+                err.forEach( ( v, i ) => { if ( v < best ) { best = v; bi = i; } } );
+                const bx = bi % n;
+                const by = Math.floor( bi / n );
+                const peak = ( lo, mid, hi ) => { const d = lo - 2 * mid + hi; return d > 0 ? .5 * ( lo - hi ) / d : 0; };
+                return [ bx - m + ( bx > 0 && bx < n - 1 ? peak( err[ by * n + bx - 1 ], best, err[ by * n + bx + 1 ] ) : 0 ), by - m + ( by > 0 && by < n - 1 ? peak( err[ ( by - 1 ) * n + bx ], best, err[ ( by + 1 ) * n + bx ] ) : 0 ) ];
+            }
+
+            function buildPaths( frame ) {
+                const UP = 3;
+                const W = GW * UP;
+                const H = GH * UP;
+                const up = new Float32Array( W * H );
+                for ( let y = 0; y < H; y++ ) {
+                    const gy = clamp( ( y + .5 ) / UP - .5, 0, GH - 1 );
+                    const y0 = Math.floor( gy );
+                    const y1 = Math.min( GH - 1, y0 + 1 );
+                    const fy = gy - y0;
+                    for ( let x = 0; x < W; x++ ) {
+                        const gx = clamp( ( x + .5 ) / UP - .5, 0, GW - 1 );
+                        const x0 = Math.floor( gx );
+                        const x1 = Math.min( GW - 1, x0 + 1 );
+                        const fx = gx - x0;
+                        const top = frame.grid[ y0 * GW + x0 ] * ( 1 - fx ) + frame.grid[ y0 * GW + x1 ] * fx;
+                        const bot = frame.grid[ y1 * GW + x0 ] * ( 1 - fx ) + frame.grid[ y1 * GW + x1 ] * fx;
+                        up[ y * W + x ] = top * ( 1 - fy ) + bot * fy;
+                    }
+                }
+                const levels = [];
+                for ( let t = 5; t <= 71; t += 3 ) { levels.push( t ); }
+                const polys = D3C.contours().size( [ W, H ] ).thresholds( levels ).smooth( true )( up );
+                let rings = 0;
+                let bytes = 0;
+                const paths = polys.map( ( p ) => {
+                    let d = '';
+                    p.coordinates.forEach( ( poly ) => poly.forEach( ( ring ) => {
+                        rings++;
+                        d += 'M' + ring.map( ( q ) => ( q[ 0 ] / UP ).toFixed( 1 ) + ' ' + ( q[ 1 ] / UP ).toFixed( 1 ) ).join( 'L' ) + 'Z';
+                    } ) );
+                    bytes += d.length;
+                    return { dbz: p.value, path: new Path2D( d ) };
+                } );
+                frame.paths = paths;
+                frame.rings = rings;
+                frame.vbytes = bytes;
+            }
+
+            /* View */
+
+            const views = [ 0, 1, 2 ].map( ( i ) => {
+                const root = $( 'v' + i );
+                return { base: root.querySelector( '.base' ), over: root.querySelector( '.over' ), root: root };
+            } );
+            const sizes = { dpr: 1, h: 1, w: 1 };
+
+            function worldX( gx ) { return gx * AX; }
+
+            function fit() {
+                sizes.dpr = Math.min( 2, window.devicePixelRatio || 1 );
+                const r = views[ 0 ].root.getBoundingClientRect();
+                sizes.w = Math.max( 1, Math.round( r.width ) );
+                sizes.h = Math.max( 1, Math.round( r.height ) );
+                views.forEach( ( v ) => {
+                    [ v.base, v.over ].forEach( ( c ) => {
+                        c.width = Math.round( sizes.w * sizes.dpr );
+                        c.height = Math.round( sizes.h * sizes.dpr );
+                    } );
+                } );
+                dirty = true;
+            }
+
+            function matrix() {
+                const s = state.s * sizes.dpr;
+                return [ AX * s, s, ( sizes.w / 2 - state.cx * state.s ) * sizes.dpr, ( sizes.h / 2 - state.cy * state.s ) * sizes.dpr ];
+            }
+
+            const cityCell = { x: ( CITY.lng - BOX.w ) / .01, y: ( BOX.n - CITY.lat ) / .01 };
+            state.cx = worldX( cityCell.x );
+            state.cy = cityCell.y;
+
+            const lonCell = ( lng ) => ( lng - BOX.w ) / .01;
+            const latCell = ( lat ) => ( BOX.n - lat ) / .01;
+
+            function drawOver( v ) {
+                const c = v.over.getContext( '2d' );
+                const m = matrix();
+                c.setTransform( 1, 0, 0, 1, 0, 0 );
+                c.clearRect( 0, 0, v.over.width, v.over.height );
+                const px = ( gx ) => gx * m[ 0 ] + m[ 2 ];
+                const py = ( gy ) => gy * m[ 1 ] + m[ 3 ];
+                c.lineWidth = sizes.dpr;
+                c.strokeStyle = 'rgba(255,255,255,.12)';
+                c.fillStyle = 'rgba(255,255,255,.45)';
+                c.font = ( 11 * sizes.dpr ) + 'px system-ui, sans-serif';
+                c.beginPath();
+                for ( let lng = -125; lng <= -121.5; lng += .5 ) {
+                    const x = Math.round( px( lonCell( lng ) ) ) + .5;
+                    c.moveTo( x, 0 );
+                    c.lineTo( x, v.over.height );
+                    c.fillText( Math.abs( lng ).toFixed( 1 ) + 'W', x + 4 * sizes.dpr, 16 * sizes.dpr );
+                }
+                for ( let lat = 47.5; lat <= 49.3; lat += .5 ) {
+                    const y = Math.round( py( latCell( lat ) ) ) + .5;
+                    c.moveTo( 0, y );
+                    c.lineTo( v.over.width, y );
+                    c.fillText( lat.toFixed( 1 ) + 'N', 6 * sizes.dpr, y - 4 * sizes.dpr );
+                }
+                c.stroke();
+                const cx = px( cityCell.x );
+                const cy = py( cityCell.y );
+                c.fillStyle = '#fff';
+                c.strokeStyle = '#0e1822';
+                c.lineWidth = 2 * sizes.dpr;
+                c.beginPath();
+                c.arc( cx, cy, 4.5 * sizes.dpr, 0, 7 );
+                c.fill();
+                c.stroke();
+                c.font = '600 ' + ( 12 * sizes.dpr ) + 'px system-ui, sans-serif';
+                c.fillStyle = '#fff';
+                c.fillText( CITY.name, cx + 9 * sizes.dpr, cy + 4 * sizes.dpr );
+                const km = 20;
+                const len = km / 1.11 * m[ 1 ];
+                const x0 = v.over.width - 16 * sizes.dpr - len;
+                const y0 = v.over.height - 16 * sizes.dpr;
+                c.strokeStyle = '#fff';
+                c.lineWidth = 2 * sizes.dpr;
+                c.beginPath();
+                c.moveTo( x0, y0 - 5 * sizes.dpr );
+                c.lineTo( x0, y0 );
+                c.lineTo( x0 + len, y0 );
+                c.lineTo( x0 + len, y0 - 5 * sizes.dpr );
+                c.stroke();
+                c.font = '600 ' + ( 11 * sizes.dpr ) + 'px system-ui, sans-serif';
+                c.fillText( km + ' km', x0 + len / 2 - 14 * sizes.dpr, y0 - 9 * sizes.dpr );
+            }
+
+            function drawRaster( v, f ) {
+                const c = v.base.getContext( '2d' );
+                const m = matrix();
+                c.setTransform( 1, 0, 0, 1, 0, 0 );
+                c.clearRect( 0, 0, v.base.width, v.base.height );
+                c.setTransform( m[ 0 ], 0, 0, m[ 1 ], m[ 2 ], m[ 3 ] );
+                c.imageSmoothingEnabled = true;
+                c.drawImage( f.bmp, 0, 0 );
+            }
+
+            function drawVector( v, f ) {
+                const c = v.base.getContext( '2d' );
+                const m = matrix();
+                c.setTransform( 1, 0, 0, 1, 0, 0 );
+                c.clearRect( 0, 0, v.base.width, v.base.height );
+                c.setTransform( m[ 0 ], 0, 0, m[ 1 ], m[ 2 ], m[ 3 ] );
+                if ( !f.paths ) { buildPaths( f ); }
+                const ramp = ramps[ state.ramp ];
+                f.paths.forEach( ( p ) => {
+                    if ( p.dbz < state.floor ) { return; }
+                    const col = rampAt( ramp, p.dbz );
+                    c.fillStyle = 'rgb(' + col[ 0 ] + ',' + col[ 1 ] + ',' + col[ 2 ] + ')';
+                    c.fill( p.path, 'evenodd' );
+                } );
+            }
+
+            /* Shader */
+
+            const VERT = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
+            const FRAG = [
+                'precision highp float;',
+                'uniform sampler2D uA,uB,uRamp;',
+                'uniform vec2 uRes,uSize,uCenter,uShift;',
+                'uniform float uScale,uAx,uT,uMin;',
+                'float cub(sampler2D t,vec2 uv){',
+                '  vec2 q=uv*uSize-.5;vec2 i=floor(q);vec2 f=q-i;',
+                '  vec2 w0=(1.-f)*(1.-f)*(1.-f)/6.;',
+                '  vec2 w1=(4.-6.*f*f+3.*f*f*f)/6.;',
+                '  vec2 w2=(1.+3.*f+3.*f*f-3.*f*f*f)/6.;',
+                '  vec2 w3=f*f*f/6.;',
+                '  vec2 g0=w0+w1;vec2 g1=w2+w3;',
+                '  vec2 p0=(i+.5+w1/g0-1.)/uSize;vec2 p1=(i+.5+w3/g1+1.)/uSize;',
+                '  float a=texture2D(t,vec2(p0.x,p0.y)).r;',
+                '  float b=texture2D(t,vec2(p1.x,p0.y)).r;',
+                '  float c=texture2D(t,vec2(p0.x,p1.y)).r;',
+                '  float d=texture2D(t,vec2(p1.x,p1.y)).r;',
+                '  return (g0.y*(g0.x*a+g1.x*b)+g1.y*(g0.x*c+g1.x*d))*255./3.;',
+                '}',
+                'void main(){',
+                '  vec2 px=vec2(gl_FragCoord.x,uRes.y-gl_FragCoord.y);',
+                '  vec2 w=(px-uRes*.5)/uScale+uCenter;',
+                '  vec2 uv=vec2(w.x/uAx,w.y)/uSize;',
+                '  if(uv.x<0.||uv.y<0.||uv.x>1.||uv.y>1.){gl_FragColor=vec4(0.);return;}',
+                '  vec2 sh=uShift/uSize;',
+                '  float a=cub(uA,uv-sh*uT);',
+                '  float b=cub(uB,uv+sh*(1.-uT));',
+                '  float d=mix(a,b,uT);',
+                '  float al=smoothstep(uMin-1.2,uMin+1.2,d);',
+                '  vec3 col=texture2D(uRamp,vec2(clamp((d-5.)/70.,0.,1.),.5)).rgb;',
+                '  gl_FragColor=vec4(col*al,al);',
+                '}'
+            ].join( '\n' );
+
+            function initGl() {
+                const canvas = views[ 2 ].base;
+                const gl = canvas.getContext( 'webgl', { antialias: false, premultipliedAlpha: true } );
+                if ( !gl ) { return null; }
+                const sh = ( type, src ) => {
+                    const o = gl.createShader( type );
+                    gl.shaderSource( o, src );
+                    gl.compileShader( o );
+                    if ( !gl.getShaderParameter( o, gl.COMPILE_STATUS ) ) { throw new Error( gl.getShaderInfoLog( o ) ); }
+                    return o;
+                };
+                const prog = gl.createProgram();
+                gl.attachShader( prog, sh( gl.VERTEX_SHADER, VERT ) );
+                gl.attachShader( prog, sh( gl.FRAGMENT_SHADER, FRAG ) );
+                gl.linkProgram( prog );
+                gl.useProgram( prog );
+                const buf = gl.createBuffer();
+                gl.bindBuffer( gl.ARRAY_BUFFER, buf );
+                gl.bufferData( gl.ARRAY_BUFFER, new Float32Array( [ -1, -1, 1, -1, -1, 1, 1, 1 ] ), gl.STATIC_DRAW );
+                const loc = gl.getAttribLocation( prog, 'p' );
+                gl.enableVertexAttribArray( loc );
+                gl.vertexAttribPointer( loc, 2, gl.FLOAT, false, 0, 0 );
+                const u = {};
+                [ 'uA', 'uB', 'uRamp', 'uRes', 'uSize', 'uCenter', 'uShift', 'uScale', 'uAx', 'uT', 'uMin' ].forEach( ( n ) => { u[ n ] = gl.getUniformLocation( prog, n ); } );
+                gl.uniform1i( u.uA, 0 );
+                gl.uniform1i( u.uB, 1 );
+                gl.uniform1i( u.uRamp, 2 );
+                gl.uniform2f( u.uSize, GW, GH );
+                gl.uniform1f( u.uAx, AX );
+                return { gl: gl, u: u, ramp: gl.createTexture() };
+            }
+
+            function texture( gl, w, h, data ) {
+                const t = gl.createTexture();
+                gl.bindTexture( gl.TEXTURE_2D, t );
+                gl.pixelStorei( gl.UNPACK_ALIGNMENT, 1 );
+                gl.texImage2D( gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, data );
+                gl.texParameteri( gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR );
+                gl.texParameteri( gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR );
+                gl.texParameteri( gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE );
+                gl.texParameteri( gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE );
+                return t;
+            }
+
+            let gpu = null;
+            let rampName = '';
+
+            function gpuFrames() {
+                frames.forEach( ( f ) => {
+                    const data = new Uint8Array( GW * GH * 4 );
+                    for ( let i = 0; i < f.grid.length; i++ ) { data[ i * 4 ] = Math.round( f.grid[ i ] * 3 ); data[ i * 4 + 3 ] = 255; }
+                    f.tex = texture( gpu.gl, GW, GH, data );
+                } );
+            }
+
+            function drawShader( v, i, t ) {
+                const gl = gpu.gl;
+                const u = gpu.u;
+                if ( rampName !== state.ramp ) {
+                    const data = new Uint8Array( 256 * 4 );
+                    ramps[ state.ramp ].forEach( ( c, k ) => { data.set( [ c[ 0 ], c[ 1 ], c[ 2 ], 255 ], k * 4 ); } );
+                    gl.activeTexture( gl.TEXTURE2 );
+                    gpu.ramp = texture( gl, 256, 1, data );
+                    rampName = state.ramp;
+                }
+                gl.viewport( 0, 0, v.base.width, v.base.height );
+                gl.clearColor( 0, 0, 0, 0 );
+                gl.clear( gl.COLOR_BUFFER_BIT );
+                const j = Math.min( frames.length - 1, i + 1 );
+                gl.activeTexture( gl.TEXTURE0 );
+                gl.bindTexture( gl.TEXTURE_2D, frames[ i ].tex );
+                gl.activeTexture( gl.TEXTURE1 );
+                gl.bindTexture( gl.TEXTURE_2D, frames[ j ].tex );
+                gl.activeTexture( gl.TEXTURE2 );
+                gl.bindTexture( gl.TEXTURE_2D, gpu.ramp );
+                gl.uniform2f( u.uRes, v.base.width, v.base.height );
+                gl.uniform2f( u.uCenter, state.cx, state.cy );
+                gl.uniform2f( u.uShift, frames[ i ].shift[ 0 ], frames[ i ].shift[ 1 ] );
+                gl.uniform1f( u.uScale, state.s * sizes.dpr );
+                gl.uniform1f( u.uT, t );
+                gl.uniform1f( u.uMin, state.floor );
+                gl.drawArrays( gl.TRIANGLE_STRIP, 0, 4 );
+            }
+
+            /* Loop */
+
+            const fmt = new Intl.DateTimeFormat( undefined, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' } );
+
+            function stats( i ) {
+                const f = frames[ i ];
+                $( 's0' ).innerHTML = '<span><b>' + ( f.bytes / 1024 ).toFixed( 0 ) + ' KB</b> image</span><span><b>' + GW + ' x ' + GH + '</b> pixels, stretched</span><span class="tag">colors fixed</span>';
+                if ( f.paths ) { $( 's1' ).innerHTML = '<span><b>' + ( f.vbytes / 1024 ).toFixed( 0 ) + ' KB</b> of outlines</span><span><b>' + f.rings.toLocaleString() + '</b> shapes</span><span class="tag">one set per frame</span>'; }
+                $( 's2' ).innerHTML = '<span><b>' + ( GW * GH / 1024 ).toFixed( 0 ) + ' KB</b> intensity grid</span><span><b>' + ( state.blend ? 'blended' : 'stepped' ) + '</b> between frames</span><span class="tag">colors and cutoff live</span>';
+            }
+
+            let last = performance.now();
+            let shownFrame = -1;
+
+            function tick( now ) {
+                const dt = Math.min( .1, ( now - last ) / 1000 );
+                last = now;
+                if ( frames.length ) {
+                    if ( state.playing ) {
+                        state.k += dt * FPS;
+                        if ( state.k >= frames.length - 1 + .6 ) { state.k = 0; }
+                        dirty = true;
+                    }
+                    if ( dirty ) {
+                        const top = frames.length - 1;
+                        const kk = Math.min( state.k, top );
+                        const i = Math.min( top - 1, Math.floor( kk ) );
+                        const near = Math.round( Math.min( state.k, top ) );
+                        const t = state.blend ? clamp( state.k - i, 0, 1 ) : 0;
+                        drawRaster( views[ 0 ], frames[ near ] );
+                        drawVector( views[ 1 ], frames[ near ] );
+                        if ( gpu ) { drawShader( views[ 2 ], i, t ); }
+                        views.forEach( drawOver );
+                        $( 'clock' ).textContent = fmt.format( new Date( frames[ near ].ts ) );
+                        if ( near !== shownFrame ) { shownFrame = near; stats( near ); }
+                        dirty = false;
+                    }
+                }
+                requestAnimationFrame( tick );
+            }
+
+            /* Input */
+
+            let drag = null;
+            const pointers = new Map();
+
+            function zoomAt( factor, x, y ) {
+                const s = clamp( state.s * factor, 1.5, 22 );
+                const wx = ( x - sizes.w / 2 ) / state.s + state.cx;
+                const wy = ( y - sizes.h / 2 ) / state.s + state.cy;
+                state.s = s;
+                state.cx = wx - ( x - sizes.w / 2 ) / s;
+                state.cy = wy - ( y - sizes.h / 2 ) / s;
+                dirty = true;
+            }
+
+            document.querySelectorAll( '.view' ).forEach( ( root ) => {
+                root.addEventListener( 'pointerdown', ( e ) => {
+                    root.setPointerCapture( e.pointerId );
+                    pointers.set( e.pointerId, { x: e.clientX, y: e.clientY } );
+                    drag = { x: e.clientX, y: e.clientY };
+                } );
+                root.addEventListener( 'pointermove', ( e ) => {
+                    if ( !pointers.has( e.pointerId ) ) { return; }
+                    const prev = pointers.get( e.pointerId );
+                    if ( pointers.size === 2 ) {
+                        const ids = [ ...pointers.keys() ];
+                        const other = pointers.get( ids.find( ( id ) => id !== e.pointerId ) );
+                        const before = Math.hypot( prev.x - other.x, prev.y - other.y );
+                        const after = Math.hypot( e.clientX - other.x, e.clientY - other.y );
+                        const r = root.getBoundingClientRect();
+                        if ( before > 0 ) { zoomAt( after / before, ( e.clientX + other.x ) / 2 - r.left, ( e.clientY + other.y ) / 2 - r.top ); }
+                    } else {
+                        state.cx -= ( e.clientX - prev.x ) / state.s;
+                        state.cy -= ( e.clientY - prev.y ) / state.s;
+                        dirty = true;
+                    }
+                    pointers.set( e.pointerId, { x: e.clientX, y: e.clientY } );
+                } );
+                const up = ( e ) => { pointers.delete( e.pointerId ); };
+                root.addEventListener( 'pointerup', up );
+                root.addEventListener( 'pointercancel', up );
+                root.addEventListener( 'wheel', ( e ) => {
+                    e.preventDefault();
+                    const r = root.getBoundingClientRect();
+                    zoomAt( Math.exp( -e.deltaY * .0016 ), e.clientX - r.left, e.clientY - r.top );
+                }, { passive: false } );
+            } );
+
+            $( 'play' ).addEventListener( 'click', () => {
+                state.playing = !state.playing;
+                $( 'play' ).toggleAttribute( 'data-on', state.playing );
+                $( 'play-label' ).textContent = state.playing ? 'Pause' : 'Play';
+                $( 'play' ).setAttribute( 'aria-label', state.playing ? 'Pause loop' : 'Play loop' );
+            } );
+            $( 'blend' ).addEventListener( 'change', ( e ) => { state.blend = e.target.checked; shownFrame = -1; dirty = true; } );
+            $( 'floor' ).addEventListener( 'input', ( e ) => { state.floor = +e.target.value; $( 'floor-v' ).textContent = state.floor + ' dBZ'; dirty = true; } );
+            Object.keys( RAMPS ).forEach( ( name ) => {
+                const b = document.createElement( 'button' );
+                b.type = 'button';
+                b.textContent = name;
+                b.setAttribute( 'aria-pressed', String( name === state.ramp ) );
+                b.addEventListener( 'click', () => {
+                    state.ramp = name;
+                    $( 'ramps' ).querySelectorAll( 'button' ).forEach( ( o ) => o.setAttribute( 'aria-pressed', String( o === b ) ) );
+                    dirty = true;
+                } );
+                $( 'ramps' ).append( b );
+            } );
+            addEventListener( 'resize', fit );
+
+            /* Start */
+
+            ( async function() {
+                $( 'status' ).textContent = 'Loading the latest radar frames from NOAA.';
+                try {
+                    gpu = initGl();
+                    fit();
+                    frames = await loadFrames();
+                    for ( let i = 0; i < frames.length - 1; i++ ) { frames[ i ].shift = motion( frames[ i + 1 ].grid, frames[ i ].grid, 7 ); }
+                    if ( gpu ) { gpuFrames(); }
+                    $( 'status' ).textContent = gpu ? '' : 'This browser has no WebGL, so the shader view is blank.';
+                    document.body.dataset.ready = '';
+                    dirty = true;
+                } catch ( err ) {
+                    $( 'status' ).textContent = 'Could not load radar frames. Check your connection and reload.';
+                }
+                requestAnimationFrame( tick );
+            } )();
+        } )();
+    </script>
+</body>
+</html>
