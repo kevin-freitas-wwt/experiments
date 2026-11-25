@@ -704,7 +704,7 @@
             font-weight: 600;
             gap: 7px;
             left: calc(12px + env(safe-area-inset-left));
-            padding: 7px 13px 7px 10px;
+            padding: 0;
             position: fixed;
             top: calc(104px + env(safe-area-inset-top));
             z-index: 500;
@@ -714,9 +714,39 @@
             display: none;
         }
 
+        .pill button {
+            align-items: center;
+            background: none;
+            border: 0;
+            color: inherit;
+            display: inline-flex;
+            font: inherit;
+            gap: 7px;
+        }
+
+        .pill-open {
+            padding: 7px 4px 7px 10px;
+        }
+
+        .pill-x {
+            border-radius: 999px;
+            height: 30px;
+            justify-content: center;
+            margin-right: 3px;
+            opacity: .7;
+            padding: 0;
+            width: 30px;
+        }
+
         .pill .ico {
             height: 16px;
             width: 16px;
+        }
+
+        .pill-x .ico {
+            height: 14px;
+            stroke-width: 2.2;
+            width: 14px;
         }
 
         .fc-head {
@@ -786,6 +816,7 @@
             justify-content: center;
             padding: 0 14px;
             text-decoration: none;
+            white-space: nowrap;
         }
 
         .btn.ghost {
@@ -1005,7 +1036,7 @@
 
     <div id="map" tabindex="0" role="application" aria-label="Radar map of the United States. Drag to pan, pinch or scroll to zoom."></div>
 
-    <button class="pill glass" id="pill" type="button" hidden><svg class="ico"><use href="#i-drop"/></svg><span id="pill-text"></span></button>
+    <div class="pill glass" id="pill" hidden><button class="pill-open" id="pill-open" type="button"><svg class="ico"><use href="#i-drop"/></svg><span id="pill-text"></span></button><button class="pill-x" id="pill-x" type="button" aria-label="Remove rain spot"><svg class="ico"><use href="#i-close"/></svg></button></div>
 
     <button class="chip glass" id="chip" type="button" aria-label="Pause loop" data-paused>
         <span class="chip-icon">
@@ -1083,8 +1114,8 @@
                 <h2>Home and alerts</h2>
                 <p class="hint" id="home-v"></p>
                 <div class="btns">
-                    <button class="btn" id="home-here" type="button"><svg class="ico"><use href="#i-locate"/></svg>Use my location</button>
-                    <button class="btn" id="home-spot" type="button" hidden><svg class="ico"><use href="#i-drop"/></svg>Use chosen spot</button>
+                    <button class="btn wide" id="home-here" type="button"><svg class="ico"><use href="#i-locate"/></svg>Use my location</button>
+                    <button class="btn wide" id="home-spot" type="button" hidden><svg class="ico"><use href="#i-drop"/></svg>Use chosen spot</button>
                     <button class="btn ghost wide" id="home-clear" type="button" hidden>Clear home</button>
                 </div>
                 <div class="row"><span id="l-start">Open on</span><div class="seg" id="start" role="radiogroup" aria-label="Where Squall opens"></div></div>
@@ -2640,8 +2671,6 @@ mediabunny/dist/modules/src/index.js:
 
             /* Home and alerts */
 
-            const PUSH_URL = '';
-            const VAPID_KEY = '';
             const ALERT_DBZ = 30;
             const ios = /iphone|ipad|ipod/i.test( navigator.userAgent ) || ( navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1 );
             const standalone = navigator.standalone === true || matchMedia( '(display-mode: standalone)' ).matches;
@@ -2709,11 +2738,8 @@ mediabunny/dist/modules/src/index.js:
             }
 
             function describeAlerts() {
-                if ( !state.alerts ) { alertsNote( 'Get a notification when moderate or heavier rain is heading for home within the hour.' ); return; }
-                alertsNote( pushOn ? 'Alerts are on. You get a notification even when Squall is closed.' : 'Alerts are on while Squall is open. To hear from it when closed, the push server needs to be set up.' );
+                alertsNote( state.alerts ? 'Alerts are on. Squall notifies you while it is open, including in the background on desktop.' : 'While Squall is open, get a notification when moderate or heavier rain is heading for home within the hour.' );
             }
-
-            let pushOn = false;
 
             async function ensureWorker() {
                 if ( swReg ) { return swReg; }
@@ -2727,33 +2753,10 @@ mediabunny/dist/modules/src/index.js:
                 return swReg;
             }
 
-            const b64 = ( str ) => Uint8Array.from( atob( str.replace( /-/g, '+' ).replace( /_/g, '/' ) ), ( c ) => c.charCodeAt( 0 ) );
-
-            async function syncPush( on ) {
-                pushOn = false;
-                if ( !PUSH_URL || !VAPID_KEY || !swReg || !swReg.pushManager ) { return; }
-                try {
-                    let sub = await swReg.pushManager.getSubscription();
-                    if ( !on ) {
-                        if ( sub ) {
-                            await fetch( PUSH_URL + '/unsubscribe', { body: JSON.stringify( { endpoint: sub.endpoint } ), headers: { 'content-type': 'application/json' }, method: 'POST' } ).catch( () => {} );
-                            await sub.unsubscribe();
-                        }
-                        return;
-                    }
-                    if ( !sub ) { sub = await swReg.pushManager.subscribe( { applicationServerKey: b64( VAPID_KEY ), userVisibleOnly: true } ); }
-                    const res = await fetch( PUSH_URL + '/subscribe', { body: JSON.stringify( { lat: state.home.lat, lng: state.home.lng, min: ALERT_DBZ, subscription: sub.toJSON() } ), headers: { 'content-type': 'application/json' }, method: 'POST' } );
-                    pushOn = res.ok;
-                } catch ( err ) {
-                    pushOn = false;
-                }
-            }
-
             async function setAlerts( on ) {
                 if ( !on ) {
                     state.alerts = false;
                     persist();
-                    await syncPush( false );
                     syncHome();
                     describeAlerts();
                     return;
@@ -2766,7 +2769,6 @@ mediabunny/dist/modules/src/index.js:
                 await ensureWorker();
                 state.alerts = true;
                 persist();
-                await syncPush( true );
                 syncHome();
                 describeAlerts();
                 checkAlerts();
@@ -2777,7 +2779,6 @@ mediabunny/dist/modules/src/index.js:
                 state.home = { lat: +ll.lat.toFixed( 4 ), lng: +ll.lng.toFixed( 4 ) };
                 if ( first && !saved.start ) { state.start = 'home'; startMark( 'home' ); }
                 persist();
-                if ( state.alerts ) { syncPush( true ); }
                 syncHome();
                 toast( 'Home saved' );
             }
@@ -2871,7 +2872,8 @@ mediabunny/dist/modules/src/index.js:
             $( 'zout' ).addEventListener( 'click', () => map.zoomOut() );
             $( 'zloc' ).addEventListener( 'click', () => locate() );
             $( 'fc-btn' ).addEventListener( 'click', () => locate( true ) );
-            $( 'pill' ).addEventListener( 'click', () => {
+            $( 'pill-x' ).addEventListener( 'click', clearSpot );
+            $( 'pill-open' ).addEventListener( 'click', () => {
                 openPanel( true );
                 setTimeout( () => $( 'fc' ).scrollIntoView( { behavior: 'smooth', block: 'start' } ), 60 );
             } );
@@ -2929,9 +2931,14 @@ mediabunny/dist/modules/src/index.js:
             map.on( 'moveend', autoRegion );
             map.on( 'moveend', queueStreak );
             let tapTimer = 0;
+            let lastTap = null;
             map.on( 'click', ( e ) => {
                 clearTimeout( tapTimer );
-                tapTimer = setTimeout( () => pickSpot( e.latlng ), 300 );
+                const now = Date.now();
+                const twin = lastTap && now - lastTap.t < 500 && lastTap.pt.distanceTo( e.containerPoint ) < 40;
+                lastTap = { pt: e.containerPoint, t: now };
+                if ( twin ) { lastTap = null; return; }
+                tapTimer = setTimeout( () => pickSpot( e.latlng ), 420 );
             } );
             map.on( 'dblclick zoomstart', () => clearTimeout( tapTimer ) );
             map.on( 'contextmenu', ( e ) => {
@@ -2978,7 +2985,7 @@ mediabunny/dist/modules/src/index.js:
                 setSpot( homeLL(), 'home' );
             }
             if ( state.alerts && 'Notification' in window && Notification.permission === 'granted' ) {
-                ensureWorker().then( () => syncPush( true ) ).then( describeAlerts );
+                ensureWorker();
             }
             loadLoop();
         } )();
