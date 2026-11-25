@@ -1,0 +1,14 @@
+name = "squall-push"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[[kv_namespaces]]
+binding = "SUBS"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+[vars]
+ALLOW_ORIGIN = "https://kevin-freitas-wwt.github.io"
+VAPID_SUBJECT = "mailto:you@example.com"
