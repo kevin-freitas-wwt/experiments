@@ -42,6 +42,9 @@
     <div id="prompt" aria-live="polite"></div>
     <div id="toast" aria-live="polite"></div>
     <div id="signal" aria-live="off"></div>
+    <canvas id="chart" aria-label="Star chart"></canvas>
+    <div id="radio" aria-live="off"></div>
+    <div id="clock" aria-live="off"><b id="clock-rate">▶ 1×</b><span id="clock-home"></span></div>
 
     <div id="stamp-block" aria-hidden="true">
         <div id="seed-stamp"></div>
@@ -85,6 +88,22 @@
                     <option value="11">far (11 chunks)</option>
                     <option value="14">horizon (14 chunks)</option>
                 </select>
+            </div>
+            <div class="field time-field">
+                <label>time</label>
+                <div id="time-rungs" class="rungs" role="group" aria-label="Pass of time">
+                    <button type="button" data-rate="-60" title="back 60× (paused: jump back 60 s)">◀◀◀</button>
+                    <button type="button" data-rate="-10" title="back 10× (paused: jump back 10 s)">◀◀</button>
+                    <button type="button" data-rate="0" title="pause">❚❚</button>
+                    <button type="button" data-rate="1" title="normal speed" class="on">▶</button>
+                    <button type="button" data-rate="10" title="forward 10× (paused: jump ahead 10 s)">▶▶</button>
+                    <button type="button" data-rate="60" title="forward 60× (paused: jump ahead 60 s)">▶▶▶</button>
+                </div>
+                <div id="time-events" class="rungs" role="group" aria-label="Jump to an event">
+                    <button type="button" data-event="dawn" title="jump to the next sunrise where you stand">sunrise</button>
+                    <button type="button" data-event="dusk" title="jump to the next sunset where you stand">sunset</button>
+                    <button type="button" data-event="eclipse" title="jump to the next eclipse you could see from here">eclipse</button>
+                </div>
             </div>
             <details class="more controls-wrap">
                 <summary><span>Worlds</span><i class="arrow" aria-hidden="true"></i></summary>

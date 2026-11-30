@@ -26,6 +26,11 @@ export function toGalactic( x, y, z ) {
     return [ x / G + HOME_R, ( y * CT - z * ST ) / G, ( y * ST + z * CT ) / G ];
 }
 
+// The inverse: a home-local position (metres) from galactic coordinates (units of G).
+export function fromGalactic( gx, gy, gz ) {
+    return [ ( gx - HOME_R ) * G, ( gy * CT + gz * ST ) * G, ( -gy * ST + gz * CT ) * G ];
+}
+
 export function densityAt( x, y, z, seed ) {
     setup( seed );
     const [ gx, gy, gz ] = toGalactic( x, y, z );

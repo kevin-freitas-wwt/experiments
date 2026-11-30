@@ -13,6 +13,15 @@ export const ACTIONS = [
     { id: 'airlock', keys: [ 'Enter' ], text: 'use an airlock: board a ship or station at its beacon, or step back out at the door' },
     { id: 'snapshot', keys: [ 'KeyP' ], text: 'save a PNG of the view, no overlays; the address bar always holds a link to where you are' },
     { id: 'mute', keys: [ 'KeyM' ], text: 'sound on/off (wind, surf, hull, the deep)' },
+    { id: 'timePause', keys: [ 'KeyT' ], text: 'pause time, or resume at the speed you left it; planets, moons, clouds, ships and the sun all stop together, you keep moving' },
+    { id: 'timeSlower', keys: [ 'BracketLeft' ], text: 'step time back one rung: 1× to pause to −10× to −60× (rewinding holds ships still); while paused, jump back 10 s of sim time (a minute of home clock each), Shift for 60' },
+    { id: 'timeFaster', keys: [ 'BracketRight' ], text: 'step time forward one rung: −60× to −10× to pause to 1× to 10× to 60×; while paused, jump forward 10 s, Shift for 60' },
+    { id: 'timeDawn', keys: [ 'KeyR' ], text: 'jump to the next sunrise where you stand (on a world); the sun, moons and weather all arrive there together' },
+    { id: 'timeDusk', keys: [ 'KeyG' ], text: 'jump to the next sunset where you stand' },
+    { id: 'timeEclipse', keys: [ 'KeyY' ], text: 'jump to the peak of the next eclipse you could see from here (searches the next couple of hours of sim time)' },
+    { id: 'chart', keys: [ 'KeyC' ], text: 'star chart: the whole galaxy with home, you and every system you have landed in; again for the neighbourhood of nearby systems; again to close' },
+    { id: 'radio', keys: [ 'KeyU' ], text: 'ship radio on/off: short lines as nearby ships request docks, burn for other worlds or begin surveys' },
+    { id: 'routes', keys: [ 'KeyJ' ], text: 'route lines on/off: where each ship on a transfer is heading, in the nearest system' },
     { id: 'stats', keys: [ 'KeyK' ], text: 'survey card with frame time, draw calls, triangles and worker queue (<code>?stats=1</code> starts with it on)' },
 ];
 

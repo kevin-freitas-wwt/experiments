@@ -28,6 +28,7 @@ const STARS = [
 const HZ_BASE = 300000, HOME_R = 100000, HOME_LAT = 47;
 const PATCH_N = 97;
 export const CELL = 2.4e6;
+const CALLSIGNS = [ 'Kestrel', 'Marrow', 'Tamsin', 'Odalys', 'Brindle', 'Vesper', 'Caldera', 'Harrow', 'Lumen', 'Sorrel', 'Quillon', 'Anchorite', 'Drayton', 'Pellam', 'Ostrander', 'Wren' ];
 
 const SCRATCH = new THREE.Vector3(), AIRLOCK_P = new THREE.Vector3(), TMPQ = new THREE.Quaternion(), TRAFFIC_A = new THREE.Vector3(), TRAFFIC_B = new THREE.Vector3();
 const SURVEY_Y = new THREE.Vector3( 0, 1, 0 ), SURVEY_X = new THREE.Vector3( 1, 0, 0 ), SURVEY_U = new THREE.Vector3(), SURVEY_W = new THREE.Vector3(), SURVEY_T = new THREE.Vector3(), SURVEY_U2 = new THREE.Vector3(), SURVEY_W2 = new THREE.Vector3();
@@ -277,6 +278,7 @@ class System {
             const voxel = cls === 'small' ? 2 + this.rnd( i, 44 ) * 2 : cls === 'medium' ? 3 + this.rnd( i, 44 ) * 2 : 5 + this.rnd( i, 44 ) * 2;
             const speed = cls === 'small' ? 80 + this.rnd( i, 43 ) * 160 : cls === 'medium' ? 60 + this.rnd( i, 43 ) * 80 : 30 + this.rnd( i, 43 ) * 30;
             const ship = {
+                name: `${CALLSIGNS[ Math.floor( this.rnd( i, 160 ) * CALLSIGNS.length ) ]} ${100 + Math.floor( this.rnd( i, 161 ) * 900 )}`,
                 i, cls, host, system: this, group: new THREE.Group(), mesh: null, voxel, speed, seed: this.seed * 7 + i,
                 orbitR: ( host.size || host.radius ) * ( 1.35 + this.rnd( i, 40 ) * 0.9 ), angle: this.rnd( i, 41 ) * Math.PI * 2, tilt: ( this.rnd( i, 42 ) - 0.5 ) * 1.2,
             };
@@ -321,6 +323,21 @@ class System {
     }
 
     // Home only: the sun circles the home world, so its position follows the current sun direction.
+    // Brings a freshly built system to simulated time `total`: moons round their orbits, worlds and stations turned.
+    // Positions follow on the next update, which places everything from these angles.
+    catchUp( total ) {
+        total = Math.max( -5e5, Math.min( 5e5, total || 0 ) );
+        if ( ! total ) return;
+        for ( const b of this.bodies ) {
+            if ( b.orbit ) b.orbit.angle = this.space.stepAngle( b.orbit, b.orbit.angle, total );
+            b.group.rotation.y += b.spin * total;
+        }
+        for ( const st of this.stations ) {
+            st.angle += st.omega * total; st.group.rotation.y += st.spin * total;
+            if ( st.dead ) st.group.rotation.x += st.spin * 0.6 * total;
+        }
+    }
+
     setSunDir( dir ) {
         this.starPos.copy( this.center ).addScaledVector( dir, 800000 );
         this.star.position.copy( this.starPos );
@@ -362,6 +379,8 @@ export class Space {
         this.offset = new THREE.Vector3();
         this.makeSky();
         this.timer = 0;
+        this.radio = null; // set by main: ( ship, line ) => ..., called as ships change course
+        this.simTime = 0; // simulated seconds so far; a system loaded later is caught up to it
         this.home = this.loadSystem( 0, 0, 0, true );
         this.refresh( new THREE.Vector3() );
     }
@@ -390,6 +409,7 @@ export class Space {
         const seed = home ? this.seed : ( this.seed * 31 + ( ( i * 92837111 ) ^ ( j * 689287499 ) ^ ( k * 283923481 ) ) ) >>> 0;
         const sys = new System( this, key, this.cellCenter( i, j, k ), seed % 1000003, home );
         this.systems.set( key, sys );
+        sys.catchUp( this.simTime );
         return sys;
     }
 
@@ -548,7 +568,7 @@ export class Space {
             if ( s.t < 90 + rnd( 1 ) * 150 ) return;
             s.legs++; s.t = 0;
             const st = sys.stations.length && rnd( 2 ) < 0.45 ? sys.stations[ Math.floor( rnd( 3 ) * sys.stations.length ) ] : null;
-            if ( st ) { s.mode = 'transfer'; s.dockAt = st; s.next = null; return; }
+            if ( st ) { this.radio?.( s, `${s.name} to ${st.name} control: requesting approach` ); s.mode = 'transfer'; s.dockAt = st; s.next = null; return; }
             const standing = this.standingOn && this.standingOn.system === sys ? this.standingOn : null;
             const host = standing && rnd( 4 ) < 0.5 ? standing : sys.bodies[ Math.floor( rnd( 5 ) * sys.bodies.length ) ];
             const low = host === standing || rnd( 6 ) < 0.35;
@@ -556,6 +576,7 @@ export class Space {
             if ( low && s.cls !== 'capital' && host.kind !== 'gas' && rnd( 15 ) < 0.75 ) {
                 const dir = this.surveyEntry( host, host === standing ? this.standingDir : null, rnd );
                 s.next = { host, survey: true, dir, alt: 1500 };
+                this.radio?.( s, `${s.name}: descending to survey ${host.name}` );
                 s.mode = 'transfer'; s.dockAt = null;
                 return;
             }
@@ -563,6 +584,7 @@ export class Space {
             let tilt = ( rnd( 8 ) - 0.5 ) * 1.2;
             if ( host === standing && this.standingDir ) tilt = Math.atan2( this.standingDir.y, this.standingDir.z );
             s.next = { host, orbitR: R, tilt, angle: rnd( 9 ) * Math.PI * 2, speed: low ? 180 + rnd( 10 ) * 260 : ( s.cruise || s.speed ) };
+            this.radio?.( s, `${s.name}: burning for ${host.name}, ${low ? 'low pass' : 'high orbit'}` );
             s.mode = 'transfer'; s.dockAt = null;
             return;
         }
@@ -575,7 +597,7 @@ export class Space {
             const v = ( s.next && s.next.survey ? Math.max( 60, Math.min( dist / 25, 600 ) ) : Math.max( 600, dist / 25 ) ) * dt;
             if ( dist < Math.max( 40, v * 1.5 ) ) {
                 s.group.position.copy( s.target );
-                if ( s.dockAt ) { s.mode = 'dock'; s.t = 0; }
+                if ( s.dockAt ) { s.mode = 'dock'; s.t = 0; this.radio?.( s, `${s.dockAt.name}: ${s.name} docked` ); }
                 else if ( s.next.survey ) this.beginSurvey( s, s.next, rnd );
                 else { Object.assign( s, s.next ); s.omega = s.speed / s.orbitR; s.mode = 'orbit'; s.t = 0; }
                 return;
@@ -591,6 +613,7 @@ export class Space {
         if ( s.t > 40 + rnd( 11 ) * 60 ) {
             const host = s.dockAt.host;
             s.next = { host, orbitR: host.size * ( 1.35 + rnd( 12 ) * 0.9 ), tilt: ( rnd( 13 ) - 0.5 ) * 1.2, angle: rnd( 14 ) * Math.PI * 2, speed: s.cruise || s.speed };
+            this.radio?.( s, `${s.name}: undocking, clear of ${s.dockAt.name}` );
             s.dockAt = null; s.mode = 'transfer'; s.t = 0; s.legs++;
         }
     }
@@ -679,6 +702,7 @@ export class Space {
             // Climb straight out: the orbit is entered right above the ship, not across the world.
             const d = TRAFFIC_A.copy( s.group.position ).sub( b.pos ).normalize();
             s.next = { host: b, orbitR: b.size * ( 1.35 + rnd( 7 ) * 0.9 ), tilt: Math.atan2( d.y, d.z ), angle: Math.atan2( Math.hypot( d.y, d.z ), d.x ), speed: s.cruise || s.speed };
+            this.radio?.( s, `${s.name}: survey of ${b.name} complete, climbing out` );
             s.mode = 'transfer'; s.dockAt = null; s.t = 0; s.legs++;
             if ( s.trail ) s.trail.line.visible = false;
             return;
@@ -706,6 +730,40 @@ export class Space {
         if ( st.airlock ) this.airlockPoint( st, out ); else out.copy( st.group.position ).add( TRAFFIC_B.set( 0, 14 * st.voxel, 0 ).applyQuaternion( st.group.quaternion ) );
         TRAFFIC_B.copy( out ).sub( st.group.position ).normalize();
         return out.addScaledVector( TRAFFIC_B, 12 * voxel );
+    }
+
+    // Advances an orbit's angle by `dt` simulated seconds (negative runs it back). A long step is taken in one-second
+    // pieces so a jump through hours does not drift from the same time played out frame by frame.
+    stepAngle( o, angle, dt ) {
+        const e = o.e || 0, n = Math.max( 1, Math.ceil( Math.abs( dt ) ) ), h = dt / n;
+        for ( let k = 0; k < n; k++ ) { const ra = ( 1 + e * Math.cos( angle ) ) / ( 1 - e * e ); angle += o.omega * ra * ra * h; }
+        return angle;
+    }
+
+    // Looks ahead without moving anything: copies of a system's bodies are stepped forward `step` seconds at a time up to
+    // `limit`, and `visit( t, frame )` is called at each step with `frame.pos[ k ]` and `frame.quat[ k ]` for body k
+    // (`frame.index` maps a body to k). `visit` returns true to stop; the result is the time it stopped at, or null.
+    scanAhead( sys, limit, step, visit ) {
+        const bodies = sys.bodies, n = bodies.length, ang = new Float64Array( n ), rot = new Float64Array( n );
+        const pos = bodies.map( ( b ) => b.pos.clone() ), quat = bodies.map( ( b ) => b.group.quaternion.clone() );
+        const euler = new THREE.Euler(), frame = { pos, quat, index: new Map( bodies.map( ( b, k ) => [ b, k ] ) ) };
+        for ( let k = 0; k < n; k++ ) { ang[ k ] = bodies[ k ].orbit ? bodies[ k ].orbit.angle : 0; rot[ k ] = bodies[ k ].group.rotation.y; }
+        for ( let t = 0; t <= limit; t += step ) {
+            if ( t > 0 ) {
+                for ( let k = 0; k < n; k++ ) {
+                    const b = bodies[ k ], o = b.orbit;
+                    if ( o ) {
+                        ang[ k ] = this.stepAngle( o, ang[ k ], step );
+                        this.orbitPoint( o, ang[ k ], pos[ k ] );
+                        if ( o.locked ) rot[ k ] = Math.atan2( -( o.host.pos.z - pos[ k ].z ), o.host.pos.x - pos[ k ].x ); else rot[ k ] += b.spin * step;
+                    } else rot[ k ] += b.spin * step;
+                    euler.copy( b.group.rotation ); euler.y = rot[ k ];
+                    quat[ k ].setFromEuler( euler );
+                }
+            }
+            if ( visit( t, frame ) ) return t;
+        }
+        return null;
     }
 
     orbitPoint( o, angle, out ) {
@@ -760,7 +818,9 @@ export class Space {
         return best;
     }
 
-    update( dt, camPos, space ) {
+    // `dt` is simulated time and may be negative (bodies, stations and rocks turn back); `shipDt` is what ships get, never negative.
+    update( dt, camPos, space, shipDt = dt ) {
+        this.simTime += dt;
         this.starMat.opacity = Math.max( space * space, ( this.night || 0 ) ** 2 * 0.85 );
         const ahead = new THREE.Vector3();
         for ( const sys of this.systems.values() ) {
@@ -768,8 +828,8 @@ export class Space {
             for ( const b of sys.bodies ) {
                 if ( b.orbit ) {
                     // Equal areas in equal times: the angular rate scales with (a / r)^2 on an eccentric orbit.
-                    const o = b.orbit, e = o.e || 0, ra = ( 1 + e * Math.cos( o.angle ) ) / ( 1 - e * e );
-                    o.angle += o.omega * ra * ra * dt;
+                    const o = b.orbit;
+                    o.angle = this.stepAngle( o, o.angle, dt );
                     this.orbitPoint( o, o.angle, b.pos ); b.group.position.copy( b.pos );
                     // Tidally locked: the same face turns toward the host as the moon goes round.
                     if ( o.locked ) { const dx = o.host.pos.x - b.pos.x, dz = o.host.pos.z - b.pos.z; b.group.rotation.y = Math.atan2( -dz, dx ); } else b.group.rotation.y += b.spin * dt;
@@ -788,7 +848,7 @@ export class Space {
                 if ( b.rim ) b.rim.material.uniforms.fade.value = Math.min( 1, Math.max( 0, ( camPos.distanceTo( b.pos ) - b.rim.userData.shellR ) / ( b.size * 0.4 ) ) );
             }
             for ( const s of sys.ships ) {
-                this.traffic( sys, s, dt, camPos );
+                this.traffic( sys, s, shipDt, camPos );
                 const d = s.group.position.distanceTo( camPos );
                 s.group.visible = d < 150000;
                 s.sprite.scale.setScalar( Math.max( 12 * s.voxel, d * 0.004 ) );

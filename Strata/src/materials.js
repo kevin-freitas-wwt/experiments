@@ -100,6 +100,9 @@ export function tiled( material ) {
 }
 
 export const waterTime = { value: 0 };
+// Tide: how far the standing world's sea is raised (negative: lowered), in metres, set by main from the moons overhead.
+// Voxel water lifts along its frame's up, heightfield water along the radial; the baked far sphere does not follow.
+export const waterTide = { value: 0 };
 
 // Planar reflection of the scene mirrored in the current liquid plane, rendered by main each frame:
 // the texture, the mirror camera's texture matrix, and a strength main sets to 0 when there is no plane.
@@ -123,11 +126,12 @@ export function watery( material, tileWave = false ) {
         shader.uniforms.reflMatrix = reflection.matrix;
         shader.uniforms.reflStrength = reflection.strength;
         shader.uniforms.bioGlow = bioGlow;
+        shader.uniforms.tideY = waterTide;
         shader.uniforms.sunDirW = waterSun.dir; shader.uniforms.sunColorW = waterSun.color; shader.uniforms.sunStrengthW = waterSun.strength;
         shader.uniforms.frameInv = material.userData.frameInv || ( material.userData.frameInv = { value: new THREE.Matrix4() } );
         shader.vertexShader = shader.vertexShader
-            .replace( '#include <common>', '#include <common>\nuniform mat4 reflMatrix; uniform mat4 frameInv; varying vec4 vRefl; varying vec2 vWaveXZ;' + ( tileWave ? '\nattribute vec2 wave; attribute float edge; varying float vEdge;' : '' ) )
-            .replace( '#include <project_vertex>', '#include <project_vertex>\nvRefl = reflMatrix * modelMatrix * vec4( transformed, 1.0 );\n' + ( tileWave ? 'vWaveXZ = wave; vEdge = edge;' : 'vWaveXZ = ( frameInv * modelMatrix * vec4( position, 1.0 ) ).xz;' ) );
+            .replace( '#include <common>', '#include <common>\nuniform mat4 reflMatrix; uniform mat4 frameInv; uniform float tideY; varying vec4 vRefl; varying vec2 vWaveXZ;' + ( tileWave ? '\nattribute vec2 wave; attribute float edge; varying float vEdge;' : '' ) )
+            .replace( '#include <project_vertex>', ( tileWave ? 'transformed += normalize( transformed ) * tideY;' : 'transformed.y += tideY;' ) + '\n#include <project_vertex>\nvRefl = reflMatrix * modelMatrix * vec4( transformed, 1.0 );\n' + ( tileWave ? 'vWaveXZ = wave; vEdge = edge;' : 'vWaveXZ = ( frameInv * modelMatrix * vec4( position, 1.0 ) ).xz;' ) );
         shader.fragmentShader = shader.fragmentShader
             .replace( '#include <opaque_fragment>', `#include <opaque_fragment>
                 if ( reflStrength > 0.0 ) {
@@ -255,7 +259,7 @@ export function terrainMaterials() {
 // line (metres above the sea, lowered toward the poles and into the winter hemisphere) whitens upward faces
 // above it, so seasons move the snow without regenerating a block. wxUp is the frame's up for flat worlds.
 export const wx = {
-    wet: { value: 0 }, time: { value: 0 }, caustic: { value: 0 }, snowLine: { value: 1e9 }, season: { value: 0 }, polar: { value: 0 }, soft: { value: 40 },
+    wet: { value: 0 }, time: { value: 0 }, caustic: { value: 0 }, snowLine: { value: 1e9 }, season: { value: 0 }, polar: { value: 0 }, soft: { value: 40 }, leaf: { value: 0 },
     flat: { value: 1 }, center: { value: new THREE.Vector3() }, r: { value: 1 }, seaY: { value: 0 }, axis: { value: new THREE.Vector3( 0, 1, 0 ) }, sky: { value: new THREE.Color( 0x9fb4d6 ) },
 };
 
@@ -271,7 +275,7 @@ export function weathered( material ) {
             .replace( '#include <begin_vertex>', '#include <begin_vertex>\nvWxW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vWxN = normalize( mat3( modelMatrix ) * objectNormal );' );
         shader.fragmentShader = shader.fragmentShader
             .replace( '#include <common>', `#include <common>
-                uniform float wxWet; uniform float wxTime; uniform float wxCaustic; uniform float wxSnowLine; uniform float wxSeason; uniform float wxPolar; uniform float wxSoft; uniform float wxFlat; uniform vec3 wxCenter; uniform float wxR; uniform float wxSeaY; uniform vec3 wxAxis; uniform vec3 wxSky;
+                uniform float wxWet; uniform float wxTime; uniform float wxCaustic; uniform float wxSnowLine; uniform float wxSeason; uniform float wxPolar; uniform float wxSoft; uniform float wxLeaf; uniform float wxFlat; uniform vec3 wxCenter; uniform float wxR; uniform float wxSeaY; uniform vec3 wxAxis; uniform vec3 wxSky;
                 uniform vec3 wxSunDir; uniform vec3 wxSunColor; uniform float wxSunStrength; float vIce = 0.0;
                 varying vec3 vWxW; varying vec3 vWxN;
                 float wxHash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
@@ -299,6 +303,13 @@ export function weathered( material ) {
                         diffuseColor.rgb *= 1.0 - 0.3 * wxWet;
                         float pool = smoothstep( 0.66, 0.74, wxNoise( vWxW.xz * 0.16 + vWxW.yz * 0.09 ) ) * smoothstep( 0.9, 0.99, wxFace ) * wxWet;
                         diffuseColor.rgb = mix( diffuseColor.rgb, wxSky * 0.85, pool * 0.6 );
+                    }
+                    // Autumn: green foliage and grass turn ochre and red as wxLeaf rises, keeping their own brightness, patchy by place.
+                    if ( wxLeaf > 0.001 && wxAlt < 30000.0 ) {
+                        float veg = smoothstep( 0.015, 0.09, diffuseColor.g - diffuseColor.r ) * smoothstep( 0.0, 0.07, diffuseColor.g - diffuseColor.b );
+                        float lum = dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) );
+                        vec3 autumn = mix( vec3( 0.95, 0.62, 0.16 ), vec3( 0.82, 0.26, 0.1 ), smoothstep( 0.3, 0.7, wxNoise( vWxW.xz * 0.045 + vWxW.yz * 0.03 ) ) ) * lum * 1.6;
+                        diffuseColor.rgb = mix( diffuseColor.rgb, autumn, veg * wxLeaf * smoothstep( 0.2, 0.55, wxNoise( vWxW.xz * 0.2 ) + wxLeaf * 0.5 ) );
                     }
                     vIce = step( 0.4, diffuseColor.r ) * smoothstep( 0.03, 0.1, diffuseColor.b - diffuseColor.r ) * smoothstep( 0.0, 0.05, diffuseColor.g - diffuseColor.r );
                 }` )

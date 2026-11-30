@@ -6,8 +6,11 @@ import { Space } from './space.js';
 import { Player } from './player.js';
 import { Flares } from './flare.js';
 import { BIOMES, CHUNK, LAVA } from './blocks.js';
-import { tickFades, hole, tileEdge, waterTime, terrainNow, haze, wx, bioGlow, waterSun, reflection, WATER_MATS, oceanMat } from './materials.js';
+import { tickFades, hole, tileEdge, waterTime, waterTide, terrainNow, haze, wx, bioGlow, waterSun, reflection, WATER_MATS, oceanMat } from './materials.js';
 import { Precip, AURORA_MATS } from './weather.js';
+import { Life, Herds } from './life.js';
+import { Chart } from './chart.js';
+import { Routes } from './routes.js';
 import { KINDS, reliefOf } from './planet.js';
 import { cloudTime, cloudAt } from './clouds.js';
 import { densityAt } from './galaxy.js';
@@ -16,7 +19,7 @@ import { Sound } from './sound.js';
 import { Log } from './log.js';
 import { Signals } from './signals.js';
 import { nearestVent } from './volcano.js';
-import { prepareTrees } from './detail.js';
+import { prepareTrees, glyphHook } from './detail.js';
 
 const params = new URLSearchParams( location.search );
 const seedWord = params.get( 'seed' ) || randomWord();
@@ -78,10 +81,13 @@ const sunDir = new THREE.Vector3( 0, 1, 0 );
 const sunPhase0 = ( params.has( 'hour' ) ? ( parseFloat( params.get( 'hour' ) ) - 12 ) / 24 : ( seed % 1000 ) / 1000 - 0.5 ) * Math.PI * 2;
 const season0 = ( ( params.has( 'day' ) ? parseFloat( params.get( 'day' ) ) : seed % 365 ) - 80 ) / 365;
 let season = season0;
+function homeSunDir( t, out ) {
+    const H = sunPhase0 + t / HOME_DAY * Math.PI * 2, dec = TILT * Math.sin( ( season0 + t / YEAR ) * Math.PI * 2 );
+    return out.set( Math.cos( dec ) * Math.sin( H ), Math.sin( HOME_LAT ) * Math.sin( dec ) + Math.cos( HOME_LAT ) * Math.cos( dec ) * Math.cos( H ), Math.cos( HOME_LAT ) * Math.sin( dec ) - Math.sin( HOME_LAT ) * Math.cos( dec ) * Math.cos( H ) );
+}
 function homeSun( t ) {
     season = season0 + t / YEAR;
-    const H = sunPhase0 + t / HOME_DAY * Math.PI * 2, dec = TILT * Math.sin( season * Math.PI * 2 );
-    sunDir.set( Math.cos( dec ) * Math.sin( H ), Math.sin( HOME_LAT ) * Math.sin( dec ) + Math.cos( HOME_LAT ) * Math.cos( dec ) * Math.cos( H ), Math.cos( HOME_LAT ) * Math.sin( dec ) - Math.sin( HOME_LAT ) * Math.cos( dec ) * Math.cos( H ) );
+    homeSunDir( t, sunDir );
 }
 homeSun( 0 );
 const sun = new THREE.DirectionalLight( 0xfff1d6, 2.4 );
@@ -102,13 +108,41 @@ const world = home.world;
 const space = new Space( scene, pool, seed, radius, sunDir );
 const player = new Player( camera, home, canvas );
 const precip = new Precip( scene );
+const life = new Life( scene ), herds = new Herds( scene );
+const routes = new Routes( scene );
+// Ship radio: course changes from the traffic loop, as a few lines at the corner of the view while one is within 400 km
+// of you in the nearest system. At most one line every four seconds, each fading after about twelve; U switches it off.
+let radioOn = true, radioLast = 0;
+try { radioOn = localStorage.getItem( 'strata-radio' ) !== '0'; } catch {}
+const radioEl = document.getElementById( 'radio' ), radioLines = [];
+space.radio = ( ship, text ) => {
+    const now = performance.now();
+    if ( ! radioOn || now - radioLast < 4000 || ship.group.position.distanceTo( camera.position ) > 4e5 ) return;
+    radioLast = now;
+    radioLines.push( { text, at: now } );
+    if ( radioLines.length > 3 ) radioLines.shift();
+};
+let radioDrawn = 0;
+function drawRadio() {
+    const now = performance.now();
+    if ( now - radioDrawn < 250 ) return;
+    radioDrawn = now;
+    while ( radioLines.length && now - radioLines[ 0 ].at > 12000 ) radioLines.shift();
+    radioEl.textContent = '';
+    for ( const l of radioLines ) { const p = document.createElement( 'p' ); p.textContent = l.text; p.style.opacity = String( Math.max( 0, Math.min( 1, ( 12000 - ( now - l.at ) ) / 3000 ) ) ); radioEl.appendChild( p ); }
+}
+const chart = new Chart( document.getElementById( 'chart' ) );
+let chartTimer = 0;
+let lifeGround = 2, shoalTimer = 0, shoals = []; // camera height over the ground, time to the next look for water, shoals of fish in shell-local metres
 let rainAmt = 0, prevElev = 0, dawnFog = 0;
+let flash = 0, boltTimer = 8, reflash = 0; // lightning: a decaying flash of light, the time to the next strike, a second pulse queued
 const flares = new Flares();
 const sound = new Sound();
 const log = new Log( seedWord, document.getElementById( 'toast' ), document.getElementById( 'log' ), document.getElementById( 'log-count' ) );
 document.getElementById( 'log-clear' ).addEventListener( 'click', () => log.clear() );
 let landedOn = null, eclipse = 0, eclipseBy = null, eclipseOn = false;
-const seen = { hostElev: null, elev: null, inSpace: false, inRings: null };
+const seen = { hostElev: null, elev: null, inSpace: false, inRings: null, conj: new Set(), transit: false, edge: false };
+const SKY_DIRS = Array.from( { length: 12 }, () => new THREE.Vector3() );
 const signals = new Signals( space, log, document.getElementById( 'signal' ), seedWord );
 const V_A = new THREE.Vector3(), V_B = new THREE.Vector3(), V_C = new THREE.Vector3();
 const Q_A = new THREE.Quaternion(), SKY_UP = new THREE.Vector3();
@@ -268,7 +302,29 @@ document.addEventListener( 'keydown', ( e ) => {
     if ( key( e.code, 'snapshot' ) ) snapshot();
     if ( key( e.code, 'stats' ) ) document.body.classList.toggle( 'stats' );
     if ( key( e.code, 'mute' ) ) sound.toggleMute();
+    if ( key( e.code, 'timePause' ) ) setTimeScale( timeScale === 0 ? resumeScale : 0 );
+    if ( key( e.code, 'timeSlower' ) ) stepTime( -1, e.shiftKey );
+    if ( key( e.code, 'timeFaster' ) ) stepTime( 1, e.shiftKey );
+    if ( key( e.code, 'chart' ) ) { chart.cycle(); chartTimer = 0; }
+    if ( key( e.code, 'radio' ) ) { radioOn = ! radioOn; try { localStorage.setItem( 'strata-radio', radioOn ? '1' : '0' ); } catch {} log.toast( radioOn ? 'Ship radio on' : 'Ship radio off' ); if ( ! radioOn ) radioLines.length = 0; }
+    if ( key( e.code, 'routes' ) ) log.toast( routes.toggle() ? 'Routes shown' : 'Routes hidden', routes.on ? 'green: ships on a transfer, to where they are heading' : '' );
+    if ( key( e.code, 'timeDawn' ) ) jumpToEvent( 'dawn' );
+    if ( key( e.code, 'timeDusk' ) ) jumpToEvent( 'dusk' );
+    if ( key( e.code, 'timeEclipse' ) ) jumpToEvent( 'eclipse' );
 } );
+
+// A stele's glyphs chart another place in the same system, chosen from the structure's own seed: stand beside one
+// and it is logged with where it points, and the Travel key for that world if it has one.
+glyphHook.fn = ( o ) => {
+    const body = player.shell.planet ? player.shell.body : null;
+    if ( ! body || player.shell.interior ) return;
+    const sys = body.system, pool = [ ...sys.bodies.filter( ( b ) => b !== body ), ...sys.stations.filter( ( st ) => ! st.dead ) ];
+    if ( ! pool.length ) return;
+    const t = pool[ Math.floor( ( Math.imul( o.seed ^ 0x51ed270b, 2654435761 ) >>> 0 ) / 4294967296 * pool.length ) ];
+    const isBody = sys.bodies.includes( t ), d = ( isBody ? t.pos : t.group.position ).distanceTo( body.pos ), idx = isBody ? sys.bodies.indexOf( t ) : -1;
+    const what = isBody ? `${t.name}, ${t.kind === 'gas' ? 'a gas giant' : `a ${t.kind} world`}` : t.name;
+    log.moment( `glyph-${sys.key}-${body.name}-${o.seed}`, `Glyphs on a ${o.type}`, `carved lines chart ${what}, ${fmtDist( d )} off${idx >= 0 && idx < 7 ? ` (press ${idx + 1})` : ''}`, shareUrl() );
+};
 
 function snapshot() {
     renderReflection();
@@ -292,6 +348,7 @@ function shareUrl() {
     if ( player.shell.interior ) { const v = player.shell.vessel; q.set( 'in', `${v.system.key}/${v.cls ? 'ship' : 'station'}/${v.i}` ); } else q.delete( 'in' );
     // On a planet the place is kept body-local too, since the body has spun (or orbited) by the time the link is opened.
     if ( player.shell.planet ) { const b = player.shell.body, l = b.group.worldToLocal( V_A.copy( player.worldPos ) ); q.set( 'on', `${b.system.key}/${b.system.bodies.indexOf( b )}/${l.x.toFixed( 1 )},${l.y.toFixed( 1 )},${l.z.toFixed( 1 )}` ); } else q.delete( 'on' );
+    if ( Math.abs( simTime ) >= 1 ) q.set( 't', simTime.toFixed( 0 ) ); else q.delete( 't' );
     q.delete( 'pose' );
     const url = `${location.pathname}?${q.toString()}`;
     if ( url !== lastUrl ) { history.replaceState( null, '', url ); lastUrl = url; }
@@ -358,7 +415,7 @@ function renderReflection() {
     const sh = player.shell;
     if ( ! reflOn ) { reflection.strength.value = 0; return; }
     const liquidY = sh.planet ? sh.liquidY( player.pos ) : null;
-    const level = liquidY !== null ? liquidY + 0.85 : null;
+    const level = liquidY !== null ? liquidY + 0.85 + waterTide.value : null;
     reflection.strength.value = 0;
     if ( level === null || player.shell.interior ) return;
     R_N.set( 0, 1, 0 ).applyQuaternion( sh.quaternion( R_Q ) );
@@ -479,7 +536,8 @@ function nearDoor() {
 function nearAirlock() {
     if ( player.shell !== home || ! player.inSpace ) return null;
     const a = space.nearestAirlock( player.worldPos );
-    return a && a.d < 45 ? a : null;
+    // A ship on a transfer is far too fast to match by hand, so its airlock can be boarded from 400 m: boarding carries you in at rest to the hull.
+    return a && a.d < ( a.vessel.mode === 'transfer' ? 400 : 45 ) ? a : null;
 }
 
 function useAirlock() {
@@ -528,7 +586,7 @@ function manageShells( dt ) {
     tileEdge.center.value.copy( player.worldPos );
     tileEdge.r1.value = -1;
     const a = nearAirlock();
-    prompt.textContent = nearDoor() ? 'airlock · Enter to go outside' : a ? `${a.vessel.name || a.vessel.cls + ' ship'} airlock · Enter to board` : '';
+    prompt.textContent = nearDoor() ? 'airlock · Enter to go outside' : a ? `${a.vessel.name || a.vessel.cls + ' ship'} airlock · Enter to ${a.d > 45 ? 'match speed and board' : 'board'}` : '';
     for ( let i = retiring.length - 1; i >= 0; i-- ) {
         const r = retiring[ i ];
         r.t += dt;
@@ -581,6 +639,116 @@ function manageShells( dt ) {
 
 const timer = new THREE.Timer();
 let hudTimer = 0, soundTimer = 0;
+
+// Simulated time: one clock the sun, spin, orbits, clouds and ships all follow. `timeScale` is seconds of it per real
+// second: 0 pauses, negative runs the bodies backward. Fades, the player and the camera stay on wall time.
+const TIME_RUNGS = [ -60, -10, 0, 1, 10, 60 ];
+// A link carries `t=` (simulated seconds): the sun comes from it directly, moons and stations are caught up to it.
+let simTime = pose ? 0 : ( parseFloat( params.get( 't' ) ) || 0 ), timeScale = 1, resumeScale = 1, animTime = 0;
+space.simTime = simTime;
+for ( const sys of space.systems.values() ) sys.catchUp( simTime );
+const clockEl = document.getElementById( 'clock' ), clockRate = document.getElementById( 'clock-rate' ), clockHome = document.getElementById( 'clock-home' );
+const timeButtons = [ ...document.querySelectorAll( '#time-rungs button' ) ];
+let clockShownAt = 0;
+function setTimeScale( v ) {
+    timeScale = v;
+    if ( v !== 0 ) resumeScale = v;
+    clockShownAt = performance.now();
+    for ( const b of timeButtons ) b.classList.toggle( 'on', Number( b.dataset.rate ) === v );
+    updateClock();
+}
+// While paused the back and forward rungs do not start time: they jump the clock by that many simulated seconds
+// (1 s is a minute on the home clock) and stay paused. The jump is played out over a fraction of a second, so the
+// bodies are carried along their orbits in small steps rather than teleported.
+let pendingJump = 0;
+function jumpTime( seconds ) {
+    pendingJump += seconds;
+    clockShownAt = performance.now();
+    updateClock();
+}
+// Where the sun or an eclipse will be for whoever stands here, found by stepping copies of the system forward
+// (`space.scanAhead`) without moving anything. Times are simulated seconds from now; null if nothing turns up.
+const SCAN_O = new THREE.Vector3(), SCAN_U = new THREE.Vector3(), SCAN_S = new THREE.Vector3(), SCAN_V = new THREE.Vector3(), SCAN_W = new THREE.Vector3();
+function starAhead( sys, t, out ) {
+    return sys.home ? out.copy( sys.center ).addScaledVector( homeSunDir( simTime + t, SCAN_W ), 800000 ) : out.copy( sys.starPos );
+}
+function findSunEvent( rising ) {
+    const body = player.shell.planet ? player.shell.body : null;
+    if ( ! body ) return null;
+    const local = body.group.worldToLocal( new THREE.Vector3().copy( player.worldPos ) ), dir = local.clone().normalize();
+    const limit = Math.min( 20000, Math.abs( body.spin ) > 1e-9 ? 2 * Math.PI / Math.abs( body.spin ) * 1.05 + 20 : 6000 ), step = 2;
+    let prev = null, found = null;
+    space.scanAhead( body.system, limit, step, ( t, f ) => {
+        const k = f.index.get( body );
+        SCAN_O.copy( local ).applyQuaternion( f.quat[ k ] ).add( f.pos[ k ] );
+        SCAN_U.copy( dir ).applyQuaternion( f.quat[ k ] );
+        const elev = starAhead( body.system, t, SCAN_S ).sub( SCAN_O ).normalize().dot( SCAN_U );
+        if ( prev !== null && ( rising ? prev < 0 && elev >= 0 : prev >= 0 && elev < 0 ) ) { found = t - step + step * -prev / ( elev - prev ); return true; }
+        prev = elev;
+        return false;
+    } );
+    return found;
+}
+function findEclipse() {
+    const body = player.shell.planet ? player.shell.body : null, sys = body ? body.system : space.nearestSystem( player.worldPos );
+    if ( ! sys ) return null;
+    const local = body ? body.group.worldToLocal( new THREE.Vector3().copy( player.worldPos ) ) : null, dir = body ? local.clone().normalize() : null, fixed = player.worldPos.clone();
+    let armed = false, start = null, best = 0, bestT = null;
+    space.scanAhead( sys, 8000, 2, ( t, f ) => {
+        let up = null;
+        if ( body ) { const k = f.index.get( body ); SCAN_O.copy( local ).applyQuaternion( f.quat[ k ] ).add( f.pos[ k ] ); up = SCAN_U.copy( dir ).applyQuaternion( f.quat[ k ] ); } else SCAN_O.copy( fixed );
+        const toStar = starAhead( sys, t, SCAN_S ).sub( SCAN_O ), dStar = toStar.length(), aStar = Math.atan( sys.starRadius / dStar );
+        toStar.divideScalar( dStar );
+        let cover = 0;
+        if ( ! up || toStar.dot( up ) > 0 ) for ( const b of sys.bodies ) {
+            if ( b === body ) continue;
+            const toB = SCAN_V.copy( f.pos[ f.index.get( b ) ] ).sub( SCAN_O ), dB = toB.length();
+            if ( dB > dStar || dB < b.size ) continue;
+            const sep = Math.acos( Math.max( -1, Math.min( 1, toB.divideScalar( dB ).dot( toStar ) ) ) ), aB = Math.atan( b.size / dB );
+            if ( sep > aStar + aB ) continue;
+            cover = Math.max( cover, discOverlap( aStar, aB, sep ) );
+        }
+        if ( start === null ) {
+            if ( cover < 0.3 ) armed = true;
+            else if ( armed && cover >= 0.5 ) { start = t; best = cover; bestT = t; }
+            return false;
+        }
+        if ( cover > best ) { best = cover; bestT = t; }
+        return cover < 0.3 || t > start + 240; // the event is over: stop at its peak
+    } );
+    return bestT;
+}
+const fmtSpan = ( t ) => { const m = Math.round( t / 60 * 10 ) / 10; return t < 90 ? `${Math.round( t )} s` : `${m} min`; };
+function jumpToEvent( kind ) {
+    const names = { dawn: 'sunrise', dusk: 'sunset', eclipse: 'eclipse' };
+    if ( kind !== 'eclipse' && ! player.shell.planet ) { log.toast( `No ${names[ kind ]} here`, 'stand on a world to find its sunrise and sunset' ); return; }
+    const t = kind === 'eclipse' ? findEclipse() : findSunEvent( kind === 'dawn' );
+    if ( t === null ) { log.toast( `No ${names[ kind ]} soon`, kind === 'eclipse' ? 'none from here in the next couple of hours of sim time' : 'the sun never crosses the horizon here (tidally locked, or polar day)' ); return; }
+    jumpTime( t );
+    log.toast( `Next ${names[ kind ]}`, `${fmtSpan( t )} of sim time ahead` );
+}
+for ( const b of document.querySelectorAll( '#time-events button' ) ) b.addEventListener( 'click', () => jumpToEvent( b.dataset.event ) );
+
+function pressRung( rate, big ) {
+    if ( timeScale === 0 && rate !== 0 && rate !== 1 ) jumpTime( rate * ( big ? 6 : 1 ) );
+    else setTimeScale( rate );
+}
+function stepTime( dir, big ) {
+    if ( timeScale === 0 ) { jumpTime( dir * ( big ? 60 : 10 ) ); return; }
+    let i = TIME_RUNGS.indexOf( timeScale );
+    if ( i < 0 ) i = TIME_RUNGS.findIndex( ( r ) => r >= timeScale );
+    setTimeScale( TIME_RUNGS[ Math.max( 0, Math.min( TIME_RUNGS.length - 1, i + dir ) ) ] );
+}
+function updateClock() {
+    const t = timeScale;
+    clockRate.textContent = t === 0 ? '❚❚ paused' : `${t < 0 ? '◀◀' : t > 1 ? '▶▶' : '▶'} ${t < 0 ? '−' : ''}${Math.abs( t )}×`;
+    const hour = ( ( 12 + ( sunPhase0 + simTime / HOME_DAY * Math.PI * 2 ) * 12 / Math.PI ) % 24 + 24 ) % 24;
+    clockHome.textContent = `home ${String( Math.floor( hour ) ).padStart( 2, '0' )}:${String( Math.floor( ( hour % 1 ) * 60 ) ).padStart( 2, '0' )}`;
+    clockEl.classList.toggle( 'on', t !== 1 || performance.now() - clockShownAt < 3500 );
+    clockEl.classList.toggle( 'paused', t === 0 );
+}
+for ( const b of timeButtons ) b.addEventListener( 'click', ( e ) => pressRung( Number( b.dataset.rate ), e.shiftKey ) );
+setTimeScale( 1 );
 const lastPos = new THREE.Vector3();
 
 function frame() {
@@ -590,16 +758,20 @@ function frame() {
     player.frame++;
     timer.update();
     const rawDt = timer.getDelta(), dt = Math.min( 0.05, rawDt );
+    const jump = Math.sign( pendingJump ) * Math.min( Math.abs( pendingJump ), Math.max( dt * 100, Math.abs( pendingJump ) * dt / 1.2 ) ); // a jump, played out in steps that finish in about a second
+    pendingJump -= jump;
+    const sdt = dt * timeScale + jump, tdt = timeScale === 0 ? 0 : dt; // simulated step; and a step for effects (rain, waves) that run at 1× whenever time moves at all
+    simTime += rawDt * timeScale + jump; animTime += tdt; // the sun keeps true wall time at 1×, as it did before; bodies take the capped step
     const worldPos = player.worldPos, homeLocal = home.toLocal( worldPos );
     const face = { x: -Math.sin( player.yaw ), z: -Math.cos( player.yaw ) };
     if ( player.shell.planet || player.shell.interior ) { player.world.update( player.pos.x, player.pos.z, face.x, face.z ); player.world.absorb( 4 ); player.world.detail.update( player.pos, pool ); }
     tickFades( Math.min( 0.5, rawDt ) ); // fades run on wall time so slow frames do not stretch them
-    waterTime.value += dt;
-    cloudTime.value += dt;
+    waterTime.value += tdt;
+    cloudTime.value += sdt;
     terrainNow.value = performance.now() / 1000;
     lastPos.copy( worldPos );
     // Bodies spin and moons orbit before the player and camera are placed, so a frame riding a planet is not a frame behind it.
-    space.update( dt, camera.position, skyMat.uniforms.space.value );
+    space.update( sdt, camera.position, skyMat.uniforms.space.value, Math.min( Math.max( sdt, 0 ), dt * 10 ) );
     player.frame++; // bodies moved: the cached world position is stale
     if ( ! pose ) { manageShells( dt ); player.step( dt, space ); }
     else player.placeCamera();
@@ -615,7 +787,7 @@ function frame() {
     if ( nearSys && nearSys !== navSystem ) buildNav( nearSys );
     if ( nearSys ) sun.color.lerp( starTint.set( nearSys.starColor ).lerp( WHITE, 0.4 ), 1 - Math.exp( -dt * 2 ) );
     if ( space.home ) {
-        homeSun( pose ? 0 : timer.getElapsed() );
+        homeSun( pose ? 0 : simTime );
         space.home.setSunDir( sunDir );
     }
     if ( nearSys ) { V_A.copy( nearSys.starPos ).sub( camera.position ).normalize(); sun.position.copy( V_A ); fill.position.copy( V_A ).negate(); skyMat.uniforms.sunDir.value.copy( V_A ); }
@@ -669,17 +841,31 @@ function frame() {
         const b = hazeBody.b, k = KINDS[ b.kind ], relief = reliefOf( k, b.radius );
         wx.flat.value = 0; wx.center.value.copy( b.pos ); wx.r.value = haze.r.value; wx.axis.value.set( 0, 1, 0 ).applyQuaternion( b.group.quaternion );
         wx.snowLine.value = b.kind === 'lush' ? relief * ( 0.42 - k.seaLevel ) : 1e9; wx.season.value = relief * 0.1 * Math.sin( season * Math.PI * 2 ); wx.polar.value = relief * 0.45; wx.soft.value = Math.max( 20, relief * 0.04 );
+        { const f = ( ( season % 1 ) + 1 ) % 1; wx.leaf.value = b.kind === 'lush' ? THREE.MathUtils.smoothstep( f, 0.42, 0.52 ) * ( 1 - THREE.MathUtils.smoothstep( f, 0.66, 0.8 ) ) : 0; } // leaves turn from the autumn equinox to the winter solstice
         if ( b.cloud && ! b.decks && hazeBody.d < b.cloud.radius ) {
             overhead = cloudAt( { cloud: b.cloud }, b.group.worldToLocal( V_A.copy( camera.position ) ).normalize(), undefined, true );
             const lat = V_A.y, line = wx.snowLine.value + wx.season.value * lat - wx.polar.value * lat * lat;
             cold = b.kind === 'icy' || hazeBody.d - wx.r.value > line;
         }
-    } else { wx.snowLine.value = 1e9; inAir = false; }
+    } else { wx.snowLine.value = 1e9; wx.leaf.value = 0; inAir = false; }
     const rainTarget = inAir ? overhead : 0;
     rainAmt += ( rainTarget - rainAmt ) * Math.min( 1, dt * 0.5 );
     wx.wet.value += ( ( cold ? 0 : rainAmt ) - wx.wet.value ) * Math.min( 1, dt / ( rainAmt > wx.wet.value ? 15 : 90 ) );
     if ( ! haze.on.value ) wx.wet.value = 0;
-    precip.update( dt, rainTarget, cold ? 1 : 0, player.shell.quaternion( Q_A ), camera.position );
+    precip.update( tdt, rainTarget, cold ? 1 : 0, player.shell.quaternion( Q_A ), camera.position );
+    // Thunderstorms: under heavy rain on a living world a strike comes every few seconds to a quarter minute. The sky and
+    // ground flash (a second pulse half the time), and the thunder follows after a delay by how far off it was.
+    if ( inAir && ! cold && hazeBody && hazeBody.b.kind === 'lush' && rainAmt > 0.7 ) {
+        boltTimer -= tdt;
+        if ( boltTimer <= 0 ) {
+            boltTimer = 6 + Math.random() * 18 * ( 1.6 - rainAmt );
+            flash = 0.6 + Math.random() * 0.4;
+            reflash = Math.random() < 0.5 ? 0.1 + Math.random() * 0.12 : 0;
+            if ( ! player.shell.interior ) sound.thunder( 0.2 + Math.random() * 4, 0.6 + Math.random() * 0.8 );
+        }
+    }
+    if ( reflash > 0 ) { reflash -= tdt; if ( reflash <= 0 ) flash = Math.max( flash, 0.55 ); }
+    flash *= Math.exp( -tdt * 8 );
     if ( haze.on.value ) haze.k.value *= 1 + rainAmt * 1.5;
     wx.sky.value.copy( skyMat.uniforms.bottom.value ).lerp( skyMat.uniforms.top.value, 0.5 );
     const ease = 1 - Math.exp( -dt * 3 );
@@ -707,7 +893,7 @@ function frame() {
     }
     eclipse += ( cover - eclipse ) * Math.min( 1, dt * 4 );
     if ( coverBy ) eclipseBy = coverBy;
-    if ( cover > 0.6 && ! eclipseOn && elev > 0 && sp < 0.5 ) { eclipseOn = true; log.moment( `eclipse-${eclipseBy.name}-${Math.floor( timer.getElapsed() / 300 )}`, `Eclipse: ${eclipseBy.name} crosses the sun`, `${( cover * 100 ).toFixed( 0 )}% covered${player.shell.body ? ' from ' + player.shell.body.name : ''}`, shareUrl(), false ); }
+    if ( cover > 0.6 && ! eclipseOn && elev > 0 && sp < 0.5 ) { eclipseOn = true; log.moment( `eclipse-${eclipseBy.name}-${Math.floor( simTime / 300 )}`, `Eclipse: ${eclipseBy.name} crosses the sun`, `${( cover * 100 ).toFixed( 0 )}% covered${player.shell.body ? ' from ' + player.shell.body.name : ''}`, shareUrl(), false ); }
     if ( cover < 0.3 ) eclipseOn = false;
     const dim = 1 - 0.92 * eclipse;
     const day = ( THREE.MathUtils.smoothstep( elev, -0.1, 0.16 ) * ( 1 - sp ) + sp ) * ( 1 - 0.8 * eclipse );
@@ -717,9 +903,24 @@ function frame() {
     const fogWant = hazeBody && hazeBody.b.kind === 'lush' ? Math.exp( -( ( ( elev - 0.05 ) / 0.18 ) ** 2 ) ) * ( rising ? 1 : 0.15 ) * ( 1 - cloudShade * 0.6 ) * ( 1 - sp ) : 0;
     dawnFog += ( fogWant - dawnFog ) * Math.min( 1, dt * 0.2 );
     haze.fog.value = dawnFog * 4e-3; haze.fogH.value = 40;
-    for ( const m of AURORA_MATS ) m.uniforms.time.value = timer.getElapsed();
+    for ( const m of AURORA_MATS ) m.uniforms.time.value = animTime;
     skyMat.uniforms.dusk.value = ( 1 - THREE.MathUtils.smoothstep( Math.abs( elev - 0.03 ), 0, 0.3 ) ) * ( 1 - sp );
     sun.intensity = 2.4 * ( sp + ( 1 - sp ) * THREE.MathUtils.smoothstep( elev, -0.04, 0.12 ) ) * ( 1 - 0.6 * cloudShade ) * dim;
+    // Tide: each body that raises one (the moons of the world you stand on, or the planet it circles) pulls the sea toward
+    // and away from itself, (3cos²θ − 1) / 2 of its size³ over distance³; about a metre at most, easing in so a change of world does not jump.
+    let tideTo = 0;
+    const tideBody = player.shell.planet ? player.shell.body : null;
+    if ( tideBody && KINDS[ tideBody.kind ].sea ) {
+        V_C.copy( worldPos ).sub( tideBody.pos ).normalize();
+        let pull = 0;
+        for ( const m of tideBody.system.bodies ) {
+            if ( m === tideBody || ( m.orbit?.host !== tideBody && tideBody.orbit?.host !== m ) ) continue;
+            const d = V_B.copy( m.pos ).sub( tideBody.pos ).length(), c = V_B.divideScalar( d ).dot( V_C );
+            pull += Math.pow( m.size / d, 3 ) * ( 3 * c * c - 1 ) / 2;
+        }
+        tideTo = 0.9 * Math.tanh( pull / 0.01 );
+    }
+    waterTide.value += ( tideTo - waterTide.value ) * Math.min( 1, rawDt * 3 );
     waterSun.dir.value.copy( sun.position ).normalize(); waterSun.color.value.copy( sun.color ); waterSun.strength.value = THREE.MathUtils.smoothstep( elev, -0.02, 0.08 ) * ( 1 - 0.9 * cloudShade ) * dim;
     // Night light comes from what is actually up there: the galaxy's own glow where you stand (bright in the
     // bulge, faint in the halo), and shine from lit moons and planets above the horizon, with ring shine
@@ -767,10 +968,42 @@ function frame() {
         for ( const b of space.bodies ) if ( b.rings ) { const rel = V_A.copy( worldPos ).sub( b.pos ), h = rel.dot( b.ringNormal ), rr = Math.sqrt( Math.max( 0, rel.lengthSq() - h * h ) ); if ( Math.abs( h ) < 2000 && rr > b.rings.inner && rr < b.rings.outer ) inRings = b; }
         if ( inRings && inRings !== seen.inRings ) log.moment( `rings-${inRings.system.key}-${inRings.name}`, `Through the rings of ${inRings.name}`, `${( ( inRings.rings.outer - inRings.rings.inner ) / 1000 ).toFixed( 0 )} km of lanes`, shareUrl() );
         seen.inRings = inRings;
+        // More sky events: two worlds over the horizon within about 1.2° of each other; a world much smaller than the star
+        // crossing its disc; the ring plane seen edge-on from the ringed world's own ground. Each id carries a stretch of
+        // sim time, so the same pair meeting again later is a new moment.
+        if ( nearSys && sp < 0.5 && ! player.shell.interior ) {
+            const up = skyMat.uniforms.up.value, vis = [];
+            for ( const b of nearSys.bodies ) {
+                if ( b === player.shell.body || vis.length >= SKY_DIRS.length ) continue;
+                const d = SKY_DIRS[ vis.length ].copy( b.pos ).sub( camera.position ), dist = d.length();
+                if ( dist < b.size * 1.5 ) continue;
+                d.divideScalar( dist );
+                if ( d.dot( up ) > 0.05 && Math.atan( b.size / dist ) > 0.004 ) vis.push( { b, d } );
+            }
+            const now = new Set();
+            for ( let i = 0; i < vis.length; i++ ) for ( let j = i + 1; j < vis.length; j++ ) {
+                const sep = Math.acos( Math.max( -1, Math.min( 1, vis[ i ].d.dot( vis[ j ].d ) ) ) );
+                if ( sep > 0.021 ) continue;
+                const key = `${vis[ i ].b.name}|${vis[ j ].b.name}`;
+                now.add( key );
+                if ( ! seen.conj.has( key ) ) log.moment( `conj-${nearSys.key}-${key}-${Math.floor( simTime / 900 )}`, `${vis[ i ].b.name} and ${vis[ j ].b.name} in conjunction`, `${( sep * 57.3 ).toFixed( 1 )}° apart in the sky`, shareUrl() );
+            }
+            seen.conj = now;
+            if ( coverBy && cover > 0.02 && elev > 0 ) {
+                const aB = Math.atan( coverBy.size / camera.position.distanceTo( coverBy.pos ) ), aStar = Math.atan( nearSys.starRadius / camera.position.distanceTo( nearSys.starPos ) );
+                if ( aB < aStar * 0.6 && ! seen.transit ) { seen.transit = true; log.moment( `transit-${nearSys.key}-${coverBy.name}-${Math.floor( simTime / 600 )}`, `Transit: ${coverBy.name} crosses the sun`, `a dark disc ${( aB / aStar * 100 ).toFixed( 0 )}% the star's width`, shareUrl() ); }
+            } else if ( cover < 0.005 ) seen.transit = false;
+            const rb = onBody && onBody.rings ? onBody : null;
+            if ( rb ) {
+                const rel = V_A.copy( worldPos ).sub( rb.pos ), tilt = Math.abs( rel.dot( rb.ringNormal ) ) / rel.length();
+                if ( tilt < 0.03 && ! seen.edge ) { seen.edge = true; log.moment( `edge-${nearSys.key}-${rb.name}`, `Rings edge-on over ${rb.name}`, 'the lanes seen as a single thin line across the sky', shareUrl() ); }
+                else if ( tilt > 0.06 ) seen.edge = false;
+            } else seen.edge = false;
+        } else seen.conj = new Set();
     }
     const starlight = 0.1 + 0.2 * Math.min( 3, Math.sqrt( densityAt( homeLocal.x, homeLocal.y, homeLocal.z, seed ) ) ) + Math.min( 0.3, shine * 0.6 );
-    hemi.intensity = ( 1.15 - sp * 1.0 ) * ( starlight + ( 1 - starlight ) * day );
-    ambient.intensity = ( player.shell.interior ? 2.2 : 0.6 ) * ( 0.25 + 0.5 * starlight + ( 0.75 - 0.5 * starlight ) * day );
+    hemi.intensity = ( 1.15 - sp * 1.0 ) * ( starlight + ( 1 - starlight ) * day ) + flash * 2.2;
+    ambient.intensity = ( player.shell.interior ? 2.2 : 0.6 ) * ( 0.25 + 0.5 * starlight + ( 0.75 - 0.5 * starlight ) * day ) + flash * 1.4;
     space.night = 1 - day;
     sky.position.copy( camera.position );
     space.stars.position.copy( camera.position ); // after the camera is placed, so the star shell never lags it
@@ -792,12 +1025,36 @@ function frame() {
     const eyeBlock = under ? player.world.block( Math.floor( player.pos.x ), Math.floor( player.pos.y + 1.6 ), Math.floor( player.pos.z ) ) : 0;
     haze.under.value = under ? 1 : 0;
     if ( under ) { const lava = eyeBlock === LAVA; haze.underColor.value.set( lava ? 0x7a2208 : 0x0b3340 ).multiplyScalar( lava ? 1 : 0.35 + 0.65 * day ); haze.underK.value = lava ? 0.4 : 0.045; tint.style.background = lava ? 'rgba(140, 50, 12, 0.5)' : ''; }
-    wx.time.value += dt;
+    wx.time.value += tdt;
     const living = !! ( player.shell.body && player.shell.body.kind === 'lush' );
     wx.caustic.value = living ? day * ( 1 - 0.7 * cloudShade ) : 0;
     bioGlow.value = living ? ( 1 - day ) * ( 1 - day ) : 0;
+    // Fireflies at dusk and after dark, birds by day, fish in the sea near the shore: lush worlds only, on foot or low over the ground.
+    {
+        const onGround = living && player.shell.planet && ! player.shell.interior, w = player.world, px = Math.floor( player.pos.x ), pz = Math.floor( player.pos.z );
+        const topY = onGround ? w.top( px, pz ) : 0, seaY = player.shell.seaLevel;
+        lifeGround += ( ( onGround && topY > 0 && topY < 380 ? Math.max( 0, player.pos.y + 1.6 - topY ) : 400 ) - lifeGround ) * Math.min( 1, dt * 6 );
+        shoalTimer -= dt;
+        if ( shoalTimer <= 0 ) {
+            shoalTimer = 0.7;
+            // Keep shoals within 70 m; top up to three over water at least two blocks deep, spread 12 m or more apart.
+            shoals = shoals.filter( ( f ) => Math.hypot( f.x - player.pos.x, f.z - player.pos.z ) < 70 );
+            if ( onGround && seaY !== null && seaY !== undefined ) for ( let tries = 0; tries < 16 && shoals.length < 3; tries++ ) {
+                const a = Math.random() * Math.PI * 2, r = 8 + Math.random() * 37, x = Math.floor( player.pos.x + Math.cos( a ) * r ) + 0.5, z = Math.floor( player.pos.z + Math.sin( a ) * r ) + 0.5, top = w.top( Math.floor( x ), Math.floor( z ) ), depth = seaY - top;
+                if ( top > 0 && depth >= 2 && ! shoals.some( ( f ) => Math.hypot( f.x - x, f.z - z ) < 12 ) ) shoals.push( { x, y: seaY - Math.min( depth, 7 ) * 0.55, z } );
+            }
+            if ( ! onGround ) shoals.length = 0;
+        }
+        life.update( tdt, camera.position, player.shell.quaternion( Q_A ), {
+            ground: lifeGround, fire: onGround && ! under ? bioGlow.value : 0, birds: onGround && ! under ? day * ( 1 - rainAmt ) : 0, lum: 0.15 + 0.85 * day,
+            shoals: shoals.map( ( f ) => ( { x: f.x - player.pos.x, y: f.y - player.pos.y - 1.6, z: f.z - player.pos.z } ) ),
+        } );
+        const body = player.shell.body;
+        herds.update( tdt, player.pos, player.shell.quaternion( Q_A ), camera.position, { world: w, seaY, salt: body ? Array.from( `${body.system.key}/${body.name}` ).reduce( ( h, c ) => Math.imul( h ^ c.charCodeAt( 0 ), 16777619 ), 2166136261 ) : 0, on: onGround && ! under } );
+    }
     hudTimer += dt;
     if ( hudTimer > 0.15 ) {
+        updateClock();
         const speed = lastPos.distanceTo( player.worldPos ) / dt;
         hudTimer = 0;
         const onPlanet = player.shell.planet;
@@ -835,6 +1092,17 @@ function frame() {
         const airless = player.shell.planet && ! KINDS[ kind ].atmosphere;
         const top = w.top( px, pz ), height = top < 380 ? Math.max( 0, player.pos.y - top ) : 0;
         sound.update( 0.25, { speed: lastPos.distanceTo( player.worldPos ) / Math.max( dt, 0.001 ), height, air: airless ? 0 : 1 - skyMat.uniforms.space.value, water: Math.min( 1, wet / 6 ), inside: !! player.shell.interior, space: skyMat.uniforms.space.value, rain: rainAmt * ( precip.u.snow.value > 0.5 ? 0.15 : 1 ) } );
+    }
+    routes.update( nearSys );
+    drawRadio();
+    // The star chart, redrawn twice a second while it is open.
+    chartTimer -= dt;
+    if ( chart.mode && chartTimer <= 0 ) {
+        chartTimer = 0.5;
+        chart.draw( {
+            space, seed, abs: V_A.copy( camera.position ).add( space.offset ), camera: camera.position, yaw: player.yaw,
+            visited: log.entries.filter( ( e ) => e.kind === 'landing' && e.seed === seedWord ).map( ( e ) => ( { key: e.key.split( '/' )[ 1 ], name: e.system } ) ),
+        } );
     }
     renderReflection();
     renderer.render( scene, camera );

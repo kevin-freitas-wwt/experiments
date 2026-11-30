@@ -14,6 +14,7 @@ export class Sound {
         let b0 = 0, b1 = 0, b2 = 0;
         for ( let i = 0; i < len; i++ ) { const w = Math.random() * 2 - 1; b0 = 0.99765 * b0 + w * 0.099; b1 = 0.963 * b1 + w * 0.2965; b2 = 0.57 * b2 + w * 1.0526; d[ i ] = ( b0 + b1 + b2 + w * 0.1848 ) * 0.11; }
         noise.buffer = buf; noise.loop = true; noise.start();
+        this.noise = noise;
         // wind: pink noise through a wandering band-pass
         this.windF = ctx.createBiquadFilter(); this.windF.type = 'bandpass'; this.windF.frequency.value = 400; this.windF.Q.value = 0.7;
         this.windG = ctx.createGain(); this.windG.gain.value = 0;
@@ -35,6 +36,23 @@ export class Sound {
         hum.connect( humF ).connect( this.hullG ).connect( this.master ); hum.start();
         this.tickG = ctx.createGain(); this.tickG.gain.value = 0; noise.connect( this.tickG ).connect( this.hullG );
         this.nextTick = 0;
+    }
+
+    // One clap of thunder `delay` seconds from now: low-passed noise that opens with a crack, rolls and dies away.
+    // `size` stretches and strengthens it (a near strike is big and has no delay).
+    thunder( delay = 0, size = 1 ) {
+        if ( ! this.ctx || this.ctx.state !== 'running' || this.muted ) return;
+        const ctx = this.ctx, t = ctx.currentTime + delay, src = ctx.createBufferSource();
+        src.buffer = this.noise.buffer; src.loop = true;
+        const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime( 900, t ); f.frequency.exponentialRampToValueAtTime( 70, t + 3 * size );
+        const g = ctx.createGain(), peak = 0.9 * Math.min( 1.4, size );
+        g.gain.setValueAtTime( 0.0001, t );
+        g.gain.exponentialRampToValueAtTime( peak, t + 0.06 );
+        g.gain.exponentialRampToValueAtTime( peak * 0.3, t + 0.8 * size );
+        g.gain.exponentialRampToValueAtTime( peak * 0.6, t + 1.2 * size );
+        g.gain.exponentialRampToValueAtTime( 0.0005, t + 4 * size );
+        src.connect( f ).connect( g ).connect( this.master );
+        src.start( t, Math.random() * 2 ); src.stop( t + 4 * size + 0.5 );
     }
 
     toggleMute() {

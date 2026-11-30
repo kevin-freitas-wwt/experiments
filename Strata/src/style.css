@@ -83,6 +83,61 @@ body {
 }
 #signal:empty { display: none; }
 
+/* Ship radio: up to three lines at the lower right, fading. */
+#radio {
+    bottom: 22px;
+    color: var(--paper);
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.05em;
+    max-width: 360px;
+    pointer-events: none;
+    position: fixed;
+    right: 24px;
+    text-align: right;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+#radio p { margin: 3px 0 0; transition: opacity 0.4s; }
+.still #radio { display: none; }
+
+/* Star chart: a square canvas over the view, drawn by chart.js while open. */
+#chart {
+    display: none;
+    left: 50%;
+    pointer-events: none;
+    position: fixed;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 5;
+}
+#chart.on { display: block; }
+.still #chart { display: none; }
+
+/* Time readout: always up while time is anything but 1×, and for a few seconds after any change. */
+#clock {
+    align-items: baseline;
+    background: rgba(29, 27, 24, 0.82);
+    border-left: 3px solid var(--vermilion);
+    bottom: 26px;
+    color: var(--paper);
+    display: flex;
+    font-family: var(--mono);
+    gap: 14px;
+    left: 50%;
+    opacity: 0;
+    padding: 7px 14px;
+    pointer-events: none;
+    position: fixed;
+    transform: translate(-50%, 6px);
+    transition: opacity 0.35s, transform 0.35s;
+    z-index: 6;
+}
+#clock.on { opacity: 1; transform: translate(-50%, 0); }
+#clock b { font-size: 14px; font-weight: 500; letter-spacing: 0.06em; }
+#clock span { font-size: 11px; letter-spacing: 0.1em; opacity: 0.7; text-transform: uppercase; }
+#clock.paused b { color: #ffb08a; }
+.still #clock { display: none; }
+
 #toast {
     background: rgba(29, 27, 24, 0.92);
     border-left: 3px solid var(--vermilion);
@@ -311,6 +366,12 @@ body:not(.stats) #hud, body:not(.stats) #stamp-block { display: none; }
     padding: 5px 9px;
     text-transform: uppercase;
 }
+
+.rungs { display: flex; gap: 6px; grid-column: 1 / -1; }
+.rungs button { flex: 1; font-size: 12px; letter-spacing: 0; padding: 7px 4px; }
+.rungs button:hover { border-color: var(--vermilion); color: var(--vermilion); }
+.rungs button.on { background: var(--ink); color: var(--paper); }
+#time-events button { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; }
 
 .controls {
     display: grid;
