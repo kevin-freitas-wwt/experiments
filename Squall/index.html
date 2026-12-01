@@ -1229,6 +1229,8 @@
                 <div id="gl-opts">
                     <h2 class="sat-only">Satellite colors</h2>
                     <div class="seg sat-only" id="satcolor" role="radiogroup" aria-label="Satellite colors"></div>
+                    <div class="row sat-only"><label for="scontrast">Cloud contrast</label><span class="val" id="scontrast-v"></span></div>
+                    <input class="sat-only" type="range" id="scontrast" min="0" max="100" step="1">
                     <div class="row"><label for="floor" id="l-floor">Hide below</label><span class="val" id="floor-v"></span></div>
                     <input type="range" id="floor" min="5" max="40" step="1">
                     <div class="row"><span id="l-blend">Blend frames</span><button class="switch" id="blend-sw" type="button" role="switch" aria-checked="true" aria-labelledby="l-blend"></button></div>
@@ -1410,7 +1412,7 @@ mediabunny/dist/modules/src/index.js:
 
             function persist() {
                 try {
-                    localStorage.setItem( 'squall', JSON.stringify( { alerts: state.alerts, fps: state.fps, home: state.home, hours: state.hours, blend: state.blend, floor: state.floor, overlay: state.overlay, scolor: state.scolor, sfloor: state.sfloor, view: state.view, labels: state.labels, last: lastView, opacity: state.opacity, raw: state.raw, start: state.start, theme: state.theme } ) );
+                    localStorage.setItem( 'squall', JSON.stringify( { alerts: state.alerts, fps: state.fps, home: state.home, hours: state.hours, blend: state.blend, floor: state.floor, overlay: state.overlay, scolor: state.scolor, scontrast: state.scontrast, sfloor: state.sfloor, view: state.view, labels: state.labels, last: lastView, opacity: state.opacity, raw: state.raw, start: state.start, theme: state.theme } ) );
                 } catch ( err ) {}
             }
 
@@ -1453,6 +1455,7 @@ mediabunny/dist/modules/src/index.js:
                 playing: true,
                 overlay: query.has( 'r' ) ? query.get( 'r' ) === '1' : saved.overlay === true,
                 scolor: query.has( 'k' ) ? ( query.get( 'k' ) === 'c' ? 'cold' : 'gray' ) : ( saved.scolor === 'cold' ? 'cold' : 'gray' ),
+                scontrast: num( saved.scontrast, 0, 0, 100 ),
                 sfloor: num( saved.sfloor, 0, 0, 100 ),
                 raw: saved.raw === true,
                 start: saved.start === 'home' ? 'home' : 'last',
@@ -1825,7 +1828,7 @@ mediabunny/dist/modules/src/index.js:
                 '#endif',
                 'uniform sampler2D uA,uB,uRamp;',
                 'uniform vec2 uRes,uSize,uOrigin,uStep,uShift;',
-                'uniform float uT,uMin,uSat,uAlpha;',
+                'uniform float uT,uMin,uSat,uAlpha,uGain;',
                 'float cub(sampler2D t,vec2 uv){',
                 '  vec2 q=uv*uSize-.5;vec2 i=floor(q);vec2 f=q-i;',
                 '  vec2 w0=(1.-f)*(1.-f)*(1.-f)/6.;',
@@ -1847,7 +1850,7 @@ mediabunny/dist/modules/src/index.js:
                 '  if(uT>.001){d=mix(d,cub(uB,uv+uShift*(1.-uT)),uT);}',
                 '  if(uSat>.5){',
                 '    float al=smoothstep(.4,1.6,d)*smoothstep(uMin-6.,uMin+6.,d);',
-                '    gl_FragColor=vec4(texture2D(uRamp,vec2((clamp(d,0.,255.)+.5)/256.,.5)).rgb*al,al)*uAlpha;return;',
+                '    gl_FragColor=vec4(texture2D(uRamp,vec2((clamp((d-150.)*uGain+150.,0.,255.)+.5)/256.,.5)).rgb*al,al)*uAlpha;return;',
                 '  }',
                 '  d/=3.;',
                 '  float al=smoothstep(uMin-1.2,uMin+1.2,d);',
@@ -1902,7 +1905,7 @@ mediabunny/dist/modules/src/index.js:
                     const loc = gl.getAttribLocation( prog, 'p' );
                     gl.enableVertexAttribArray( loc );
                     gl.vertexAttribPointer( loc, 2, gl.FLOAT, false, 0, 0 );
-                    [ 'uA', 'uB', 'uRamp', 'uRes', 'uSize', 'uOrigin', 'uStep', 'uShift', 'uT', 'uMin', 'uSat', 'uAlpha' ].forEach( ( n ) => { r.u[ n ] = gl.getUniformLocation( prog, n ); } );
+                    [ 'uA', 'uB', 'uRamp', 'uRes', 'uSize', 'uOrigin', 'uStep', 'uShift', 'uT', 'uMin', 'uSat', 'uAlpha', 'uGain' ].forEach( ( n ) => { r.u[ n ] = gl.getUniformLocation( prog, n ); } );
                     gl.uniform1i( r.u.uA, 0 );
                     gl.uniform1i( r.u.uB, 1 );
                     gl.uniform1i( r.u.uRamp, 2 );
@@ -1969,6 +1972,7 @@ mediabunny/dist/modules/src/index.js:
                         gl.uniform1f( r.u.uMin, it.look.floor );
                         gl.uniform1f( r.u.uSat, it.look.sat );
                         gl.uniform1f( r.u.uAlpha, it.look.alpha || 1 );
+                        gl.uniform1f( r.u.uGain, it.look.gain || 1 );
                         gl.drawArrays( gl.TRIANGLE_STRIP, 0, 4 );
                     } );
                 };
@@ -2353,7 +2357,7 @@ mediabunny/dist/modules/src/index.js:
             }
 
             function lookNow() {
-                return state.view === 'sat' ? { floor: state.sfloor * 1.9, ramp: state.scolor, sat: 1 } : { floor: state.floor, ramp: 'radar', sat: 0 };
+                return state.view === 'sat' ? { floor: state.sfloor * 1.9, gain: 1 + state.scontrast * .03, ramp: state.scolor, sat: 1 } : { floor: state.floor, ramp: 'radar', sat: 0 };
             }
 
             const CREDITS = {
@@ -3838,6 +3842,7 @@ mediabunny/dist/modules/src/index.js:
                 $( 'view' ).appendChild( b );
             } );
             syncLayers();
+            bindRange( 'scontrast', () => state.scontrast, ( v ) => { state.scontrast = v; requestDraw(); }, ( v ) => v === 0 ? 'Normal' : '+' + v + '%' );
             seg( 'satcolor', [ [ 'gray', 'Infrared' ], [ 'cold', 'Cold tops' ] ], state.scolor, ( v ) => {
                 state.scolor = v;
                 persist();
