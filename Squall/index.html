@@ -18,16 +18,16 @@
     <meta property="og:title" content="Squall: US radar loop">
     <meta property="og:description" content="A full-screen US radar loop with a rain forecast for your location. Tune the loop, then export it as an MP4 video.">
     <meta property="og:url" content="https://kevin-freitas-wwt.github.io/experiments/Squall/">
-    <meta property="og:image" content="https://kevin-freitas-wwt.github.io/experiments/Squall/og.png">
-    <meta property="og:image:secure_url" content="https://kevin-freitas-wwt.github.io/experiments/Squall/og.png">
+    <meta property="og:image" content="https://kevin-freitas-wwt.github.io/experiments/Squall/thumb.png">
+    <meta property="og:image:secure_url" content="https://kevin-freitas-wwt.github.io/experiments/Squall/thumb.png">
     <meta property="og:image:type" content="image/png">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
-    <meta property="og:image:alt" content="The Squall icon over a faded radar map">
+    <meta property="og:image:alt" content="A radar loop over Puget Sound and the Cascades with a dBZ color key">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Squall: US radar loop">
     <meta name="twitter:description" content="A full-screen US radar loop with a rain forecast for your location. Tune the loop, then export it as an MP4 video.">
-    <meta name="twitter:image" content="https://kevin-freitas-wwt.github.io/experiments/Squall/og.png">
+    <meta name="twitter:image" content="https://kevin-freitas-wwt.github.io/experiments/Squall/thumb.png">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230a161d'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%2300e3ec' stroke-width='2'/%3E%3Cpath d='M16 16V6' stroke='%2300e3ec' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
     <style>
@@ -145,6 +145,28 @@
 
         #gl-opts {
             display: contents;
+        }
+
+        .sat-ticks {
+            font-size: 11px;
+            position: relative;
+            width: 34px;
+        }
+
+        .sat-ticks span {
+            left: 0;
+            position: absolute;
+        }
+
+        body[data-view="sat"] #home-g.bare,
+        body[data-view="sat"] #key,
+        body[data-view="sat"] .radar-only {
+            display: none !important;
+        }
+
+        body:not([data-view="sat"]) #key-sat,
+        body:not([data-view="sat"]) .sat-only {
+            display: none !important;
         }
 
         #gl-opts[hidden] {
@@ -1128,6 +1150,14 @@
         </span>
     </button>
 
+    <div class="key glass" id="key-sat" aria-label="Color key. Cloud-top temperature, colder is brighter.">
+        <span class="key-title">IR</span>
+        <span class="key-body">
+            <span class="key-ramp" id="sat-ramp"></span>
+            <span class="sat-ticks"><span style="top:0">Cold</span><span style="bottom:0">Warm</span></span>
+        </span>
+    </div>
+
     <button class="fab glass" id="fab" type="button" aria-expanded="false" aria-controls="panel" aria-label="Radar controls">
         <svg class="ico i-sliders"><use href="#i-sliders"/></svg>
         <svg class="ico i-close"><use href="#i-close"/></svg>
@@ -1142,20 +1172,24 @@
             <span class="grip"></span>
             <div>
                 <h1 id="panel-title">Squall</h1>
-                <p>US radar loop</p>
+                <p id="sub">US radar loop</p>
             </div>
             <button class="icon-btn" id="close" type="button" aria-label="Close controls"><svg class="ico"><use href="#i-close"/></svg></button>
         </header>
         <div class="body">
+            <section class="group" aria-label="View">
+                <div class="seg" id="view" role="radiogroup" aria-label="View"></div>
+            </section>
+
             <section class="group" aria-label="My location">
                 <div class="btns">
                     <button class="btn wide" id="zloc" type="button"><svg class="ico"><use href="#i-locate"/></svg>Go to my location</button>
                     <button class="btn" id="home-set" type="button"><svg class="ico"><use href="#i-pin"/></svg>Set home</button>
-                    <button class="btn" id="fc-btn" type="button"><svg class="ico"><use href="#i-drop"/></svg>Rain forecast</button>
+                    <button class="btn radar-only" id="fc-btn" type="button"><svg class="ico"><use href="#i-drop"/></svg>Rain forecast</button>
                 </div>
             </section>
 
-            <section class="group" id="fc" aria-label="Rain forecast" hidden>
+            <section class="group radar-only" id="fc" aria-label="Rain forecast" hidden>
                 <h2 id="fc-title">Rain at your location</h2>
                 <div id="fc-empty" hidden></div>
                 <div id="fc-body" hidden>
@@ -1167,8 +1201,8 @@
             <section class="group" id="home-g" aria-label="Home and alerts">
                 <button class="btn ghost wide" id="home-clear" type="button" hidden>Clear home</button>
                 <div class="row"><span id="l-start">Open on</span><div class="seg" id="start" role="radiogroup" aria-label="Where Squall opens"></div></div>
-                <div class="row"><span id="l-alerts">Alert me to incoming rain</span><button class="switch" id="alerts-sw" type="button" role="switch" aria-checked="false" aria-labelledby="l-alerts"></button></div>
-                <button class="btn ghost wide" id="alerts-test" type="button" hidden>Send a test alert</button>
+                <div class="row radar-only"><span id="l-alerts">Alert me to incoming rain</span><button class="switch" id="alerts-sw" type="button" role="switch" aria-checked="false" aria-labelledby="l-alerts"></button></div>
+                <button class="btn ghost wide radar-only" id="alerts-test" type="button" hidden>Send a test alert</button>
             </section>
 
             <section class="group" aria-label="Loop">
@@ -1180,10 +1214,12 @@
                 <div class="seg" id="hours" role="radiogroup" aria-label="Loop length in hours"></div>
                 <div class="row"><label for="speed">Speed</label><span class="val" id="speed-v"></span></div>
                 <input type="range" id="speed" min="1" max="30" step="1">
-                <div class="row"><label for="opacity">Radar opacity</label><span class="val" id="opacity-v"></span></div>
+                <div class="row"><label for="opacity" id="l-opacity">Radar opacity</label><span class="val" id="opacity-v"></span></div>
                 <input type="range" id="opacity" min="20" max="100" step="5">
                 <div id="gl-opts">
-                    <div class="row"><label for="floor">Hide below</label><span class="val" id="floor-v"></span></div>
+                    <h2 class="sat-only">Satellite colors</h2>
+                    <div class="seg sat-only" id="satcolor" role="radiogroup" aria-label="Satellite colors"></div>
+                    <div class="row"><label for="floor" id="l-floor">Hide below</label><span class="val" id="floor-v"></span></div>
                     <input type="range" id="floor" min="5" max="40" step="1">
                     <div class="row"><span id="l-blend">Blend frames</span><button class="switch" id="blend-sw" type="button" role="switch" aria-checked="true" aria-labelledby="l-blend"></button></div>
                 </div>
@@ -1221,7 +1257,7 @@
                 <div class="result" id="export-result" hidden></div>
             </section>
 
-            <p class="credit">Radar from <a href="https://nowcoast.noaa.gov" target="_blank" rel="noopener">NOAA nowCOAST</a>, a mosaic of the National Weather Service NEXRAD (Next Generation Weather Radar) network. Map by <a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>. Mountains block the radar beam, so some valleys and coasts read low.</p>
+            <p class="credit" id="credit">Radar from <a href="https://nowcoast.noaa.gov" target="_blank" rel="noopener">NOAA nowCOAST</a>, a mosaic of the National Weather Service NEXRAD (Next Generation Weather Radar) network. Map by <a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>. Mountains block the radar beam, so some valleys and coasts read low.</p>
         </div>
     </section>
 
@@ -1295,6 +1331,10 @@ mediabunny/dist/modules/src/index.js:
 
             const WMS = 'https://nowcoast.noaa.gov/geoserver/observations/weather_radar/ows?service=WMS&version=1.3.0';
             const LAYER = 'conus_base_reflectivity_mosaic';
+            const SOURCES = {
+                radar: { layer: LAYER, url: WMS },
+                sat: { layer: 'goes_longwave_imagery', url: 'https://nowcoast.noaa.gov/geoserver/satellite/wms?service=WMS&version=1.3.0' }
+            };
             const SIDE = 1600;
             const KEEP = 8 * 3600000;
             const STORE = 'squall-frames-v1';
@@ -1318,7 +1358,7 @@ mediabunny/dist/modules/src/index.js:
                 const [ w, s, e, n ] = r.b;
                 const box = [ mx( w ), my( s ), mx( e ), my( n ) ];
                 const asp = ( box[ 3 ] - box[ 1 ] ) / ( box[ 2 ] - box[ 0 ] );
-                const side = r.side || SIDE;
+                const side = r.side || ( state.view === 'sat' ? 1040 : SIDE );
                 return { bbox: box.map( Math.round ).join( ',' ), h: asp <= 1 ? Math.round( side * asp ) : side, w: asp <= 1 ? side : Math.round( side / asp ) };
             }
             const DWELL = 1400;
@@ -1355,7 +1395,7 @@ mediabunny/dist/modules/src/index.js:
 
             function persist() {
                 try {
-                    localStorage.setItem( 'squall', JSON.stringify( { alerts: state.alerts, fps: state.fps, home: state.home, hours: state.hours, blend: state.blend, floor: state.floor, labels: state.labels, last: lastView, opacity: state.opacity, raw: state.raw, start: state.start, theme: state.theme } ) );
+                    localStorage.setItem( 'squall', JSON.stringify( { alerts: state.alerts, fps: state.fps, home: state.home, hours: state.hours, blend: state.blend, floor: state.floor, scolor: state.scolor, sfloor: state.sfloor, view: state.view, labels: state.labels, last: lastView, opacity: state.opacity, raw: state.raw, start: state.start, theme: state.theme } ) );
                 } catch ( err ) {}
             }
 
@@ -1393,10 +1433,13 @@ mediabunny/dist/modules/src/index.js:
                 mode: modeParam === 'r' ? 'rev' : modeParam === 'b' ? 'bounce' : 'fwd',
                 opacity: num( param( 'o', 'opacity' ), num( saved.opacity, 75, 20, 100 ), 20, 100 ),
                 playing: true,
+                scolor: saved.scolor === 'cold' ? 'cold' : 'gray',
+                sfloor: num( saved.sfloor, 0, 0, 100 ),
                 raw: saved.raw === true,
                 start: saved.start === 'home' ? 'home' : 'last',
                 theme: THEMES.some( ( t ) => t[ 0 ] === query.get( 't' ) ) ? query.get( 't' ) : ( saved.theme || 'auto' ),
-                vel: { x: 0, y: 0 }
+                vel: { x: 0, y: 0 },
+                view: ( query.get( 'v' ) || saved.view ) === 'sat' ? 'sat' : 'radar'
             };
 
             const fmtClock = new Intl.DateTimeFormat( 'en-US', { hour: 'numeric', hour12: true, minute: '2-digit', timeZone: TZ } );
@@ -1614,8 +1657,13 @@ mediabunny/dist/modules/src/index.js:
                 src.close();
                 const rgba = grabCtx.getImageData( 0, 0, w, h ).data;
                 const data = new Uint8Array( w * h );
+                const sat = state.view === 'sat';
                 for ( let i = 0; i < data.length; i++ ) {
                     const a = rgba[ 4 * i + 3 ];
+                    if ( sat ) {
+                        if ( a >= 128 ) { data[ i ] = Math.max( 1, rgba[ 4 * i ] ); }
+                        continue;
+                    }
                     if ( a < 8 ) { continue; }
                     const v = toDbz( rgba[ 4 * i ], rgba[ 4 * i + 1 ], rgba[ 4 * i + 2 ], 255 );
                     data[ i ] = Math.round( ( a < 200 ? v * a / 200 : v ) * 3 );
@@ -1623,7 +1671,8 @@ mediabunny/dist/modules/src/index.js:
                 return { close: function() { dropGrid( this ); }, data: data, h: h, w: w };
             }
 
-            const frameUrl = ( ts, bx ) => WMS + '&request=GetMap&layers=' + LAYER + '&styles=&format=image/png&transparent=true&crs=EPSG:3857&width=' + bx.w + '&height=' + bx.h + '&bbox=' + bx.bbox + '&time=' + new Date( ts ).toISOString();
+            const src = () => SOURCES[ state.view ];
+            const frameUrl = ( ts, bx ) => src().url + '&request=GetMap&layers=' + src().layer + '&styles=&format=image/png&transparent=true&crs=EPSG:3857&width=' + bx.w + '&height=' + bx.h + '&bbox=' + bx.bbox + '&time=' + new Date( ts ).toISOString();
 
             async function store() {
                 try { return await caches.open( STORE ); } catch ( err ) { return null; }
@@ -1655,18 +1704,20 @@ mediabunny/dist/modules/src/index.js:
                 const live = [];
                 for ( const req of await c.keys() ) {
                     const t = Date.parse( new URL( req.url ).searchParams.get( 'time' ) );
-                    if ( Number.isFinite( t ) && t >= cutoff ) { live.push( [ t, req ] ); } else { c.delete( req ); }
+                    if ( Number.isFinite( t ) && t >= cutoff ) {
+                        if ( new URL( req.url ).searchParams.get( 'layers' ) === src().layer ) { live.push( [ t, req ] ); }
+                    } else { c.delete( req ); }
                 }
                 live.sort( ( a, b ) => b[ 0 ] - a[ 0 ] ).slice( 500 ).forEach( ( o ) => c.delete( o[ 1 ] ) );
                 return live.map( ( o ) => o[ 0 ] );
             }
 
             async function liveTimes() {
-                const res = await fetch( WMS + '&request=GetCapabilities', { mode: 'cors' } );
+                const res = await fetch( src().url + '&request=GetCapabilities', { mode: 'cors' } );
                 if ( !res.ok ) { throw new Error( 'list ' + res.status ); }
                 const xml = new DOMParser().parseFromString( await res.text(), 'text/xml' );
                 const kids = ( el ) => Array.from( el.children );
-                const layer = Array.from( xml.getElementsByTagName( 'Layer' ) ).find( ( l ) => kids( l ).some( ( k ) => k.localName === 'Name' && k.textContent === LAYER ) );
+                const layer = Array.from( xml.getElementsByTagName( 'Layer' ) ).find( ( l ) => kids( l ).some( ( k ) => k.localName === 'Name' && k.textContent === src().layer ) );
                 const dim = layer && kids( layer ).find( ( k ) => k.localName === 'Dimension' );
                 return dim ? dim.textContent.split( ',' ).map( ( v ) => Date.parse( v.trim() ) ).filter( Number.isFinite ) : [];
             }
@@ -1744,7 +1795,7 @@ mediabunny/dist/modules/src/index.js:
                 '#endif',
                 'uniform sampler2D uA,uB,uRamp;',
                 'uniform vec2 uRes,uSize,uOrigin,uStep,uShift;',
-                'uniform float uT,uMin;',
+                'uniform float uT,uMin,uSat;',
                 'float cub(sampler2D t,vec2 uv){',
                 '  vec2 q=uv*uSize-.5;vec2 i=floor(q);vec2 f=q-i;',
                 '  vec2 w0=(1.-f)*(1.-f)*(1.-f)/6.;',
@@ -1757,13 +1808,18 @@ mediabunny/dist/modules/src/index.js:
                 '  float b=texture2D(t,vec2(p1.x,p0.y)).r;',
                 '  float c=texture2D(t,vec2(p0.x,p1.y)).r;',
                 '  float d=texture2D(t,vec2(p1.x,p1.y)).r;',
-                '  return (g0.y*(g0.x*a+g1.x*b)+g1.y*(g0.x*c+g1.x*d))*255./3.;',
+                '  return (g0.y*(g0.x*a+g1.x*b)+g1.y*(g0.x*c+g1.x*d))*255.;',
                 '}',
                 'void main(){',
                 '  vec2 uv=uOrigin+vec2(gl_FragCoord.x,uRes.y-gl_FragCoord.y)*uStep;',
                 '  if(uv.x<0.||uv.y<0.||uv.x>1.||uv.y>1.){gl_FragColor=vec4(0.);return;}',
                 '  float d=cub(uA,uv-uShift*uT);',
                 '  if(uT>.001){d=mix(d,cub(uB,uv+uShift*(1.-uT)),uT);}',
+                '  if(uSat>.5){',
+                '    float al=smoothstep(.4,1.6,d)*smoothstep(uMin-6.,uMin+6.,d);',
+                '    gl_FragColor=vec4(texture2D(uRamp,vec2((clamp(d,0.,255.)+.5)/256.,.5)).rgb*al,al);return;',
+                '  }',
+                '  d/=3.;',
                 '  float al=smoothstep(uMin-1.2,uMin+1.2,d);',
                 '  vec3 col=texture2D(uRamp,vec2((clamp((d-5.)/70.,0.,1.)*255.+.5)/256.,.5)).rgb;',
                 '  gl_FragColor=vec4(col*al,al);',
@@ -1816,15 +1872,22 @@ mediabunny/dist/modules/src/index.js:
                     const loc = gl.getAttribLocation( prog, 'p' );
                     gl.enableVertexAttribArray( loc );
                     gl.vertexAttribPointer( loc, 2, gl.FLOAT, false, 0, 0 );
-                    [ 'uA', 'uB', 'uRamp', 'uRes', 'uSize', 'uOrigin', 'uStep', 'uShift', 'uT', 'uMin' ].forEach( ( n ) => { r.u[ n ] = gl.getUniformLocation( prog, n ); } );
+                    [ 'uA', 'uB', 'uRamp', 'uRes', 'uSize', 'uOrigin', 'uStep', 'uShift', 'uT', 'uMin', 'uSat' ].forEach( ( n ) => { r.u[ n ] = gl.getUniformLocation( prog, n ); } );
                     gl.uniform1i( r.u.uA, 0 );
                     gl.uniform1i( r.u.uB, 1 );
                     gl.uniform1i( r.u.uRamp, 2 );
                     gl.enable( gl.BLEND );
                     gl.blendFunc( gl.ONE, gl.ONE_MINUS_SRC_ALPHA );
-                    const ramp = new Uint8Array( 256 * 4 );
-                    for ( let k = 0; k < 256; k++ ) { ramp.set( [ ...PAL[ clamp( Math.round( 70 * k / 255 ), 0, 70 ) ], 255 ], k * 4 ); }
-                    upload( 2, gl.RGBA, 256, 1, ramp );
+                    const make = ( color ) => {
+                        const ramp = new Uint8Array( 256 * 4 );
+                        for ( let k = 0; k < 256; k++ ) { ramp.set( [ ...color( k ), 255 ], k * 4 ); }
+                        return upload( 2, gl.RGBA, 256, 1, ramp );
+                    };
+                    r.ramps = {
+                        cold: make( ( k ) => satColor( 'cold', k ) ),
+                        gray: make( ( k ) => satColor( 'gray', k ) ),
+                        radar: make( ( k ) => PAL[ clamp( Math.round( 70 * k / 255 ), 0, 70 ) ] )
+                    };
                     r.texs = new WeakMap();
                 }
 
@@ -1843,13 +1906,15 @@ mediabunny/dist/modules/src/index.js:
                     r.texs.delete( grid );
                 };
 
-                r.draw = ( v, list, floor ) => {
+                r.draw = ( v, list, look ) => {
                     if ( r.lost ) { return; }
                     if ( canvas.width !== v.w || canvas.height !== v.h ) {
                         canvas.width = v.w;
                         canvas.height = v.h;
                     }
                     gl.viewport( 0, 0, v.w, v.h );
+                    gl.activeTexture( gl.TEXTURE2 );
+                    gl.bindTexture( gl.TEXTURE_2D, r.ramps[ look.ramp ] );
                     gl.clearColor( 0, 0, 0, 0 );
                     gl.clear( gl.COLOR_BUFFER_BIT );
                     list.forEach( ( it ) => {
@@ -1869,7 +1934,8 @@ mediabunny/dist/modules/src/index.js:
                         gl.uniform2f( r.u.uStep, v.px / bw, v.py / bh );
                         gl.uniform2f( r.u.uShift, it.sx, it.sy );
                         gl.uniform1f( r.u.uT, it.t );
-                        gl.uniform1f( r.u.uMin, floor );
+                        gl.uniform1f( r.u.uMin, look.floor );
+                        gl.uniform1f( r.u.uSat, look.sat );
                         gl.drawArrays( gl.TRIANGLE_STRIP, 0, 4 );
                     } );
                 };
@@ -1914,8 +1980,8 @@ mediabunny/dist/modules/src/index.js:
                         a: a,
                         b: b,
                         box: set.merc,
-                        sx: still ? 0 : state.vel.x * gap / ( set.merc.maxx - set.merc.minx ),
-                        sy: still ? 0 : -state.vel.y * gap / ( set.merc.maxy - set.merc.miny ),
+                        sx: still || state.view !== 'radar' ? 0 : state.vel.x * gap / ( set.merc.maxx - set.merc.minx ),
+                        sy: still || state.view !== 'radar' ? 0 : -state.vel.y * gap / ( set.merc.maxy - set.merc.miny ),
                         t: still ? 0 : t
                     };
                 } ).filter( Boolean );
@@ -1931,7 +1997,7 @@ mediabunny/dist/modules/src/index.js:
                 if ( !glActive() || !map.hasLayer( glLayer ) ) { return undefined; }
                 const [ i, j, t ] = tweenNow();
                 const size = map.getSize();
-                gpu.draw( viewOf( size.x, size.y, glCanvas.width, glCanvas.height ), frames.length ? glItems( i, j, t ) : [], state.floor );
+                gpu.draw( viewOf( size.x, size.y, glCanvas.width, glCanvas.height ), frames.length ? glItems( i, j, t ) : [], lookNow() );
                 return t;
             }
 
@@ -1998,6 +2064,66 @@ mediabunny/dist/modules/src/index.js:
                 return !glBroken;
             }
 
+            const COLD = [ [ 0, [ 0, 0, 0 ] ], [ 140, [ 120, 124, 130 ] ], [ 175, [ 205, 208, 212 ] ], [ 188, [ 30, 64, 190 ] ], [ 198, [ 0, 170, 230 ] ], [ 207, [ 40, 200, 120 ] ], [ 215, [ 250, 220, 40 ] ], [ 221, [ 250, 120, 20 ] ], [ 227, [ 220, 30, 30 ] ], [ 255, [ 255, 220, 250 ] ] ];
+
+            function satColor( kind, k ) {
+                if ( kind === 'gray' ) { return [ k, k, k ]; }
+                let i = 1;
+                while ( i < COLD.length - 1 && COLD[ i ][ 0 ] < k ) { i++; }
+                const [ a, c0 ] = COLD[ i - 1 ];
+                const [ b, c1 ] = COLD[ i ];
+                const f = clamp( ( k - a ) / ( b - a ), 0, 1 );
+                return c0.map( ( v, n ) => Math.round( v + ( c1[ n ] - v ) * f ) );
+            }
+
+            function lookNow() {
+                return state.view === 'sat' ? { floor: state.sfloor * 1.9, ramp: state.scolor, sat: 1 } : { floor: state.floor, ramp: 'radar', sat: 0 };
+            }
+
+            const CREDITS = {
+                radar: $( 'credit' ).innerHTML,
+                sat: 'Satellite imagery from <a href="https://nowcoast.noaa.gov" target="_blank" rel="noopener">NOAA nowCOAST</a>, the GOES-East and GOES-West longwave infrared band (11.2 &micro;m), refreshed every 5 minutes. Infrared shows cloud-top temperature, so it reads the same day and night. Map by <a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>.'
+            };
+
+            function applyView() {
+                const sat = state.view === 'sat';
+                document.body.dataset.view = state.view;
+                $( 'sub' ).textContent = sat ? 'US satellite loop' : 'US radar loop';
+                $( 'l-opacity' ).textContent = sat ? 'Satellite opacity' : 'Radar opacity';
+                $( 'l-raw' ).textContent = sat ? 'Raw satellite images' : 'Raw radar images';
+                $( 'fab' ).setAttribute( 'aria-label', sat ? 'Satellite controls' : 'Radar controls' );
+                $( 'credit' ).innerHTML = CREDITS[ state.view ];
+                const f = $( 'floor' );
+                f.min = sat ? 0 : 5;
+                f.max = sat ? 100 : 40;
+                f.value = sat ? state.sfloor : state.floor;
+                $( 'floor-v' ).textContent = sat ? state.sfloor + '%' : state.floor + ' dBZ';
+                fill( f );
+                const ramp = Array.from( { length: 256 }, ( v, k ) => 'rgb(' + satColor( state.scolor, k ).join( ',' ) + ')' );
+                $( 'sat-ramp' ).style.background = 'linear-gradient(to top, ' + ramp.filter( ( c, k ) => k % 8 === 0 || k === 255 ).join( ', ' ) + ')';
+            }
+
+            function setView( v ) {
+                if ( v === state.view ) { return; }
+                state.view = v;
+                persist();
+                clearSpot();
+                clearTimeout( timer );
+                ready = false;
+                known = [];
+                frames = [];
+                state.index = 0;
+                sets.forEach( ( set ) => {
+                    emptySet( set );
+                    set.layer.remove();
+                } );
+                sets.clear();
+                applyView();
+                syncUrl();
+                $( 'loader' ).hidden = false;
+                loadLoop();
+            }
+
             function applyRenderer() {
                 if ( !state.raw && !ensureGl() ) { state.raw = true; }
                 $( 'render-g' ).hidden = glBroken;
@@ -2028,7 +2154,7 @@ mediabunny/dist/modules/src/index.js:
             }
 
             async function refreshVelocity() {
-                if ( !glActive() || !ready || !frames.length ) { return; }
+                if ( state.view !== 'radar' || !glActive() || !ready || !frames.length ) { return; }
                 const c = map.getCenter();
                 const key = String( frames[ frames.length - 1 ].ts );
                 if ( velAt && key === velKey && map.distance( velAt, c ) < 100000 ) { return; }
@@ -2269,8 +2395,9 @@ mediabunny/dist/modules/src/index.js:
             function showState( kind ) {
                 const empty = kind === 'empty';
                 $( 'loader' ).hidden = true;
-                $( 'state-title' ).textContent = empty ? 'No radar for this time' : 'Radar is unreachable';
-                $( 'state-text' ).textContent = empty ? 'NOAA keeps about 6 hours of radar, plus whatever this device has cached from the last 8. Pick a more recent end time, or return to the latest.' : 'The radar server did not respond. Check your connection, then try again.';
+                const what = state.view === 'sat' ? 'satellite' : 'radar';
+                $( 'state-title' ).textContent = empty ? 'No ' + what + ' for this time' : ( what === 'radar' ? 'Radar' : 'Satellite' ) + ' is unreachable';
+                $( 'state-text' ).textContent = empty ? 'NOAA keeps about 6 hours of ' + what + ', plus whatever this device has cached from the last 8. Pick a more recent end time, or return to the latest.' : 'The ' + what + ' server did not respond. Check your connection, then try again.';
                 $( 'state-btn' ).textContent = empty ? 'Show latest' : 'Try again';
                 $( 'state-btn' ).onclick = () => {
                     if ( empty ) { setLive( true ); } else { $( 'loader' ).hidden = anyShown(); loadLoop(); }
@@ -2371,6 +2498,7 @@ mediabunny/dist/modules/src/index.js:
                 if ( !state.live ) { p.set( 'e', state.end ); }
                 if ( state.theme !== 'auto' ) { p.set( 't', state.theme ); }
                 if ( !state.labels ) { p.set( 'n', '0' ); }
+                if ( state.view === 'sat' ) { p.set( 'v', 'sat' ); }
                 if ( state.mode !== 'fwd' ) { p.set( 'm', state.mode === 'rev' ? 'r' : 'b' ); }
                 return location.href.split( /[?#]/ )[ 0 ] + '?' + p.toString();
             }
@@ -2469,24 +2597,37 @@ mediabunny/dist/modules/src/index.js:
                 c.stroke();
                 c.fillStyle = muted;
                 c.font = font( 600, 11 );
-                c.fillText( 'dBZ', 24, kt + 22 );
-                const band = kh / RAMP.length;
-                RAMP.forEach( ( color, i ) => {
-                    c.fillStyle = color;
-                    c.fillRect( 24, kt + 32 + kh - ( i + 1 ) * band, 10, band + .6 );
-                } );
-                c.fillStyle = fg;
-                c.font = font( 400, 11 );
-                c.textBaseline = 'middle';
-                for ( let v = 10; v <= 70; v += 10 ) {
-                    c.fillText( String( v ), 42, kt + 32 + kh - ( v - 5 ) / RAMP.length * kh );
+                c.fillText( state.view === 'sat' ? 'IR' : 'dBZ', 24, kt + 22 );
+                if ( state.view === 'sat' ) {
+                    for ( let k = 0; k < 256; k++ ) {
+                        c.fillStyle = 'rgb(' + satColor( state.scolor, 255 - k ).join( ',' ) + ')';
+                        c.fillRect( 24, kt + 32 + k / 256 * kh, 10, kh / 256 + .6 );
+                    }
+                    c.fillStyle = fg;
+                    c.font = font( 400, 11 );
+                    c.textBaseline = 'middle';
+                    c.fillText( 'Cold', 42, kt + 38 );
+                    c.fillText( 'Warm', 42, kt + 26 + kh );
+                } else {
+                    const band = kh / RAMP.length;
+                    RAMP.forEach( ( color, i ) => {
+                        c.fillStyle = color;
+                        c.fillRect( 24, kt + 32 + kh - ( i + 1 ) * band, 10, band + .6 );
+                    } );
+                    c.fillStyle = fg;
+                    c.font = font( 400, 11 );
+                    c.textBaseline = 'middle';
+                    for ( let v = 10; v <= 70; v += 10 ) {
+                        c.fillText( String( v ), 42, kt + 32 + kh - ( v - 5 ) / RAMP.length * kh );
+                    }
+
                 }
 
                 c.textAlign = 'right';
                 c.textBaseline = 'alphabetic';
                 c.fillStyle = muted;
                 c.font = font( 400, 10 );
-                c.fillText( 'Radar: NOAA nowCOAST (NEXRAD). Tiles: Esri, HERE, Garmin, USGS.', w - 12, h - 8 );
+                c.fillText( state.view === 'sat' ? 'Satellite: NOAA nowCOAST (GOES). Tiles: Esri, HERE, Garmin, USGS.' : 'Radar: NOAA nowCOAST (NEXRAD). Tiles: Esri, HERE, Garmin, USGS.', w - 12, h - 8 );
                 c.textAlign = 'left';
             }
 
@@ -2552,7 +2693,7 @@ mediabunny/dist/modules/src/index.js:
                     g.clearRect( 0, 0, cw, ch );
                     g.setTransform( kx, 0, 0, ky, 0, 0 );
                     if ( xr ) {
-                        xr.draw( xv, glItems( i, i, 0 ), state.floor );
+                        xr.draw( xv, glItems( i, i, 0 ), lookNow() );
                         g.setTransform( 1, 0, 0, 1, 0, 0 );
                         g.drawImage( xr.canvas, 0, 0 );
                         g.setTransform( kx, 0, 0, ky, 0, 0 );
@@ -3133,7 +3274,7 @@ mediabunny/dist/modules/src/index.js:
             }
 
             async function refreshForecast() {
-                if ( !fcPoint || !known.length ) { return; }
+                if ( state.view !== 'radar' || !fcPoint || !known.length ) { return; }
                 const token = ++fcToken;
                 $( 'fc-empty' ).hidden = true;
                 $( 'fc-body' ).hidden = false;
@@ -3185,7 +3326,7 @@ mediabunny/dist/modules/src/index.js:
             const homeLL = () => L.latLng( state.home.lat, state.home.lng );
 
             async function checkAlerts() {
-                if ( !state.alerts || !state.home || !known.length || Notification.permission !== 'granted' ) { return; }
+                if ( state.view !== 'radar' || !state.alerts || !state.home || !known.length || Notification.permission !== 'granted' ) { return; }
                 let r;
                 try { r = await nowcast( homeLL() ); } catch ( err ) { return; }
                 const hit = incoming( r );
@@ -3207,6 +3348,7 @@ mediabunny/dist/modules/src/index.js:
                 $( 'home-clear' ).hidden = !state.home;
                 $( 'start' ).closest( '.row' ).hidden = !state.home;
                 $( 'alerts-test' ).hidden = !state.alerts;
+                $( 'home-g' ).classList.toggle( 'bare', !state.home );
                 syncAlertsSw();
             }
 
@@ -3325,7 +3467,21 @@ mediabunny/dist/modules/src/index.js:
 
             bindRange( 'speed', () => state.fps, ( v ) => { state.fps = v; schedule(); }, ( v ) => v + ' frames per second' );
             bindRange( 'opacity', () => state.opacity, ( v ) => { state.opacity = v; setRadarOpacity( v / 100 ); }, ( v ) => v + '%' );
-            bindRange( 'floor', () => state.floor, ( v ) => { state.floor = v; requestDraw(); }, ( v ) => v + ' dBZ' );
+            $( 'floor' ).addEventListener( 'input', ( e ) => {
+                const v = +e.target.value;
+                if ( state.view === 'sat' ) { state.sfloor = v; } else { state.floor = v; }
+                $( 'floor-v' ).textContent = state.view === 'sat' ? v + '%' : v + ' dBZ';
+                fill( e.target );
+                requestDraw();
+                persist();
+            } );
+            seg( 'view', [ [ 'radar', 'Radar' ], [ 'sat', 'Satellite' ] ], state.view, setView );
+            seg( 'satcolor', [ [ 'gray', 'Infrared' ], [ 'cold', 'Cold tops' ] ], state.scolor, ( v ) => {
+                state.scolor = v;
+                persist();
+                applyView();
+                requestDraw();
+            } );
             bindSwitch( 'blend-sw', () => state.blend, ( on ) => { state.blend = on; schedule(); requestDraw(); persist(); } );
             bindSwitch( 'raw-sw', () => state.raw, ( on ) => { setRaw( on ); } );
 
@@ -3397,6 +3553,7 @@ mediabunny/dist/modules/src/index.js:
             map.on( 'moveend', moved );
             if ( window.visualViewport ) { visualViewport.addEventListener( 'resize', () => map.invalidateSize( { pan: false } ) ); }
             addEventListener( 'orientationchange', () => setTimeout( () => map.invalidateSize( { pan: false } ), 250 ) );
+            map.doubleClickZoom.disable();
             let tapTimer = 0;
             let lastTap = null;
             map.on( 'click', ( e ) => {
@@ -3404,8 +3561,12 @@ mediabunny/dist/modules/src/index.js:
                 const now = Date.now();
                 const twin = lastTap && now - lastTap.t < 500 && lastTap.pt.distanceTo( e.containerPoint ) < 40;
                 lastTap = { pt: e.containerPoint, t: now };
-                if ( twin ) { lastTap = null; return; }
-                tapTimer = setTimeout( () => pickSpot( e.latlng ), 420 );
+                if ( twin ) {
+                    lastTap = null;
+                    map.setZoomAround( e.containerPoint, Math.min( map.getMaxZoom(), map.getZoom() + 1 ) );
+                    return;
+                }
+                tapTimer = setTimeout( () => { if ( state.view === 'radar' ) { pickSpot( e.latlng ); } }, 420 );
             } );
             map.on( 'dblclick zoomstart', () => clearTimeout( tapTimer ) );
             map.on( 'contextmenu', ( e ) => {
@@ -3453,6 +3614,7 @@ mediabunny/dist/modules/src/index.js:
             if ( state.alerts && 'Notification' in window && Notification.permission === 'granted' ) {
                 ensureWorker();
             }
+            applyView();
             applyRenderer();
             loadLoop();
         } )();
