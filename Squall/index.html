@@ -1941,12 +1941,14 @@ mediabunny/dist/modules/src/index.js:
                         const x0 = ( v.ox - it.box.minx ) / bw;
                         const y0 = ( it.box.maxy - v.oy ) / bh;
                         if ( x0 + v.w * v.px / bw < 0 || x0 > 1 || y0 + v.h * v.py / bh < 0 || y0 > 1 ) { return; }
+                        const ta = r.tex( it.a );
+                        const tb = it.b === it.a ? ta : r.tex( it.b );
                         gl.activeTexture( gl.TEXTURE2 );
                         gl.bindTexture( gl.TEXTURE_2D, r.ramps[ it.look.ramp ] );
                         gl.activeTexture( gl.TEXTURE0 );
-                        gl.bindTexture( gl.TEXTURE_2D, r.tex( it.a ) );
+                        gl.bindTexture( gl.TEXTURE_2D, ta );
                         gl.activeTexture( gl.TEXTURE1 );
-                        gl.bindTexture( gl.TEXTURE_2D, it.b === it.a ? r.tex( it.a ) : r.tex( it.b ) );
+                        gl.bindTexture( gl.TEXTURE_2D, tb );
                         gl.activeTexture( gl.TEXTURE0 );
                         gl.uniform2f( r.u.uRes, v.w, v.h );
                         gl.uniform2f( r.u.uSize, it.a.w, it.a.h );
@@ -2936,13 +2938,21 @@ mediabunny/dist/modules/src/index.js:
                 const all = Array.from( { length: n }, ( v, i ) => i );
                 let order = state.mode === 'rev' ? all.slice().reverse() : all.slice();
                 if ( state.mode === 'bounce' ) { order = order.concat( all.slice( 1, -1 ).reverse() ); }
-                return order.map( ( i, k ) => ( {
-                    i: i,
-                    ms: ( state.mode === 'bounce' ? i === n - 1 || k === 0 : k === order.length - 1 ) ? DWELL : 1000 / state.fps
-                } ) );
+                const blend = glActive() && state.blend;
+                return order.map( ( i, k ) => {
+                    const dwell = state.mode === 'bounce' ? i === n - 1 || k === 0 : k === order.length - 1;
+                    const j = dwell || k + 1 >= order.length ? i : order[ k + 1 ];
+                    const gap = Math.abs( frames[ j ].ts - frames[ i ].ts );
+                    return {
+                        i: i,
+                        j: blend ? j : i,
+                        ms: dwell ? DWELL : 1000 / state.fps * ( blend ? clamp( gap / 240000, .5, 2 ) : 1 )
+                    };
+                } );
             }
 
             const MP4 = window.MP4;
+            const VIDEO_FPS = 60;
             let exportAbort = false;
             let resultUrl = '';
 
@@ -2976,7 +2986,7 @@ mediabunny/dist/modules/src/index.js:
                 group.height = ch;
                 const g = group.getContext( '2d' );
 
-                function draw( i ) {
+                function draw( i, j, t ) {
                     const f = frames[ i ];
                     c.setTransform( 1, 0, 0, 1, 0, 0 );
                     c.fillStyle = cssVar( '--bg' );
@@ -2986,7 +2996,7 @@ mediabunny/dist/modules/src/index.js:
                     g.clearRect( 0, 0, cw, ch );
                     g.setTransform( kx, 0, 0, ky, 0, 0 );
                     if ( xr ) {
-                        xr.draw( xv, glItems( i, i, 0 ) );
+                        xr.draw( xv, glItems( i, j, t ) );
                         g.setTransform( 1, 0, 0, 1, 0, 0 );
                         g.drawImage( xr.canvas, 0, 0 );
                         g.setTransform( kx, 0, 0, ky, 0, 0 );
@@ -3050,15 +3060,21 @@ mediabunny/dist/modules/src/index.js:
                         title: 'Squall radar loop'
                     } );
                     const source = new MP4.CanvasSource( cv, { bitrate: bitrate, codec: 'avc', keyFrameInterval: 2 } );
-                    output.addVideoTrack( source, { frameRate: state.fps } );
+                    output.addVideoTrack( source, { frameRate: VIDEO_FPS } );
                     await output.start();
-                    let t = 0;
+                    const total = seq.reduce( ( sum, e ) => sum + Math.max( 1, Math.round( e.ms * VIDEO_FPS / 1000 ) ), 0 );
+                    let made = 0;
                     for ( let n = 0; n < seq.length && !exportAbort; n++ ) {
-                        draw( seq[ n ].i );
-                        await source.add( t, seq[ n ].ms / 1000 );
-                        t += seq[ n ].ms / 1000;
+                        const e = seq[ n ];
+                        const count = Math.max( 1, Math.round( e.ms * VIDEO_FPS / 1000 ) );
+                        const moving = e.j !== e.i;
+                        for ( let k = 0; k < ( moving ? count : 1 ); k++ ) {
+                            draw( e.i, e.j, moving ? k / count : 0 );
+                            await source.add( ( made + k ) / VIDEO_FPS, ( moving ? 1 : count ) / VIDEO_FPS );
+                        }
+                        made += count;
                         text.textContent = 'Encoding ' + ( n + 1 ) + ' of ' + seq.length;
-                        meter.style.transform = 'scaleX(' + ( ( n + 1 ) / seq.length ) + ')';
+                        meter.style.transform = 'scaleX(' + ( made / total ) + ')';
                     }
 
                     if ( exportAbort ) {
