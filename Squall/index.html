@@ -1828,7 +1828,7 @@ mediabunny/dist/modules/src/index.js:
                 '#endif',
                 'uniform sampler2D uA,uB,uRamp;',
                 'uniform vec2 uRes,uSize,uOrigin,uStep,uShift;',
-                'uniform float uT,uMin,uSat,uAlpha,uGain;',
+                'uniform float uT,uMin,uSat,uAlpha,uGain,uBlur;',
                 'float cub(sampler2D t,vec2 uv){',
                 '  vec2 q=uv*uSize-.5;vec2 i=floor(q);vec2 f=q-i;',
                 '  vec2 w0=(1.-f)*(1.-f)*(1.-f)/6.;',
@@ -1843,11 +1843,17 @@ mediabunny/dist/modules/src/index.js:
                 '  float d=texture2D(t,vec2(p1.x,p1.y)).r;',
                 '  return (g0.y*(g0.x*a+g1.x*b)+g1.y*(g0.x*c+g1.x*d))*255.;',
                 '}',
+                'float smp(sampler2D t,vec2 uv){',
+                '  float s=cub(t,uv);',
+                '  if(uBlur<.01){return s;}',
+                '  vec2 o=uBlur/uSize;',
+                '  return (s*2.+cub(t,uv+o)+cub(t,uv-o)+cub(t,uv+vec2(o.x,-o.y))+cub(t,uv+vec2(-o.x,o.y)))/6.;',
+                '}',
                 'void main(){',
                 '  vec2 uv=uOrigin+vec2(gl_FragCoord.x,uRes.y-gl_FragCoord.y)*uStep;',
                 '  if(uv.x<0.||uv.y<0.||uv.x>1.||uv.y>1.){gl_FragColor=vec4(0.);return;}',
-                '  float d=cub(uA,uv-uShift*uT);',
-                '  if(uT>.001){d=mix(d,cub(uB,uv+uShift*(1.-uT)),uT);}',
+                '  float d=smp(uA,uv-uShift*uT);',
+                '  if(uT>.001){d=mix(d,smp(uB,uv+uShift*(1.-uT)),uT);}',
                 '  if(uSat>.5){',
                 '    float al=smoothstep(.4,1.6,d)*smoothstep(uMin-6.,uMin+6.,d);',
                 '    gl_FragColor=vec4(texture2D(uRamp,vec2((clamp((d-150.)*uGain+150.,0.,255.)+.5)/256.,.5)).rgb*al,al)*uAlpha;return;',
@@ -1905,7 +1911,7 @@ mediabunny/dist/modules/src/index.js:
                     const loc = gl.getAttribLocation( prog, 'p' );
                     gl.enableVertexAttribArray( loc );
                     gl.vertexAttribPointer( loc, 2, gl.FLOAT, false, 0, 0 );
-                    [ 'uA', 'uB', 'uRamp', 'uRes', 'uSize', 'uOrigin', 'uStep', 'uShift', 'uT', 'uMin', 'uSat', 'uAlpha', 'uGain' ].forEach( ( n ) => { r.u[ n ] = gl.getUniformLocation( prog, n ); } );
+                    [ 'uA', 'uB', 'uRamp', 'uRes', 'uSize', 'uOrigin', 'uStep', 'uShift', 'uT', 'uMin', 'uSat', 'uAlpha', 'uGain', 'uBlur' ].forEach( ( n ) => { r.u[ n ] = gl.getUniformLocation( prog, n ); } );
                     gl.uniform1i( r.u.uA, 0 );
                     gl.uniform1i( r.u.uB, 1 );
                     gl.uniform1i( r.u.uRamp, 2 );
@@ -1973,6 +1979,7 @@ mediabunny/dist/modules/src/index.js:
                         gl.uniform1f( r.u.uSat, it.look.sat );
                         gl.uniform1f( r.u.uAlpha, it.look.alpha || 1 );
                         gl.uniform1f( r.u.uGain, it.look.gain || 1 );
+                        gl.uniform1f( r.u.uBlur, it.look.sat ? Math.min( 1, Math.max( 0, ( bw / it.a.w / v.px - 1.2 ) * .5 ) ) : 0 );
                         gl.drawArrays( gl.TRIANGLE_STRIP, 0, 4 );
                     } );
                 };
