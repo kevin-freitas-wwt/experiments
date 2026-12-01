@@ -1188,7 +1188,7 @@
         </header>
         <div class="body">
             <section class="group" aria-label="View">
-                <div class="seg" id="view" role="radiogroup" aria-label="View"></div>
+                <div class="seg" id="view" role="group" aria-label="Layers"></div>
             </section>
 
             <section class="group" aria-label="My location">
@@ -1229,7 +1229,6 @@
                 <div id="gl-opts">
                     <h2 class="sat-only">Satellite colors</h2>
                     <div class="seg sat-only" id="satcolor" role="radiogroup" aria-label="Satellite colors"></div>
-                    <div class="row sat-only"><span id="l-ov">Radar overlay</span><button class="switch" id="ov-sw" type="button" role="switch" aria-checked="false" aria-labelledby="l-ov"></button></div>
                     <div class="row"><label for="floor" id="l-floor">Hide below</label><span class="val" id="floor-v"></span></div>
                     <input type="range" id="floor" min="5" max="40" step="1">
                     <div class="row"><span id="l-blend">Blend frames</span><button class="switch" id="blend-sw" type="button" role="switch" aria-checked="true" aria-labelledby="l-blend"></button></div>
@@ -1361,6 +1360,10 @@ mediabunny/dist/modules/src/index.js:
                 { b: [ -83, 36, -67, 47.5 ], id: 'ne', name: 'Northeast' },
                 { b: [ -130, 24, -66, 50 ], id: 'us', name: 'Lower 48', side: 2200 }
             ];
+            const FAR = [
+                { b: [ -164, 15, -151, 26 ], id: 'hi', layer: 'hawaii_base_reflectivity_mosaic', name: 'Hawaii', side: 1100 },
+                { b: [ -176, 50, -126, 72 ], id: 'ak', layer: 'alaska_base_reflectivity_mosaic', name: 'Alaska', side: 2000 }
+            ];
             const WIDE = { b: [ -179.5, 10.9, -50.8, 50.5 ], id: 'wide', name: 'GOES coverage', side: 3000 };
             const EARTH = 6378137;
             const mx = ( lng ) => EARTH * lng * Math.PI / 180;
@@ -1371,7 +1374,7 @@ mediabunny/dist/modules/src/index.js:
                 const box = [ mx( w ), my( s ), mx( e ), my( n ) ];
                 const asp = ( box[ 3 ] - box[ 1 ] ) / ( box[ 2 ] - box[ 0 ] );
                 const side = r.side || ( ( kind || state.view ) === 'sat' ? 1040 : SIDE );
-                return { bbox: box.map( Math.round ).join( ',' ), h: asp <= 1 ? Math.round( side * asp ) : side, w: asp <= 1 ? side : Math.round( side / asp ) };
+                return { bbox: box.map( Math.round ).join( ',' ), layer: r.layer, h: asp <= 1 ? Math.round( side * asp ) : side, w: asp <= 1 ? side : Math.round( side / asp ) };
             }
             const DWELL = 1400;
             const HOURS = [ 1, 2, 3, 4, 6, 8 ];
@@ -1458,6 +1461,8 @@ mediabunny/dist/modules/src/index.js:
                 view: ( query.get( 'v' ) || saved.view ) === 'sat' ? 'sat' : 'radar'
             };
 
+            if ( state.view !== 'sat' || state.raw ) { state.overlay = false; }
+
             const fmtClock = new Intl.DateTimeFormat( 'en-US', { hour: 'numeric', hour12: true, minute: '2-digit', timeZone: TZ } );
             const fmtDay = new Intl.DateTimeFormat( 'en-US', { day: 'numeric', month: 'short', timeZone: TZ, timeZoneName: 'short', weekday: 'short' } );
             const fmtInput = new Intl.DateTimeFormat( 'en-CA', { day: '2-digit', hour: '2-digit', hourCycle: 'h23', minute: '2-digit', month: '2-digit', timeZone: TZ, year: 'numeric' } );
@@ -1498,7 +1503,7 @@ mediabunny/dist/modules/src/index.js:
 
             const boundsOf = ( r ) => L.latLngBounds( [ r.b[ 1 ], r.b[ 0 ] ], [ r.b[ 3 ], r.b[ 2 ] ] );
             const areaOf = ( r ) => ( r.b[ 2 ] - r.b[ 0 ] ) * ( r.b[ 3 ] - r.b[ 1 ] );
-            const WORLD = REGIONS.reduce( ( acc, r ) => acc.extend( boundsOf( r ) ), L.latLngBounds( boundsOf( REGIONS[ 0 ] ).getSouthWest(), boundsOf( REGIONS[ 0 ] ).getNorthEast() ) );
+            const WORLD = REGIONS.concat( FAR ).reduce( ( acc, r ) => acc.extend( boundsOf( r ) ), L.latLngBounds( boundsOf( REGIONS[ 0 ] ).getSouthWest(), boundsOf( REGIONS[ 0 ] ).getNorthEast() ) );
             const HOME = REGIONS[ 0 ];
             const WORLD_SAT = WORLD.extend( boundsOf( WIDE ) );
             const worldNow = () => state.view === 'sat' ? WORLD_SAT : WORLD;
@@ -1690,7 +1695,7 @@ mediabunny/dist/modules/src/index.js:
             }
 
             const src = () => SOURCES[ state.view ];
-            const frameUrl = ( ts, bx, kind ) => SOURCES[ kind || state.view ].url + '&request=GetMap&layers=' + SOURCES[ kind || state.view ].layer + '&styles=&format=image/png&transparent=true&crs=EPSG:3857&width=' + bx.w + '&height=' + bx.h + '&bbox=' + bx.bbox + '&time=' + new Date( ts ).toISOString();
+            const frameUrl = ( ts, bx, kind ) => SOURCES[ kind || state.view ].url + '&request=GetMap&layers=' + ( bx.layer || SOURCES[ kind || state.view ].layer ) + '&styles=&format=image/png&transparent=true&crs=EPSG:3857&width=' + bx.w + '&height=' + bx.h + '&bbox=' + bx.bbox + '&time=' + new Date( ts ).toISOString();
 
             async function store() {
                 try { return await caches.open( STORE ); } catch ( err ) { return null; }
@@ -1755,10 +1760,15 @@ mediabunny/dist/modules/src/index.js:
                 return known.filter( ( t ) => t <= end && t > end - state.hours * 3600000 );
             }
 
-            function wantedRegions() {
+            function wantedRegions( kind ) {
+                const k = kind || state.view;
                 const view = map.getBounds().pad( .1 );
                 const list = REGIONS.filter( ( r ) => view.intersects( boundsOf( r ) ) );
-                if ( state.view === 'sat' && !boundsOf( REGIONS[ REGIONS.length - 1 ] ).contains( view ) ) { list.unshift( WIDE ); }
+                if ( k === 'radar' ) {
+                    FAR.forEach( ( r ) => { if ( view.intersects( boundsOf( r ) ) ) { list.push( r ); } } );
+                    if ( !list.length ) { list.push( REGIONS[ REGIONS.length - 1 ] ); }
+                }
+                if ( k === 'sat' && !boundsOf( REGIONS[ REGIONS.length - 1 ] ).contains( view ) ) { list.unshift( WIDE ); }
                 return list;
             }
 
@@ -2068,7 +2078,7 @@ mediabunny/dist/modules/src/index.js:
                 } catch ( err ) {}
                 if ( token !== ov.token || !times.length ) { return; }
                 ov.times = times;
-                const want = wantedRegions().filter( ( r ) => r !== WIDE );
+                const want = wantedRegions( 'radar' );
                 ov.sets.forEach( ( set, id ) => {
                     if ( !want.some( ( r ) => r.id === id ) ) {
                         emptySet( set );
@@ -2354,12 +2364,12 @@ mediabunny/dist/modules/src/index.js:
             function applyView() {
                 const sat = state.view === 'sat';
                 document.body.dataset.view = state.view;
-                $( 'sub' ).textContent = sat ? 'US satellite loop' : 'US radar loop';
+                $( 'sub' ).textContent = sat ? ( state.overlay ? 'US radar and satellite loop' : 'US satellite loop' ) : 'US radar loop';
                 $( 'l-opacity' ).textContent = sat ? 'Satellite opacity' : 'Radar opacity';
                 $( 'l-raw' ).textContent = sat ? 'Raw satellite images' : 'Raw radar images';
                 $( 'fab' ).setAttribute( 'aria-label', sat ? 'Satellite controls' : 'Radar controls' );
                 $( 'credit' ).innerHTML = CREDITS[ state.view ];
-                $( 'ov-sw' ).setAttribute( 'aria-checked', String( state.overlay ) );
+                syncLayers();
                 if ( overlayOn() ) { document.body.dataset.overlay = 'on'; } else { delete document.body.dataset.overlay; }
                 map.setMaxBounds( worldNow().pad( .12 ) );
                 map.setMinZoom( fitMin() );
@@ -2371,6 +2381,35 @@ mediabunny/dist/modules/src/index.js:
                 fill( f );
                 const ramp = Array.from( { length: 256 }, ( v, k ) => 'rgb(' + satColor( state.scolor, k ).join( ',' ) + ')' );
                 $( 'sat-ramp' ).style.background = 'linear-gradient(to top, ' + ramp.filter( ( c, k ) => k % 8 === 0 || k === 255 ).join( ', ' ) + ')';
+            }
+
+            function syncLayers() {
+                $( 'view' ).querySelectorAll( 'button' ).forEach( ( b ) => {
+                    b.setAttribute( 'aria-checked', String( b.dataset.value === 'sat' ? state.view === 'sat' : state.view === 'radar' || state.overlay ) );
+                } );
+            }
+
+            function toggleLayer( kind ) {
+                const sat = state.view === 'sat';
+                if ( kind === 'radar' && !sat ) { return; }
+                if ( kind === 'sat' && sat && !state.overlay ) { return; }
+                if ( ( kind === 'radar' || !sat ) && !state.overlay && ( state.raw || glBroken ) ) {
+                    toast( 'Radar over satellite needs GPU drawing. Turn off raw images first.' );
+                    return;
+                }
+                if ( kind === 'radar' ) {
+                    state.overlay = !state.overlay;
+                    persist();
+                    syncUrl();
+                    applyView();
+                    if ( state.overlay ) { loadOverlay(); } else {
+                        clearOverlay();
+                        requestDraw();
+                    }
+                    return;
+                }
+                state.overlay = !sat;
+                setView( sat ? 'radar' : 'sat' );
             }
 
             function setView( v ) {
@@ -2419,6 +2458,7 @@ mediabunny/dist/modules/src/index.js:
                     return;
                 }
                 state.raw = on;
+                if ( on && state.overlay ) { state.overlay = false; clearOverlay(); }
                 persist();
                 sets.forEach( ( set ) => {
                     emptySet( set );
@@ -3307,13 +3347,17 @@ mediabunny/dist/modules/src/index.js:
                 clearTimeout( regionTimer );
                 regionTimer = setTimeout( () => {
                     if ( exporting || !loadToken ) { return; }
-                    const want = wantedRegions().map( ( r ) => r.id ).sort().join();
-                    const have = Array.from( sets.keys() ).sort().join();
-                    if ( want !== have ) { loadLoop( true ); }
+                    const ids = ( list ) => list.map( ( r ) => r.id ).sort().join();
+                    if ( ids( wantedRegions() ) !== Array.from( sets.keys() ).sort().join() ) {
+                        loadLoop( true );
+                    } else if ( overlayOn() && ids( wantedRegions( 'radar' ) ) !== Array.from( ov.sets.keys() ).sort().join() ) {
+                        loadOverlay();
+                    }
                 }, 450 );
             }
 
-            const covered = ( ll ) => boundsOf( REGIONS[ REGIONS.length - 1 ] ).contains( ll ) || REGIONS.some( ( r ) => boundsOf( r ).contains( ll ) );
+            const covered = ( ll ) => boundsOf( REGIONS[ REGIONS.length - 1 ] ).contains( ll ) || REGIONS.concat( FAR ).some( ( r ) => boundsOf( r ).contains( ll ) );
+            const layerAt = ( ll ) => ( FAR.find( ( r ) => boundsOf( r ).contains( ll ) ) || { layer: LAYER } ).layer;
 
             function setSpot( ll, label ) {
                 fcPoint = ll;
@@ -3337,7 +3381,7 @@ mediabunny/dist/modules/src/index.js:
 
             function pickSpot( ll ) {
                 if ( !covered( ll ) ) {
-                    toast( 'That spot is outside US radar coverage' );
+                    toast( 'Rain forecasts cover the US only' );
                     return;
                 }
                 showHere( ll, 0 );
@@ -3355,7 +3399,7 @@ mediabunny/dist/modules/src/index.js:
                     btn.removeAttribute( 'aria-busy' );
                     const ll = L.latLng( pos.coords.latitude, pos.coords.longitude );
                     if ( !covered( ll ) ) {
-                        toast( 'You are outside US radar coverage' );
+                        toast( 'Rain forecasts cover the US only' );
                         return;
                     }
                     showHere( ll, pos.coords.accuracy );
@@ -3411,7 +3455,7 @@ mediabunny/dist/modules/src/index.js:
                 const y = my( ll.lat );
                 const half = WIN * CELL * 500 / Math.cos( ll.lat * Math.PI / 180 );
                 const bb = [ x - half, y - half, x + half, y + half ].map( Math.round ).join( ',' );
-                return WMS + '&request=GetMap&layers=' + LAYER + '&styles=&format=image/png&transparent=true&crs=EPSG:3857&width=' + WIN + '&height=' + WIN + '&bbox=' + bb + '&time=' + new Date( ts ).toISOString();
+                return WMS + '&request=GetMap&layers=' + layerAt( ll ) + '&styles=&format=image/png&transparent=true&crs=EPSG:3857&width=' + WIN + '&height=' + WIN + '&bbox=' + bb + '&time=' + new Date( ts ).toISOString();
             }
 
             async function windowGrid( ts, ll ) {
@@ -3750,7 +3794,7 @@ mediabunny/dist/modules/src/index.js:
                 if ( !navigator.geolocation ) { toast( 'Location is not available in this browser' ); return; }
                 navigator.geolocation.getCurrentPosition( ( pos ) => {
                     const ll = L.latLng( pos.coords.latitude, pos.coords.longitude );
-                    if ( !covered( ll ) ) { toast( 'You are outside US radar coverage' ); return; }
+                    if ( !covered( ll ) ) { toast( 'Rain forecasts cover the US only' ); return; }
                     setHome( ll );
                 }, () => toast( 'Could not find your location' ), { maximumAge: 60000, timeout: 10000 } );
             } );
@@ -3784,17 +3828,16 @@ mediabunny/dist/modules/src/index.js:
                 requestDraw();
                 persist();
             } );
-            seg( 'view', [ [ 'radar', 'Radar' ], [ 'sat', 'Satellite' ] ], state.view, setView );
-            bindSwitch( 'ov-sw', () => state.overlay, ( on ) => {
-                state.overlay = on;
-                persist();
-                syncUrl();
-                applyView();
-                if ( on ) { loadOverlay(); } else {
-                    clearOverlay();
-                    requestDraw();
-                }
+            [ [ 'radar', 'Radar' ], [ 'sat', 'Satellite' ] ].forEach( ( [ value, label ] ) => {
+                const b = document.createElement( 'button' );
+                b.type = 'button';
+                b.setAttribute( 'role', 'checkbox' );
+                b.dataset.value = value;
+                b.textContent = label;
+                b.addEventListener( 'click', () => toggleLayer( value ) );
+                $( 'view' ).appendChild( b );
             } );
+            syncLayers();
             seg( 'satcolor', [ [ 'gray', 'Infrared' ], [ 'cold', 'Cold tops' ] ], state.scolor, ( v ) => {
                 state.scolor = v;
                 persist();
