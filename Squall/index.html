@@ -83,6 +83,15 @@
             overscroll-behavior: none;
         }
 
+        html[data-fit],
+        html[data-fit] body {
+            height: var(--app-h);
+        }
+
+        html[data-fit] body {
+            transform: translateZ( 0 );
+        }
+
         body {
             -webkit-font-smoothing: antialiased;
             -webkit-tap-highlight-color: transparent;
@@ -3845,8 +3854,34 @@ mediabunny/dist/modules/src/index.js:
             } );
             map.on( 'moveend', autoRegion );
             map.on( 'moveend', moved );
-            if ( window.visualViewport ) { visualViewport.addEventListener( 'resize', () => map.invalidateSize( { pan: false } ) ); }
-            addEventListener( 'orientationchange', () => setTimeout( () => map.invalidateSize( { pan: false } ), 250 ) );
+            const root = document.documentElement;
+            let fitted = { h: 0, key: '' };
+            function fit() {
+                if ( standalone ) {
+                    const vv = window.visualViewport;
+                    const key = innerWidth > innerHeight ? 'l' : 'p';
+                    const long = Math.max( screen.width, screen.height );
+                    const short = Math.min( screen.width, screen.height );
+                    const full = key === 'p' ? ( innerWidth === short ? long : 0 ) : ( innerWidth === long ? short : 0 );
+                    if ( key !== fitted.key ) { fitted = { h: 0, key }; }
+                    fitted.h = Math.max( fitted.h, innerHeight, root.clientHeight, vv ? vv.height + vv.offsetTop : 0, full );
+                    root.style.setProperty( '--app-h', fitted.h + 'px' );
+                    root.dataset.fit = '';
+                }
+                map.invalidateSize( { pan: false } );
+            }
+            function settle() {
+                fit();
+                let n = 0;
+                const poll = setInterval( () => { fit(); if ( ++n >= 30 ) { clearInterval( poll ); } }, 100 );
+            }
+            if ( window.ResizeObserver ) { new ResizeObserver( () => map.invalidateSize( { pan: false } ) ).observe( map.getContainer() ); }
+            if ( window.visualViewport ) { visualViewport.addEventListener( 'resize', fit ); }
+            addEventListener( 'resize', fit );
+            addEventListener( 'orientationchange', settle );
+            addEventListener( 'pageshow', settle );
+            document.addEventListener( 'visibilitychange', () => { if ( !document.hidden ) { settle(); } } );
+            settle();
             map.doubleClickZoom.disable();
             let tapTimer = 0;
             let lastTap = null;
