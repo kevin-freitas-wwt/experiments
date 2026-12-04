@@ -834,6 +834,113 @@
             width: 14px;
         }
 
+        .wx {
+            border-bottom: 1px solid var(--hair);
+            margin-bottom: 16px;
+            padding-bottom: 16px;
+        }
+
+        .wx-cond {
+            font-size: 15px;
+            font-weight: 600;
+            letter-spacing: -.01em;
+            line-height: 1.25;
+        }
+
+        .wx-d {
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .wx-days {
+            display: grid;
+            gap: 2px;
+            grid-template-columns: repeat( 5, 1fr );
+            list-style: none;
+            margin: 18px 0 0;
+            padding: 0;
+            text-align: center;
+        }
+
+        .wx-days li {
+            align-items: center;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .wx-g {
+            fill: none;
+            height: 28px;
+            stroke: var(--fg);
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            stroke-width: 1.6;
+            width: 28px;
+        }
+
+        .on {
+            fill: var(--fg);
+            stroke: none;
+        }
+
+        .wx-hi {
+            font-size: 16px;
+            font-variant-numeric: tabular-nums;
+            font-weight: 600;
+        }
+
+        .wx-hl {
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        .wx-lo {
+            color: var(--muted);
+            font-size: 14px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .wx-now {
+            align-items: center;
+            display: flex;
+            gap: 16px;
+        }
+
+        .wx-p {
+            color: #5aa9e6;
+            font-size: 11px;
+            font-variant-numeric: tabular-nums;
+            font-weight: 600;
+            min-height: 14px;
+        }
+
+        .wx-src {
+            color: var(--muted);
+            font-size: 11px;
+            margin: 14px 0 0;
+        }
+
+        .wx-sum {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            min-width: 0;
+        }
+
+        .wx-sun {
+            stroke: #e9b44c;
+        }
+
+        .wx-temp {
+            font-size: 46px;
+            font-variant-numeric: tabular-nums;
+            font-weight: 600;
+            letter-spacing: -.04em;
+            line-height: 1;
+        }
+
         .fc-head {
             font-size: 16px;
             font-weight: 600;
@@ -1112,6 +1219,13 @@
         <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
         <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
         <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></symbol>
+        <symbol id="w-sun" viewBox="0 0 24 24"><circle class="wx-sun" cx="12" cy="12" r="4.2"/><path class="wx-sun" d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"/></symbol>
+        <symbol id="w-part" viewBox="0 0 24 24"><circle class="wx-sun" cx="8" cy="8" r="2.8"/><path class="wx-sun" d="M8 2.2v1.2M2.2 8h1.2M3.9 3.9l.9.9M12.1 3.9l-.9.9"/><path d="M9 20h8.5a3.2 3.2 0 0 0 .4-6.4A4.6 4.6 0 0 0 9.2 12.4 3.9 3.9 0 0 0 9 20z"/></symbol>
+        <symbol id="w-cloud" viewBox="0 0 24 24"><path d="M7 19h9.5a3.5 3.5 0 0 0 .4-6.97A5 5 0 0 0 7.3 10.6 4.2 4.2 0 0 0 7 19z"/></symbol>
+        <symbol id="w-rain" viewBox="0 0 24 24"><path d="M7 15h9.5a3.5 3.5 0 0 0 .4-6.97A5 5 0 0 0 7.3 6.6 4.2 4.2 0 0 0 7 15zM9 17.5l-1.5 3.5M13.5 17.5L12 21M18 17.5L16.5 21"/></symbol>
+        <symbol id="w-storm" viewBox="0 0 24 24"><path d="M7 15h9.5a3.5 3.5 0 0 0 .4-6.97A5 5 0 0 0 7.3 6.6 4.2 4.2 0 0 0 7 15zM12.8 15.5l-2.6 3h3.2l-2.2 3.2"/></symbol>
+        <symbol id="w-snow" viewBox="0 0 24 24"><path d="M7 15h9.5a3.5 3.5 0 0 0 .4-6.97A5 5 0 0 0 7.3 6.6 4.2 4.2 0 0 0 7 15z"/><circle class="on" cx="8" cy="18.5" r=".9"/><circle class="on" cx="12" cy="20.5" r=".9"/><circle class="on" cx="16" cy="18.5" r=".9"/></symbol>
+        <symbol id="w-fog" viewBox="0 0 24 24"><path d="M5 9h14M3.5 13h17M6 17h12"/></symbol>
         <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3.5c3.2 4 5.5 6.8 5.5 10a5.5 5.5 0 0 1-11 0c0-3.2 2.3-6 5.5-10z"/></symbol>
         <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s6.5-5.7 6.5-11a6.5 6.5 0 0 0-13 0c0 5.3 6.5 11 6.5 11z"/><circle cx="12" cy="10" r="2.3"/></symbol>
         <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10.5" r="1.5"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5"/></symbol>
@@ -1195,12 +1309,17 @@
                 <div class="btns">
                     <button class="btn wide" id="zloc" type="button"><svg class="ico"><use href="#i-locate"/></svg>Go to my location</button>
                     <button class="btn" id="home-set" type="button"><svg class="ico"><use href="#i-pin"/></svg>Set home</button>
-                    <button class="btn radar-only" id="fc-btn" type="button"><svg class="ico"><use href="#i-drop"/></svg>Rain forecast</button>
+                    <button class="btn radar-only" id="fc-btn" type="button"><svg class="ico"><use href="#i-drop"/></svg>Forecast</button>
                 </div>
             </section>
 
-            <section class="group radar-only" id="fc" aria-label="Rain forecast" hidden>
-                <h2 id="fc-title">Rain at your location</h2>
+            <section class="group radar-only" id="fc" aria-label="Forecast" hidden>
+                <h2 id="fc-title">At your location</h2>
+                <div class="wx" id="wx" hidden>
+                    <div class="wx-now"><span class="wx-temp" id="wx-temp"></span><div class="wx-sum"><span class="wx-cond" id="wx-cond"></span><span class="wx-hl" id="wx-hl"></span></div></div>
+                    <ol class="wx-days" id="wx-days" aria-label="Five day forecast"></ol>
+                    <p class="wx-src">National Weather Service</p>
+                </div>
                 <div id="fc-empty" hidden></div>
                 <div id="fc-body" hidden>
                     <p class="fc-head" id="fc-head"></p>
@@ -3372,7 +3491,8 @@ mediabunny/dist/modules/src/index.js:
 
             function setSpot( ll, label ) {
                 fcPoint = ll;
-                $( 'fc-title' ).textContent = label === 'tap' ? 'Rain at the spot you tapped' : label === 'home' ? 'Rain at home' : 'Rain at your location';
+                $( 'fc-title' ).textContent = label === 'tap' ? 'At the spot you tapped' : label === 'home' ? 'At home' : 'At your location';
+                $( 'wx' ).hidden = true;
                 syncHome();
                 fcShown = false;
                 refreshForecast();
@@ -3386,6 +3506,8 @@ mediabunny/dist/modules/src/index.js:
                 if ( here ) { here.remove(); here = null; }
                 $( 'fc-body' ).hidden = true;
                 $( 'fc-empty' ).hidden = false;
+                $( 'wx' ).hidden = true;
+                wxToken++;
                 $( 'pill' ).hidden = true;
                 syncHome();
             }
@@ -3637,8 +3759,90 @@ mediabunny/dist/modules/src/index.js:
                 fcShown = true;
             }
 
+            /* Weather */
+
+            const WX = new Map();
+            let wxToken = 0;
+            const wxJson = ( url ) => fetch( url ).then( ( r ) => {
+                if ( !r.ok ) { throw new Error( 'weather ' + r.status ); }
+                return r.json();
+            } );
+            const wxEsc = ( t ) => String( t ).replace( /[&<>"]/g, ( c ) => ( { '"': '&quot;', '&': '&amp;', '<': '&lt;', '>': '&gt;' } )[ c ] );
+            const WEEK = [ 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat' ];
+
+            function wxGlyph( p ) {
+                const code = ( ( p.icon || '' ).match( /\/(?:day|night)\/([a-z_]+)/ ) || [] )[ 1 ] || '';
+                const t = code + ' ' + String( p.shortForecast ).toLowerCase();
+                if ( /tsra|thunder/.test( t ) ) { return 'storm'; }
+                if ( /snow|blizzard|sleet|fzra|flurr|ice/.test( t ) ) { return 'snow'; }
+                if ( /rain|shra|shower|drizzle/.test( t ) ) { return 'rain'; }
+                if ( /fog|haze|smoke|dust|mist/.test( t ) ) { return 'fog'; }
+                if ( /ovc|^cloudy|\bcloudy\b/.test( t ) && !/partly|mostly sunny|mostly clear/.test( t ) ) { return /mostly cloudy|bkn/.test( t ) ? 'part' : 'cloud'; }
+                if ( /sct|partly|bkn/.test( t ) ) { return 'part'; }
+                return 'sun';
+            }
+
+            async function wxNow( pt ) {
+                try {
+                    const list = ( await wxJson( pt.observationStations ) ).features.slice( 0, 3 );
+                    for ( const st of list ) {
+                        const o = ( await wxJson( st.id + '/observations/latest' ) ).properties;
+                        if ( o.temperature && o.temperature.value !== null ) { return { f: Math.round( o.temperature.value * 9 / 5 + 32 ), text: o.textDescription }; }
+                    }
+                } catch ( err ) {}
+                return null;
+            }
+
+            async function wxFetch( ll ) {
+                const key = ll.lat.toFixed( 2 ) + ',' + ll.lng.toFixed( 2 );
+                const hit = WX.get( key );
+                if ( hit && Date.now() - hit.t < 20 * 60000 ) { return hit.data; }
+                const pt = ( await wxJson( 'https://api.weather.gov/points/' + ll.lat.toFixed( 4 ) + ',' + ll.lng.toFixed( 4 ) ) ).properties;
+                const [ fc, now ] = await Promise.all( [ wxJson( pt.forecast ), wxNow( pt ) ] );
+                const days = new Map();
+                fc.properties.periods.forEach( ( p ) => {
+                    const k = p.startTime.slice( 0, 10 );
+                    const d = days.get( k ) || { day: null, key: k, night: null, pop: 0 };
+                    d[ p.isDaytime ? 'day' : 'night' ] = d[ p.isDaytime ? 'day' : 'night' ] || p;
+                    d.pop = Math.max( d.pop, ( p.probabilityOfPrecipitation || {} ).value || 0 );
+                    days.set( k, d );
+                } );
+                const list = Array.from( days.values() ).slice( 0, 5 );
+                const first = fc.properties.periods[ 0 ];
+                const data = { days: list, first: first, now: now };
+                WX.set( key, { data: data, t: Date.now() } );
+                return data;
+            }
+
+            function renderWeather( w ) {
+                const today = w.days[ 0 ];
+                const t = w.now ? w.now.f : w.first.temperature;
+                $( 'wx-temp' ).textContent = t + '°';
+                $( 'wx-cond' ).textContent = ( w.now && w.now.text ) || w.first.shortForecast;
+                const hi = today.day ? today.day.temperature + '°' : '';
+                const lo = today.night ? today.night.temperature + '°' : '';
+                $( 'wx-hl' ).textContent = hi && lo ? 'High ' + hi + ', low ' + lo : hi ? 'High ' + hi : lo ? 'Low ' + lo : '';
+                $( 'wx-days' ).innerHTML = w.days.map( ( d, i ) => {
+                    const p = d.day || d.night;
+                    const n = d.key.split( '-' ).map( Number );
+                    const label = i === 0 ? 'Today' : WEEK[ new Date( n[ 0 ], n[ 1 ] - 1, n[ 2 ] ).getDay() ];
+                    return '<li aria-label="' + wxEsc( label + ': ' + p.shortForecast ) + '"><span class="wx-d">' + label + '</span><svg class="wx-g" aria-hidden="true"><use href="#w-' + wxGlyph( p ) + '"/></svg><span class="wx-hi">' + ( d.day ? d.day.temperature + '°' : '' ) + '</span><span class="wx-lo">' + ( d.night ? d.night.temperature + '°' : '' ) + '</span><span class="wx-p">' + ( d.pop >= 20 ? d.pop + '%' : '' ) + '</span></li>';
+                } ).join( '' );
+                $( 'wx' ).hidden = false;
+            }
+
+            async function refreshWeather( ll ) {
+                const token = ++wxToken;
+                try {
+                    const w = await wxFetch( ll );
+                    if ( token === wxToken && fcPoint === ll ) { renderWeather( w ); }
+                } catch ( err ) {}
+            }
+
             async function refreshForecast() {
-                if ( state.view !== 'radar' || !fcPoint || !known.length ) { return; }
+                if ( state.view !== 'radar' || !fcPoint ) { return; }
+                refreshWeather( fcPoint );
+                if ( !known.length ) { return; }
                 const token = ++fcToken;
                 $( 'fc-empty' ).hidden = true;
                 $( 'fc-body' ).hidden = false;
