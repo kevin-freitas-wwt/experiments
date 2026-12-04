@@ -809,8 +809,26 @@
             gap: 7px;
         }
 
+        .pill-col {
+            display: flex;
+            flex-direction: column;
+            gap: 1px;
+            line-height: 1.25;
+            text-align: left;
+        }
+
         .pill-open {
             padding: 7px 4px 7px 10px;
+        }
+
+        .pill-wx {
+            color: var(--muted);
+            font-size: 12px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .pill-wx[hidden] {
+            display: none;
         }
 
         .pill-x {
@@ -914,6 +932,7 @@
             font-variant-numeric: tabular-nums;
             font-weight: 600;
             min-height: 14px;
+            white-space: nowrap;
         }
 
         .wx-src {
@@ -1258,7 +1277,7 @@
                 </div>
             </div>
         </div>
-        <div class="pill glass" id="pill" hidden><button class="pill-open" id="pill-open" type="button"><svg class="ico"><use href="#i-drop"/></svg><span id="pill-text"></span></button><button class="pill-x" id="pill-x" type="button" aria-label="Remove rain spot"><svg class="ico"><use href="#i-close"/></svg></button></div>
+        <div class="pill glass" id="pill" hidden><button class="pill-open" id="pill-open" type="button"><svg class="ico"><use href="#i-drop"/></svg><span class="pill-col"><span class="pill-wx" id="pill-wx" hidden></span><span id="pill-text"></span></span></button><button class="pill-x" id="pill-x" type="button" aria-label="Remove rain spot"><svg class="ico"><use href="#i-close"/></svg></button></div>
     </div>
 
     <button class="key glass" id="key" type="button" aria-expanded="false" aria-label="Color key. Radar reflectivity in dBZ. Press for details.">
@@ -3493,6 +3512,7 @@ mediabunny/dist/modules/src/index.js:
                 fcPoint = ll;
                 $( 'fc-title' ).textContent = label === 'tap' ? 'At the spot you tapped' : label === 'home' ? 'At home' : 'At your location';
                 $( 'wx' ).hidden = true;
+                $( 'pill-wx' ).hidden = true;
                 syncHome();
                 fcShown = false;
                 refreshForecast();
@@ -3507,6 +3527,7 @@ mediabunny/dist/modules/src/index.js:
                 $( 'fc-body' ).hidden = true;
                 $( 'fc-empty' ).hidden = false;
                 $( 'wx' ).hidden = true;
+                $( 'pill-wx' ).hidden = true;
                 wxToken++;
                 $( 'pill' ).hidden = true;
                 syncHome();
@@ -3793,6 +3814,39 @@ mediabunny/dist/modules/src/index.js:
                 return null;
             }
 
+            async function wxAmounts( pt, list ) {
+                try {
+                    const grid = ( await wxJson( pt.forecastGridData ) ).properties;
+                    const fmt = new Intl.DateTimeFormat( 'en-CA', { day: '2-digit', month: '2-digit', timeZone: pt.timeZone, year: 'numeric' } );
+                    const sum = ( series ) => {
+                        const out = {};
+                        ( series.values || [] ).forEach( ( v ) => {
+                            const m = v.validTime.split( '/' );
+                            const hours = ( ( m[ 1 ].match( /(\d+)D/ ) || [ 0, 0 ] )[ 1 ] * 24 ) + Number( ( m[ 1 ].match( /(\d+)H/ ) || [ 0, 0 ] )[ 1 ] ) || 1;
+                            const t0 = Date.parse( m[ 0 ] );
+                            for ( let h = 0; h < hours; h++ ) {
+                                const k = fmt.format( t0 + ( h + .5 ) * 3600000 );
+                                out[ k ] = ( out[ k ] || 0 ) + ( v.value || 0 ) / hours / 25.4;
+                            }
+                        } );
+                        return out;
+                    };
+                    const rain = sum( grid.quantitativePrecipitation );
+                    const snow = sum( grid.snowfallAmount );
+                    list.forEach( ( d ) => {
+                        d.rain = rain[ d.key ] || 0;
+                        d.snow = snow[ d.key ] || 0;
+                    } );
+                } catch ( err ) {}
+            }
+
+            function wxAmount( d ) {
+                const inches = ( v ) => ( v < 1 ? v.toFixed( 2 ) : v.toFixed( 1 ) ) + ' in';
+                if ( d.snow >= .1 ) { return { label: inches( d.snow ) + ' snow', text: inches( d.snow ) }; }
+                if ( d.rain >= .01 ) { return { label: inches( d.rain ) + ' rain', text: inches( d.rain ) }; }
+                return { label: '', text: '' };
+            }
+
             async function wxFetch( ll ) {
                 const key = ll.lat.toFixed( 2 ) + ',' + ll.lng.toFixed( 2 );
                 const hit = WX.get( key );
@@ -3802,12 +3856,12 @@ mediabunny/dist/modules/src/index.js:
                 const days = new Map();
                 fc.properties.periods.forEach( ( p ) => {
                     const k = p.startTime.slice( 0, 10 );
-                    const d = days.get( k ) || { day: null, key: k, night: null, pop: 0 };
+                    const d = days.get( k ) || { day: null, key: k, night: null };
                     d[ p.isDaytime ? 'day' : 'night' ] = d[ p.isDaytime ? 'day' : 'night' ] || p;
-                    d.pop = Math.max( d.pop, ( p.probabilityOfPrecipitation || {} ).value || 0 );
                     days.set( k, d );
                 } );
                 const list = Array.from( days.values() ).slice( 0, 5 );
+                await wxAmounts( pt, list );
                 const first = fc.properties.periods[ 0 ];
                 const data = { days: list, first: first, now: now };
                 WX.set( key, { data: data, t: Date.now() } );
@@ -3826,9 +3880,12 @@ mediabunny/dist/modules/src/index.js:
                     const p = d.day || d.night;
                     const n = d.key.split( '-' ).map( Number );
                     const label = i === 0 ? 'Today' : WEEK[ new Date( n[ 0 ], n[ 1 ] - 1, n[ 2 ] ).getDay() ];
-                    return '<li aria-label="' + wxEsc( label + ': ' + p.shortForecast ) + '"><span class="wx-d">' + label + '</span><svg class="wx-g" aria-hidden="true"><use href="#w-' + wxGlyph( p ) + '"/></svg><span class="wx-hi">' + ( d.day ? d.day.temperature + '°' : '' ) + '</span><span class="wx-lo">' + ( d.night ? d.night.temperature + '°' : '' ) + '</span><span class="wx-p">' + ( d.pop >= 20 ? d.pop + '%' : '' ) + '</span></li>';
+                    const amt = wxAmount( d );
+                    return '<li aria-label="' + wxEsc( label + ': ' + p.shortForecast + ( amt.label ? ', ' + amt.label : '' ) ) + '"><span class="wx-d">' + label + '</span><svg class="wx-g" aria-hidden="true"><use href="#w-' + wxGlyph( p ) + '"/></svg><span class="wx-hi">' + ( d.day ? d.day.temperature + '°' : '' ) + '</span><span class="wx-lo">' + ( d.night ? d.night.temperature + '°' : '' ) + '</span><span class="wx-p" title="' + wxEsc( amt.label ) + '">' + amt.text + '</span></li>';
                 } ).join( '' );
                 $( 'wx' ).hidden = false;
+                $( 'pill-wx' ).textContent = t + '° ' + $( 'wx-cond' ).textContent;
+                $( 'pill-wx' ).hidden = false;
             }
 
             async function refreshWeather( ll ) {
