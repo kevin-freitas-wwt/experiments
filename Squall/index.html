@@ -793,6 +793,7 @@
             font-weight: 600;
             gap: 7px;
             padding: 0;
+            position: relative;
         }
 
         .pill[hidden] {
@@ -818,13 +819,14 @@
         }
 
         .pill-open {
-            padding: 8px 4px 8px 12px;
+            padding: 9px 12px;
         }
 
         .pill-rain {
             align-items: center;
             display: flex;
             gap: 6px;
+            justify-content: center;
         }
 
         .pill-wx {
@@ -862,14 +864,17 @@
             display: none;
         }
 
-        .pill-x {
+        .pill .pill-x {
+            background: var(--solid);
+            border: 1px solid var(--hair);
             border-radius: 999px;
-            height: 30px;
+            height: 24px;
             justify-content: center;
-            margin: 4px 4px 0 0;
-            opacity: .7;
             padding: 0;
-            width: 30px;
+            position: absolute;
+            right: -8px;
+            top: -8px;
+            width: 24px;
         }
 
         .pill .ico {
@@ -877,10 +882,16 @@
             width: 16px;
         }
 
+        .pill .pill-x::after {
+            content: '';
+            inset: -10px;
+            position: absolute;
+        }
+
         .pill-x .ico {
-            height: 14px;
-            stroke-width: 2.2;
-            width: 14px;
+            height: 12px;
+            stroke-width: 2.4;
+            width: 12px;
         }
 
         .wx {
