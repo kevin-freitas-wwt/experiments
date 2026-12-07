@@ -1377,11 +1377,11 @@
                 <div class="btns">
                     <button class="btn wide" id="zloc" type="button"><svg class="ico"><use href="#i-locate"/></svg>Go to my location</button>
                     <button class="btn" id="home-set" type="button"><svg class="ico"><use href="#i-pin"/></svg>Set home</button>
-                    <button class="btn radar-only" id="fc-btn" type="button"><svg class="ico"><use href="#i-drop"/></svg>Forecast</button>
+                    <button class="btn" id="fc-btn" type="button"><svg class="ico"><use href="#i-drop"/></svg>Forecast</button>
                 </div>
             </section>
 
-            <section class="group radar-only" id="fc" aria-label="Forecast" hidden>
+            <section class="group" id="fc" aria-label="Forecast" hidden>
                 <h2 id="fc-title">At your location</h2>
                 <div class="wx" id="wx" hidden>
                     <div class="wx-now"><span class="wx-temp" id="wx-temp"></span><div class="wx-sum"><span class="wx-cond" id="wx-cond"></span><span class="wx-hl" id="wx-hl"></span></div></div>
@@ -1599,7 +1599,7 @@ mediabunny/dist/modules/src/index.js:
 
             function persist() {
                 try {
-                    localStorage.setItem( 'squall', JSON.stringify( { alerts: state.alerts, fps: state.fps, home: state.home, hours: state.hours, blend: state.blend, floor: state.floor, overlay: state.overlay, scolor: state.scolor, scontrast: state.scontrast, sfloor: state.sfloor, view: state.view, labels: state.labels, last: lastView, opacity: state.opacity, raw: state.raw, start: state.start, theme: state.theme } ) );
+                    localStorage.setItem( 'squall', JSON.stringify( { alerts: state.alerts, fps: state.fps, home: state.home, hours: state.hours, blend: state.blend, floor: state.floor, overlay: state.overlay, scolor: state.scolor, mode: state.mode, pin: fcPoint ? { label: fcLabel, lat: fcPoint.lat, lng: fcPoint.lng } : null, scontrast: state.scontrast, sfloor: state.sfloor, view: state.view, labels: state.labels, last: lastView, opacity: state.opacity, raw: state.raw, start: state.start, startChosen: state.startChosen, theme: state.theme } ) );
                 } catch ( err ) {}
             }
 
@@ -1613,21 +1613,23 @@ mediabunny/dist/modules/src/index.js:
             }
 
             const saved = stored();
+            const validLL = ( v ) => v && Number.isFinite( v.lat ) && Number.isFinite( v.lng );
             const query = new URLSearchParams( location.search );
             const param = ( a, b ) => query.get( a ) ?? query.get( b );
             const endParam = ( param( 'e', 'end' ) || '' ).trim();
             const modeParam = query.get( 'm' );
             const frameParam = ( ( n ) => Number.isFinite( n ) && n > 1.5e12 ? n : 0 )( Number( query.get( 'f' ) ) );
             const pinParam = ( query.get( 'p' ) || '' ).split( ';' ).map( parseFloat );
-            let bootPin = pinParam.length === 2 && pinParam.every( Number.isFinite ) ? { lat: pinParam[ 0 ], lng: pinParam[ 1 ] } : null;
+            let bootPin = pinParam.length === 2 && pinParam.every( Number.isFinite ) ? { label: 'tap', lat: pinParam[ 0 ], lng: pinParam[ 1 ] } : validLL( saved.pin ) ? { label: saved.pin.label || 'tap', lat: saved.pin.lat, lng: saved.pin.lng } : null;
 
-            const validLL = ( v ) => v && Number.isFinite( v.lat ) && Number.isFinite( v.lng );
+            let fcPoint = null;
+            let fcLabel = 'tap';
             let lastView = validLL( saved.last ) && Number.isFinite( saved.last.z ) ? saved.last : null;
 
             const state = {
                 alerts: !!saved.alerts && validLL( saved.home ),
                 blend: saved.blend !== false,
-                dir: modeParam === 'r' ? -1 : 1,
+                dir: modeParam === 'r' || ( !modeParam && saved.mode === 'rev' ) ? -1 : 1,
                 end: endParam,
                 floor: num( saved.floor, 5, 5, 40 ),
                 home: validLL( saved.home ) ? { lat: saved.home.lat, lng: saved.home.lng } : null,
@@ -1637,7 +1639,7 @@ mediabunny/dist/modules/src/index.js:
                 index: 0,
                 labels: query.has( 'n' ) ? query.get( 'n' ) !== '0' : saved.labels !== false,
                 live: !endParam,
-                mode: modeParam === 'r' ? 'rev' : modeParam === 'b' ? 'bounce' : 'fwd',
+                mode: modeParam ? ( modeParam === 'r' ? 'rev' : modeParam === 'b' ? 'bounce' : 'fwd' ) : ( [ 'rev', 'bounce' ].includes( saved.mode ) ? saved.mode : 'fwd' ),
                 opacity: num( param( 'o', 'opacity' ), num( saved.opacity, 75, 20, 100 ), 20, 100 ),
                 playing: true,
                 overlay: query.has( 'r' ) ? query.get( 'r' ) === '1' : saved.overlay === true,
@@ -1645,7 +1647,8 @@ mediabunny/dist/modules/src/index.js:
                 scontrast: num( saved.scontrast, 0, 0, 100 ),
                 sfloor: num( saved.sfloor, 0, 0, 100 ),
                 raw: saved.raw === true,
-                start: saved.start === 'home' ? 'home' : 'last',
+                start: saved.start === 'home' && saved.startChosen ? 'home' : 'last',
+                startChosen: saved.startChosen === true,
                 theme: THEMES.some( ( t ) => t[ 0 ] === query.get( 't' ) ) ? query.get( 't' ) : ( saved.theme || 'auto' ),
                 vel: { x: 0, y: 0 },
                 view: ( query.get( 'v' ) || saved.view ) === 'sat' ? 'sat' : 'radar'
@@ -2614,7 +2617,6 @@ mediabunny/dist/modules/src/index.js:
                 if ( v === state.view ) { return; }
                 state.view = v;
                 persist();
-                clearSpot();
                 clearTimeout( timer );
                 ready = false;
                 known = [];
@@ -2677,7 +2679,7 @@ mediabunny/dist/modules/src/index.js:
                 if ( velAt && key === velKey && map.distance( velAt, c ) < 100000 ) { return; }
                 const token = ++velToken;
                 try {
-                    const m = await motionAt( { lat: c.lat, lng: c.lng } );
+                    const m = await motionAt( { lat: c.lat, lng: c.lng }, known );
                     if ( token !== velToken ) { return; }
                     const k = ( m.conf === 'ok' ? 1 : m.conf === 'low' ? .5 : 0 ) / Math.cos( c.lat * Math.PI / 180 ) / 3600;
                     state.vel = m.vel ? { x: m.vel.e * k, y: m.vel.n * k } : { x: 0, y: 0 };
@@ -2783,12 +2785,6 @@ mediabunny/dist/modules/src/index.js:
                 syncFrame();
                 schedule();
                 warm( token );
-                if ( bootPin && state.view === 'radar' ) {
-                    const ll = bootPin;
-                    bootPin = null;
-                    showHere( ll, 0 );
-                    setSpot( ll, 'tap' );
-                }
                 loadOverlay();
                 refreshForecast();
                 checkAlerts();
@@ -3559,6 +3555,10 @@ mediabunny/dist/modules/src/index.js:
 
             function setSpot( ll, label ) {
                 fcPoint = ll;
+                fcLabel = label;
+                persist();
+                $( 'pill-text' ).textContent = 'Checking rain';
+                $( 'pill' ).hidden = false;
                 $( 'fc-title' ).textContent = label === 'tap' ? 'At the spot you tapped' : label === 'home' ? 'At home' : 'At your location';
                 $( 'wx' ).hidden = true;
                 $( 'pill-wx' ).hidden = true;
@@ -3570,6 +3570,7 @@ mediabunny/dist/modules/src/index.js:
             function clearSpot() {
                 if ( !fcPoint ) { return; }
                 fcPoint = null;
+                persist();
                 fcToken++;
                 fcShown = false;
                 if ( here ) { here.remove(); here = null; }
@@ -3627,7 +3628,6 @@ mediabunny/dist/modules/src/index.js:
             const winCtx = winCv.getContext( '2d', { willReadFrequently: true } );
             const CLASSES = [ 'Dry', 'Light rain', 'Moderate rain', 'Heavy rain', 'Intense rain' ];
             const WET = 12;
-            let fcPoint = null;
             let fcToken = 0;
             let fcShown = false;
 
@@ -3725,9 +3725,9 @@ mediabunny/dist/modules/src/index.js:
                 return mode === 'max' ? top : sum / n;
             }
 
-            async function motionAt( ll ) {
-                const t0 = frames.length ? frames[ frames.length - 1 ].ts : known[ known.length - 1 ];
-                const times = known.filter( ( t ) => t <= t0 );
+            async function motionAt( ll, kn ) {
+                const t0 = state.view === 'radar' && frames.length ? frames[ frames.length - 1 ].ts : kn[ kn.length - 1 ];
+                const times = kn.filter( ( t ) => t <= t0 );
                 const pick = ( mins ) => times.reduce( ( a, b ) => Math.abs( b - ( t0 - mins * 60000 ) ) < Math.abs( a - ( t0 - mins * 60000 ) ) ? b : a );
                 const olds = [ 12, 24, 36 ].map( pick ).filter( ( t, i, all ) => t0 - t >= 7 * 60000 && all.indexOf( t ) === i );
                 const grids = await Promise.all( [ t0 ].concat( olds ).map( ( t ) => windowGrid( t, ll ) ) );
@@ -3760,8 +3760,8 @@ mediabunny/dist/modules/src/index.js:
                 return { conf: conf, nearby: nearby, now: now, olds: olds, t0: t0, vel: vel };
             }
 
-            async function nowcast( ll ) {
-                const { conf, nearby, now, olds, t0, vel } = await motionAt( ll );
+            async function nowcast( ll, kn ) {
+                const { conf, nearby, now, olds, t0, vel } = await motionAt( ll, kn || known );
                 const lag = state.live ? clamp( ( Date.now() - t0 ) / 60000, 0, 20 ) : 0;
                 const c = WIN / 2;
                 const series = [];
@@ -3953,21 +3953,36 @@ mediabunny/dist/modules/src/index.js:
                 } catch ( err ) {}
             }
 
+            let radarTimes = { at: 0, list: [] };
+
+            async function radarKnown() {
+                if ( state.view === 'radar' ) { return known; }
+                if ( Date.now() - radarTimes.at > 120000 ) {
+                    const floor = Date.now() - KEEP;
+                    radarTimes = { at: Date.now(), list: ( await liveTimes( 'radar' ) ).filter( ( t ) => t >= floor ).sort( ( a, b ) => a - b ) };
+                }
+                return radarTimes.list;
+            }
+
             async function refreshForecast() {
-                if ( state.view !== 'radar' || !fcPoint ) { return; }
+                if ( !fcPoint ) { return; }
                 refreshWeather( fcPoint );
-                if ( !known.length ) { return; }
                 const token = ++fcToken;
                 $( 'fc-empty' ).hidden = true;
                 $( 'fc-body' ).hidden = false;
                 if ( !fcShown ) { $( 'fc-head' ).textContent = 'Reading radar near you'; }
                 try {
-                    const r = await nowcast( fcPoint );
+                    const times = await radarKnown();
+                    if ( !times.length ) {
+                        if ( state.view === 'radar' ) { return; }
+                        throw new Error( 'no radar times' );
+                    }
+                    const r = await nowcast( fcPoint, times );
                     if ( token === fcToken ) { renderForecast( r ); }
                 } catch ( err ) {
                     if ( token !== fcToken ) { return; }
-                    $( 'fc-head' ).textContent = 'Forecast unavailable. Check your connection and try again.';
-                    $( 'pill' ).hidden = true;
+                    $( 'fc-head' ).textContent = 'Rain forecast unavailable. Check your connection and try again.';
+                    $( 'pill-text' ).textContent = 'Rain forecast unavailable';
                     fcShown = false;
                 }
             }
@@ -4068,7 +4083,6 @@ mediabunny/dist/modules/src/index.js:
             function setHome( ll ) {
                 const first = !state.home;
                 state.home = { lat: +ll.lat.toFixed( 4 ), lng: +ll.lng.toFixed( 4 ) };
-                if ( first && !saved.start ) { state.start = 'home'; startMark( 'home' ); }
                 persist();
                 syncHome();
                 toast( 'Home saved' );
@@ -4111,12 +4125,13 @@ mediabunny/dist/modules/src/index.js:
                 state.dir = mode === 'rev' ? -1 : 1;
                 syncRev();
                 syncBounce();
+                persist();
                 syncUrl();
                 schedule();
             }
 
             bindSwitch( 'live-sw', () => state.live, ( on ) => setLive( on ) );
-            const startMark = seg( 'start', [ [ 'home', 'Home' ], [ 'last', 'Last view' ] ], state.start, ( v ) => { state.start = v; persist(); } );
+            const startMark = seg( 'start', [ [ 'home', 'Home' ], [ 'last', 'Last view' ] ], state.start, ( v ) => { state.start = v; state.startChosen = true; persist(); } );
             const syncAlertsSw = bindSwitch( 'alerts-sw', () => state.alerts, ( on ) => { setAlerts( on ); } );
             $( 'home-set' ).addEventListener( 'click', () => {
                 if ( fcPoint ) { setHome( fcPoint ); return; }
@@ -4284,7 +4299,7 @@ mediabunny/dist/modules/src/index.js:
                     map.setZoomAround( e.containerPoint, Math.min( map.getMaxZoom(), map.getZoom() + 1 ) );
                     return;
                 }
-                tapTimer = setTimeout( () => { if ( state.view === 'radar' ) { pickSpot( e.latlng ); } }, 420 );
+                tapTimer = setTimeout( () => pickSpot( e.latlng ), 420 );
             } );
             map.on( 'dblclick zoomstart', () => clearTimeout( tapTimer ) );
             map.on( 'contextmenu', ( e ) => {
@@ -4328,7 +4343,11 @@ mediabunny/dist/modules/src/index.js:
             if ( openAtHome ) {
                 showHere( homeLL(), 0 );
                 setSpot( homeLL(), 'home' );
+            } else if ( bootPin ) {
+                showHere( bootPin, 0 );
+                setSpot( bootPin, bootPin.label );
             }
+            bootPin = null;
             if ( state.alerts && 'Notification' in window && Notification.permission === 'granted' ) {
                 ensureWorker();
             }
@@ -4339,6 +4358,8 @@ mediabunny/dist/modules/src/index.js:
             }
             applyView();
             applyRenderer();
+            lastView = { lat: +map.getCenter().lat.toFixed( 4 ), lng: +map.getCenter().lng.toFixed( 4 ), z: +map.getZoom().toFixed( 2 ) };
+            persist();
             loadLoop();
         } )();
     </script>
