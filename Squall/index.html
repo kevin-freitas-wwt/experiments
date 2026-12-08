@@ -459,9 +459,15 @@
         }
 
         .fab {
+            -webkit-backdrop-filter: blur(6px);
             align-items: center;
+            backdrop-filter: blur(6px);
+            background: rgba(255, 255, 255, .05);
+            border: 1px solid rgba(255, 255, 255, .14);
             border-radius: 50%;
             bottom: calc(16px + env(safe-area-inset-bottom));
+            box-shadow: none;
+            color: #f6fafc;
             display: grid;
             height: 48px;
             padding: 0;
@@ -470,6 +476,10 @@
             right: calc(16px + env(safe-area-inset-right));
             width: 48px;
             z-index: 500;
+        }
+
+        .fab svg {
+            filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .55));
         }
 
         .fab .i-close,
