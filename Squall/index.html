@@ -4610,6 +4610,24 @@ mediabunny/dist/modules/src/index.js:
             let polling = false;
             setInterval( pollNew, REFRESH );
             document.addEventListener( 'visibilitychange', () => { if ( !document.hidden && Date.now() - polled > REFRESH ) { pollNew(); } } );
+
+            const BUILD = '545e2e5772';
+
+            async function checkUpdate() {
+                if ( !/^https?:$/.test( location.protocol ) || BUILD.startsWith( '{{' ) || exporting ) { return; }
+                try {
+                    const res = await fetch( location.pathname + '?u=' + Date.now(), { cache: 'no-store' } );
+                    const next = ( ( await res.text() ).match( /const BUILD = '([a-f0-9]{10})'/ ) || [] )[ 1 ];
+                    if ( !next || next === BUILD || exporting ) { return; }
+                    if ( sessionStorage.getItem( 'squall-upd' ) === next ) { return; }
+                    sessionStorage.setItem( 'squall-upd', next );
+                    toast( 'Updating Squall' );
+                    setTimeout( () => location.reload(), 700 );
+                } catch ( err ) {}
+            }
+
+            setTimeout( checkUpdate, 4000 );
+            document.addEventListener( 'visibilitychange', () => { if ( !document.hidden ) { checkUpdate(); } } );
             addEventListener( 'online', pollNew );
 
             applyTheme();
