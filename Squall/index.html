@@ -219,6 +219,18 @@
             width: min(290px, calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));
         }
 
+        body[data-hide-clock] .chip:not([data-paused]) {
+            width: 96px;
+        }
+
+        body[data-hide-ctl] .chip {
+            width: auto;
+        }
+
+        body[data-hide-ctl] .chip-main {
+            grid-template-columns: 1fr;
+        }
+
         .chip-main {
             background: none;
             border: 0;
@@ -617,7 +629,12 @@
             border-top: 0;
         }
 
-        body[data-hide-clock] #chip,
+        body[data-hide-clock][data-hide-ctl] #chip,
+        body[data-hide-clock] .chip-date,
+        body[data-hide-clock] .chip-time,
+        body[data-hide-ctl] .chip-bar,
+        body[data-hide-ctl] .chip-icon,
+        body[data-hide-ctl] .chip-scrub,
         body[data-hide-key] #key,
         body[data-hide-key] #key-sat,
         body[data-hide-pill] #pill {
@@ -1614,7 +1631,7 @@
                 <div class="btns">
                     <button class="btn" id="export" type="button"><svg class="ico"><use href="#i-film"/></svg>Export MP4</button>
                     <button class="btn" id="image" type="button"><svg class="ico"><use href="#i-image"/></svg>Save image</button>
-                    <button class="btn ghost wide" id="copy" type="button"><svg class="ico"><use href="#i-link"/></svg>Copy link</button>
+                    <button class="btn ghost wide" id="copy" type="button"><svg class="ico"><use href="#i-link"/></svg>Share link</button>
                 </div>
                 <div class="export-status" id="export-status" hidden>
                     <span id="export-text">Preparing</span>
@@ -1719,7 +1736,8 @@ mediabunny/dist/modules/src/index.js:
             ];
             const FAR = [
                 { b: [ -164, 15, -151, 26 ], id: 'hi', layer: 'hawaii_base_reflectivity_mosaic', name: 'Hawaii', side: 1100 },
-                { b: [ -176, 50, -126, 72 ], id: 'ak', layer: 'alaska_base_reflectivity_mosaic', name: 'Alaska', side: 2000 }
+                { b: [ -176, 50, -126, 72 ], id: 'ak', layer: 'alaska_base_reflectivity_mosaic', name: 'Alaska', side: 2000 },
+                { b: [ -90, 10, -60, 25 ], id: 'pr', layer: 'caribbean_base_reflectivity_mosaic', name: 'Puerto Rico and Caribbean', side: 1600 }
             ];
             const WIDE = { b: [ -179.5, 10.9, -50.8, 50.5 ], id: 'wide', name: 'GOES coverage', side: 3000 };
             const EARTH = 6378137;
@@ -1799,7 +1817,7 @@ mediabunny/dist/modules/src/index.js:
                 blend: saved.blend !== false,
                 dir: modeParam === 'r' || ( !modeParam && saved.mode === 'rev' ) ? -1 : 1,
                 end: endParam,
-                floor: num( saved.floor, 5, 5, 40 ),
+                floor: num( query.get( 'd' ), num( saved.floor, 5, 5, 40 ), 5, 40 ),
                 home: validLL( saved.home ) ? { lat: saved.home.lat, lng: saved.home.lng } : null,
                 fps: num( param( 's', 'speed' ), num( saved.fps, 8, 1, 30 ), 1, 30 ),
                 region: 'nw',
@@ -1811,10 +1829,10 @@ mediabunny/dist/modules/src/index.js:
                 opacity: num( param( 'o', 'opacity' ), num( saved.opacity, 75, 20, 100 ), 20, 100 ),
                 playing: true,
                 overlay: query.has( 'r' ) ? query.get( 'r' ) === '1' : saved.overlay === true,
-                show: { clock: !saved.show || saved.show.clock !== false, key: !saved.show || saved.show.key !== false, pill: !saved.show || saved.show.pill !== false },
+                show: { clock: !saved.show || saved.show.clock !== false, ctl: !saved.show || saved.show.ctl !== false, key: !saved.show || saved.show.key !== false, pill: !saved.show || saved.show.pill !== false },
                 scolor: query.has( 'k' ) ? ( query.get( 'k' ) === 'c' ? 'cold' : 'gray' ) : ( saved.scolor === 'cold' ? 'cold' : 'gray' ),
-                scontrast: num( saved.scontrast, 0, 0, 100 ),
-                sfloor: num( saved.sfloor, 0, 0, 100 ),
+                scontrast: num( query.get( 'g' ), num( saved.scontrast, 0, 0, 100 ), 0, 100 ),
+                sfloor: num( query.get( 'h' ), num( saved.sfloor, 0, 0, 100 ), 0, 100 ),
                 raw: saved.raw === true,
                 start: saved.start === 'home' && saved.startChosen ? 'home' : 'last',
                 startChosen: saved.startChosen === true,
@@ -2754,7 +2772,7 @@ mediabunny/dist/modules/src/index.js:
             }
 
             function applyShown() {
-                [ 'clock', 'key', 'pill' ].forEach( ( k ) => document.body.toggleAttribute( 'data-hide-' + k, !state.show[ k ] ) );
+                [ 'clock', 'ctl', 'key', 'pill' ].forEach( ( k ) => document.body.toggleAttribute( 'data-hide-' + k, !state.show[ k ] ) );
                 $( 'shown' ).querySelectorAll( 'button' ).forEach( ( b ) => b.setAttribute( 'aria-checked', String( state.show[ b.dataset.value ] ) ) );
             }
 
@@ -3203,6 +3221,12 @@ mediabunny/dist/modules/src/index.js:
                     p.set( 'e', pacificInput( new Date( frames[ state.index ].ts ) ) );
                 }
                 if ( state.mode !== 'fwd' ) { p.set( 'm', state.mode === 'rev' ? 'r' : 'b' ); }
+                if ( state.view === 'sat' ) {
+                    if ( state.scontrast ) { p.set( 'g', state.scontrast ); }
+                    if ( state.sfloor ) { p.set( 'h', state.sfloor ); }
+                } else if ( state.floor !== 5 ) {
+                    p.set( 'd', state.floor );
+                }
                 return location.href.split( /[?#]/ )[ 0 ] + '?' + p.toString();
             }
 
@@ -3217,6 +3241,14 @@ mediabunny/dist/modules/src/index.js:
 
             async function copyLink() {
                 const url = shareUrl( true );
+                if ( navigator.share && matchMedia( '(pointer: coarse)' ).matches ) {
+                    try {
+                        await navigator.share( { title: 'Squall', url: url } );
+                        return;
+                    } catch ( err ) {
+                        if ( err && err.name === 'AbortError' ) { return; }
+                    }
+                }
                 try {
                     await navigator.clipboard.writeText( url );
                     toast( 'Link copied' );
@@ -4439,7 +4471,7 @@ mediabunny/dist/modules/src/index.js:
                 persist();
             } );
             $( 'fc-clear' ).addEventListener( 'click', clearSpot );
-            [ [ 'clock', 'Time' ], [ 'pill', 'Forecast' ], [ 'key', 'Key' ] ].forEach( ( [ value, label ] ) => {
+            [ [ 'clock', 'Time' ], [ 'ctl', 'Controls' ], [ 'pill', 'Forecast' ], [ 'key', 'Key' ] ].forEach( ( [ value, label ] ) => {
                 const b = document.createElement( 'button' );
                 b.type = 'button';
                 b.setAttribute( 'role', 'checkbox' );
