@@ -41,6 +41,8 @@
 
         :root,
         :root[data-theme="dusk"] {
+            --adv-red: #ff7366;
+            --adv-yel: #f5c542;
             --bg: #0a161d;
             --fg: #e8f1f4;
             --hair: rgba(232, 241, 244, .16);
@@ -53,6 +55,8 @@
         }
 
         :root[data-theme="mist"] {
+            --adv-red: #c62f23;
+            --adv-yel: #946200;
             --bg: #cfdfe6;
             --fg: #10222a;
             --hair: rgba(16, 34, 42, .16);
@@ -1009,6 +1013,130 @@
             line-height: 1;
         }
 
+        .adv {
+            border-bottom: 1px solid var(--hair);
+            margin-bottom: 14px;
+            padding-bottom: 12px;
+        }
+
+        .adv-do {
+            font-size: 13px;
+            font-weight: 600;
+            line-height: 1.4;
+            margin: 8px 0 0;
+        }
+
+        .adv-item {
+            border-top: 1px solid var(--hair);
+            margin-top: 12px;
+            padding-top: 12px;
+        }
+
+        .adv-item h3 {
+            align-items: center;
+            display: flex;
+            font-size: 14px;
+            gap: 7px;
+            line-height: 1.3;
+            margin: 0;
+        }
+
+        .adv-item small {
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 500;
+            margin-left: auto;
+            white-space: nowrap;
+        }
+
+        .adv-list {
+            max-height: 340px;
+            overflow-y: auto;
+        }
+
+        .adv-text {
+            color: var(--muted);
+            font-size: 13px;
+            line-height: 1.45;
+            margin: 6px 0 0;
+            white-space: pre-line;
+        }
+
+        .adv-sum {
+            align-items: center;
+            cursor: pointer;
+            display: flex;
+            font-size: 15px;
+            font-weight: 700;
+            gap: 8px;
+            list-style: none;
+        }
+
+        .adv-sum span {
+            align-items: center;
+            display: flex;
+            gap: 8px;
+            min-width: 0;
+        }
+
+        .adv-sum::-webkit-details-marker {
+            display: none;
+        }
+
+        .adv-sum::after {
+            border-bottom: 2px solid var(--muted);
+            border-right: 2px solid var(--muted);
+            content: '';
+            height: 7px;
+            margin-left: auto;
+            margin-right: 4px;
+            transform: rotate( 45deg );
+            transition: transform .2s;
+            width: 7px;
+        }
+
+        .adv[open] .adv-sum::after {
+            transform: rotate( -135deg );
+        }
+
+        .adv .ico,
+        .pill-adv .ico {
+            flex: none;
+            height: 16px;
+            width: 16px;
+        }
+
+        .adv .red,
+        .pill-adv.red {
+            color: var(--adv-red);
+        }
+
+        .adv .yel,
+        .pill-adv.yel {
+            color: var(--adv-yel);
+        }
+
+        .pill-adv {
+            align-items: center;
+            border-bottom: 1px solid var(--hair);
+            display: flex;
+            font-size: 12px;
+            font-weight: 700;
+            gap: 6px;
+            padding-bottom: 6px;
+        }
+
+        .pill-adv[hidden] {
+            display: none;
+        }
+
+        .pill-adv span {
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
         .fc-head {
             font-size: 16px;
             font-weight: 600;
@@ -1294,6 +1422,7 @@
         <symbol id="w-storm" viewBox="0 0 24 24"><path d="M7 15h9.5a3.5 3.5 0 0 0 .4-6.97A5 5 0 0 0 7.3 6.6 4.2 4.2 0 0 0 7 15zM12.8 15.5l-2.6 3h3.2l-2.2 3.2"/></symbol>
         <symbol id="w-snow" viewBox="0 0 24 24"><path d="M7 15h9.5a3.5 3.5 0 0 0 .4-6.97A5 5 0 0 0 7.3 6.6 4.2 4.2 0 0 0 7 15z"/><circle class="on" cx="8" cy="18.5" r=".9"/><circle class="on" cx="12" cy="20.5" r=".9"/><circle class="on" cx="16" cy="18.5" r=".9"/></symbol>
         <symbol id="w-fog" viewBox="0 0 24 24"><path d="M5 9h14M3.5 13h17M6 17h12"/></symbol>
+        <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5l9.5 16.5h-19z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="2"/><path d="M12 10v4.5" stroke="currentColor" stroke-linecap="round" stroke-width="2"/><circle cx="12" cy="17.2" r="1.1" fill="currentColor"/></symbol>
         <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3.5c3.2 4 5.5 6.8 5.5 10a5.5 5.5 0 0 1-11 0c0-3.2 2.3-6 5.5-10z"/></symbol>
         <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s6.5-5.7 6.5-11a6.5 6.5 0 0 0-13 0c0 5.3 6.5 11 6.5 11z"/><circle cx="12" cy="10" r="2.3"/></symbol>
         <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10.5" r="1.5"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5"/></symbol>
@@ -1326,7 +1455,7 @@
                 </div>
             </div>
         </div>
-        <div class="pill glass" id="pill" hidden><button class="pill-open" id="pill-open" type="button"><span class="pill-col"><span class="pill-wx" id="pill-wx" hidden></span><span class="pill-rain"><svg class="ico"><use href="#i-drop"/></svg><span id="pill-text"></span></span></span></button><button class="pill-x" id="pill-x" type="button" aria-label="Remove rain spot"><svg class="ico"><use href="#i-close"/></svg></button></div>
+        <div class="pill glass" id="pill" hidden><button class="pill-open" id="pill-open" type="button"><span class="pill-col"><span class="pill-adv" id="pill-adv" hidden></span><span class="pill-wx" id="pill-wx" hidden></span><span class="pill-rain"><svg class="ico"><use href="#i-drop"/></svg><span id="pill-text"></span></span></span></button><button class="pill-x" id="pill-x" type="button" aria-label="Remove rain spot"><svg class="ico"><use href="#i-close"/></svg></button></div>
     </div>
 
     <button class="key glass" id="key" type="button" aria-expanded="false" aria-label="Color key. Radar reflectivity in dBZ. Press for details.">
@@ -1383,6 +1512,10 @@
 
             <section class="group" id="fc" aria-label="Forecast" hidden>
                 <h2 id="fc-title">At your location</h2>
+                <details class="adv" id="adv" hidden>
+                    <summary class="adv-sum" id="adv-sum"></summary>
+                    <div class="adv-list" id="adv-list"></div>
+                </details>
                 <div class="wx" id="wx" hidden>
                     <div class="wx-now"><span class="wx-temp" id="wx-temp"></span><div class="wx-sum"><span class="wx-cond" id="wx-cond"></span><span class="wx-hl" id="wx-hl"></span></div></div>
                     <ol class="wx-days" id="wx-days" aria-label="Five day forecast"></ol>
@@ -3562,6 +3695,8 @@ mediabunny/dist/modules/src/index.js:
                 $( 'fc-title' ).textContent = label === 'tap' ? 'At the spot you tapped' : label === 'home' ? 'At home' : 'At your location';
                 $( 'wx' ).hidden = true;
                 $( 'pill-wx' ).hidden = true;
+                $( 'adv' ).hidden = true;
+                $( 'pill-adv' ).hidden = true;
                 syncHome();
                 fcShown = false;
                 refreshForecast();
@@ -3578,7 +3713,10 @@ mediabunny/dist/modules/src/index.js:
                 $( 'fc-empty' ).hidden = false;
                 $( 'wx' ).hidden = true;
                 $( 'pill-wx' ).hidden = true;
+                $( 'adv' ).hidden = true;
+                $( 'pill-adv' ).hidden = true;
                 wxToken++;
+                advToken++;
                 $( 'pill' ).hidden = true;
                 syncHome();
             }
@@ -3945,6 +4083,50 @@ mediabunny/dist/modules/src/index.js:
                 $( 'pill-wx' ).hidden = false;
             }
 
+            const ADV = new Map();
+            let advToken = 0;
+            const advFmt = new Intl.DateTimeFormat( 'en-US', { hour: 'numeric', minute: '2-digit', weekday: 'short' } );
+            const SEVERITY = { Extreme: 0, Minor: 3, Moderate: 2, Severe: 1 };
+
+            async function advFetch( ll ) {
+                const key = ll.lat.toFixed( 2 ) + ',' + ll.lng.toFixed( 2 );
+                const hit = ADV.get( key );
+                if ( hit && Date.now() - hit.t < 5 * 60000 ) { return hit.list; }
+                const data = await wxJson( 'https://api.weather.gov/alerts/active?point=' + ll.lat.toFixed( 4 ) + ',' + ll.lng.toFixed( 4 ) );
+                const list = data.features.map( ( f ) => f.properties ).filter( ( a ) => a.messageType !== 'Cancel' ).map( ( a ) => ( {
+                    ends: Date.parse( a.ends || a.expires ),
+                    event: a.event,
+                    headline: a.headline || '',
+                    level: /warning|emergency/i.test( a.event ) ? 'red' : 'yel',
+                    rank: SEVERITY[ a.severity ] ?? 4,
+                    text: ( a.description || '' ).replace( /\n(?!\n)/g, ' ' ).trim(),
+                    todo: ( a.instruction || '' ).replace( /\n(?!\n)/g, ' ' ).trim()
+                } ) ).sort( ( a, b ) => ( a.level === b.level ? 0 : a.level === 'red' ? -1 : 1 ) || a.rank - b.rank || a.ends - b.ends );
+                ADV.set( key, { list: list, t: Date.now() } );
+                return list;
+            }
+
+            function renderAdvisories( list ) {
+                const icon = ( level ) => '<svg class="ico ' + level + '" aria-hidden="true"><use href="#i-alert"/></svg>';
+                $( 'adv' ).hidden = !list.length;
+                $( 'pill-adv' ).hidden = !list.length;
+                if ( !list.length ) { return; }
+                const top = list[ 0 ];
+                const label = top.event + ( list.length > 1 ? ' and ' + ( list.length - 1 ) + ' more' : '' );
+                $( 'pill-adv' ).className = 'pill-adv ' + top.level;
+                $( 'pill-adv' ).innerHTML = icon( top.level ) + '<span>' + wxEsc( label ) + '</span>';
+                $( 'adv-sum' ).innerHTML = '<span class="' + top.level + '">' + icon( top.level ) + wxEsc( label ) + '</span>';
+                $( 'adv-list' ).innerHTML = list.map( ( a ) => '<article class="adv-item"><h3 class="' + a.level + '">' + icon( a.level ) + '<span>' + wxEsc( a.event ) + '</span>' + ( Number.isFinite( a.ends ) ? '<small>until ' + wxEsc( advFmt.format( a.ends ) ) + '</small>' : '' ) + '</h3>' + ( a.headline ? '<p class="adv-text">' + wxEsc( a.headline ) + '</p>' : '' ) + ( a.text ? '<p class="adv-text">' + wxEsc( a.text ) + '</p>' : '' ) + ( a.todo ? '<p class="adv-do">' + wxEsc( a.todo ) + '</p>' : '' ) + '</article>' ).join( '' );
+            }
+
+            async function refreshAdvisories( ll ) {
+                const token = ++advToken;
+                try {
+                    const list = await advFetch( ll );
+                    if ( token === advToken && fcPoint === ll ) { renderAdvisories( list ); }
+                } catch ( err ) {}
+            }
+
             async function refreshWeather( ll ) {
                 const token = ++wxToken;
                 try {
@@ -3967,6 +4149,7 @@ mediabunny/dist/modules/src/index.js:
             async function refreshForecast() {
                 if ( !fcPoint ) { return; }
                 refreshWeather( fcPoint );
+                refreshAdvisories( fcPoint );
                 const token = ++fcToken;
                 $( 'fc-empty' ).hidden = true;
                 $( 'fc-body' ).hidden = false;
@@ -4202,6 +4385,7 @@ mediabunny/dist/modules/src/index.js:
             $( 'zloc' ).addEventListener( 'click', () => locate() );
             $( 'fc-btn' ).addEventListener( 'click', () => locate( true ) );
             $( 'pill-x' ).addEventListener( 'click', clearSpot );
+            $( 'pill-adv' ).addEventListener( 'click', () => { $( 'adv' ).open = true; } );
             $( 'pill-open' ).addEventListener( 'click', () => {
                 openPanel( true );
                 setTimeout( () => $( 'fc' ).scrollIntoView( { behavior: 'smooth', block: 'start' } ), 60 );
