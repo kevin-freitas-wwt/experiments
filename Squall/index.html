@@ -607,6 +607,30 @@
             border-top: 0;
         }
 
+        body[data-hide-clock] #chip,
+        body[data-hide-key] #key,
+        body[data-hide-key] #key-sat,
+        body[data-hide-pill] #pill {
+            display: none !important;
+        }
+
+        .fc-bar {
+            align-items: center;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .fc-clear {
+            background: none;
+            border: 0;
+            color: var(--muted);
+            cursor: pointer;
+            font: inherit;
+            font-size: 12.5px;
+            font-weight: 600;
+            padding: 4px 0 4px 12px;
+        }
+
         .group h2 {
             color: var(--muted);
             font-size: 12.5px;
@@ -1511,7 +1535,7 @@
             </section>
 
             <section class="group" id="fc" aria-label="Forecast" hidden>
-                <h2 id="fc-title">At your location</h2>
+                <div class="fc-bar"><h2 id="fc-title">At your location</h2><button class="fc-clear" id="fc-clear" type="button">Remove spot</button></div>
                 <details class="adv" id="adv" hidden>
                     <summary class="adv-sum" id="adv-sum"></summary>
                     <div class="adv-list" id="adv-list"></div>
@@ -1569,6 +1593,7 @@
                 <h2>Map style</h2>
                 <div class="seg" id="theme" role="radiogroup" aria-label="Map style"></div>
                 <div class="row"><span id="l-labels">Place names</span><button class="switch" id="labels-sw" type="button" role="switch" aria-checked="true" aria-labelledby="l-labels"></button></div>
+                <div class="row"><span>On the map</span><div class="seg" id="shown" role="group" aria-label="Show on the map"></div></div>
             </section>
 
             <section class="group" aria-label="Rendering" id="render-g">
@@ -1732,7 +1757,7 @@ mediabunny/dist/modules/src/index.js:
 
             function persist() {
                 try {
-                    localStorage.setItem( 'squall', JSON.stringify( { alerts: state.alerts, fps: state.fps, home: state.home, hours: state.hours, blend: state.blend, floor: state.floor, overlay: state.overlay, scolor: state.scolor, mode: state.mode, pin: fcPoint ? { label: fcLabel, lat: fcPoint.lat, lng: fcPoint.lng } : null, scontrast: state.scontrast, sfloor: state.sfloor, view: state.view, labels: state.labels, last: lastView, opacity: state.opacity, raw: state.raw, start: state.start, startChosen: state.startChosen, theme: state.theme } ) );
+                    localStorage.setItem( 'squall', JSON.stringify( { alerts: state.alerts, fps: state.fps, home: state.home, hours: state.hours, blend: state.blend, floor: state.floor, overlay: state.overlay, scolor: state.scolor, mode: state.mode, pin: fcPoint ? { label: fcLabel, lat: fcPoint.lat, lng: fcPoint.lng } : null, scontrast: state.scontrast, sfloor: state.sfloor, view: state.view, labels: state.labels, last: lastView, opacity: state.opacity, raw: state.raw, show: state.show, start: state.start, startChosen: state.startChosen, theme: state.theme } ) );
                 } catch ( err ) {}
             }
 
@@ -1776,6 +1801,7 @@ mediabunny/dist/modules/src/index.js:
                 opacity: num( param( 'o', 'opacity' ), num( saved.opacity, 75, 20, 100 ), 20, 100 ),
                 playing: true,
                 overlay: query.has( 'r' ) ? query.get( 'r' ) === '1' : saved.overlay === true,
+                show: { clock: !saved.show || saved.show.clock !== false, key: !saved.show || saved.show.key !== false, pill: !saved.show || saved.show.pill !== false },
                 scolor: query.has( 'k' ) ? ( query.get( 'k' ) === 'c' ? 'cold' : 'gray' ) : ( saved.scolor === 'cold' ? 'cold' : 'gray' ),
                 scontrast: num( saved.scontrast, 0, 0, 100 ),
                 sfloor: num( saved.sfloor, 0, 0, 100 ),
@@ -2715,6 +2741,11 @@ mediabunny/dist/modules/src/index.js:
                 fill( f );
                 const ramp = Array.from( { length: 256 }, ( v, k ) => 'rgb(' + satColor( state.scolor, k ).join( ',' ) + ')' );
                 $( 'sat-ramp' ).style.background = 'linear-gradient(to top, ' + ramp.filter( ( c, k ) => k % 8 === 0 || k === 255 ).join( ', ' ) + ')';
+            }
+
+            function applyShown() {
+                [ 'clock', 'key', 'pill' ].forEach( ( k ) => document.body.toggleAttribute( 'data-hide-' + k, !state.show[ k ] ) );
+                $( 'shown' ).querySelectorAll( 'button' ).forEach( ( b ) => b.setAttribute( 'aria-checked', String( state.show[ b.dataset.value ] ) ) );
             }
 
             function syncLayers() {
@@ -3665,7 +3696,13 @@ mediabunny/dist/modules/src/index.js:
                 if ( here ) { here.remove(); }
                 const ring = L.circle( ll, { color: '#2f7cf6', fillColor: '#2f7cf6', fillOpacity: .12, interactive: false, opacity: .5, pane: 'here', radius: Math.min( accuracy || 0, 5000 ), weight: 1 } );
                 const dot = L.circleMarker( ll, { color: '#fff', fillColor: '#2f7cf6', fillOpacity: 1, interactive: false, opacity: 1, pane: 'here', radius: 7, weight: 3 } );
-                here = L.layerGroup( [ ring, dot ] ).addTo( map );
+                const hit = L.circleMarker( ll, { bubblingMouseEvents: false, fillOpacity: 0, opacity: 0, pane: 'here', radius: 20 } );
+                hit.on( 'click', () => {
+                    state.show.pill = true;
+                    applyShown();
+                    persist();
+                } );
+                here = L.layerGroup( [ ring, dot, hit ] ).addTo( map );
             }
 
             let regionTimer = 0;
@@ -3686,9 +3723,11 @@ mediabunny/dist/modules/src/index.js:
             const covered = ( ll ) => boundsOf( REGIONS[ REGIONS.length - 1 ] ).contains( ll ) || REGIONS.concat( FAR ).some( ( r ) => boundsOf( r ).contains( ll ) );
             const layerAt = ( ll ) => ( FAR.find( ( r ) => boundsOf( r ).contains( ll ) ) || { layer: LAYER } ).layer;
 
-            function setSpot( ll, label ) {
+            function setSpot( ll, label, quiet ) {
                 fcPoint = ll;
                 fcLabel = label;
+                if ( !quiet ) { state.show.pill = true; }
+                applyShown();
                 persist();
                 $( 'pill-text' ).textContent = 'Checking rain';
                 $( 'pill' ).hidden = false;
@@ -4384,7 +4423,26 @@ mediabunny/dist/modules/src/index.js:
 
             $( 'zloc' ).addEventListener( 'click', () => locate() );
             $( 'fc-btn' ).addEventListener( 'click', () => locate( true ) );
-            $( 'pill-x' ).addEventListener( 'click', clearSpot );
+            $( 'pill-x' ).addEventListener( 'click', () => {
+                state.show.pill = false;
+                applyShown();
+                persist();
+            } );
+            $( 'fc-clear' ).addEventListener( 'click', clearSpot );
+            [ [ 'clock', 'Time' ], [ 'pill', 'Forecast' ], [ 'key', 'Key' ] ].forEach( ( [ value, label ] ) => {
+                const b = document.createElement( 'button' );
+                b.type = 'button';
+                b.setAttribute( 'role', 'checkbox' );
+                b.dataset.value = value;
+                b.textContent = label;
+                b.addEventListener( 'click', () => {
+                    state.show[ value ] = !state.show[ value ];
+                    applyShown();
+                    persist();
+                } );
+                $( 'shown' ).appendChild( b );
+            } );
+            applyShown();
             $( 'pill-adv' ).addEventListener( 'click', () => { $( 'adv' ).open = true; } );
             $( 'pill-open' ).addEventListener( 'click', () => {
                 openPanel( true );
@@ -4526,10 +4584,10 @@ mediabunny/dist/modules/src/index.js:
             syncHome();
             if ( openAtHome ) {
                 showHere( homeLL(), 0 );
-                setSpot( homeLL(), 'home' );
+                setSpot( homeLL(), 'home', true );
             } else if ( bootPin ) {
                 showHere( bootPin, 0 );
-                setSpot( bootPin, bootPin.label );
+                setSpot( bootPin, bootPin.label, true );
             }
             bootPin = null;
             if ( state.alerts && 'Notification' in window && Notification.permission === 'granted' ) {
