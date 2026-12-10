@@ -273,7 +273,39 @@
         out.push( '<line class="zero" x1="' + m.l + '" x2="' + ( m.l + iw ) + '" y1="' + y( 0 ).toFixed( 1 ) + '" y2="' + y( 0 ).toFixed( 1 ) + '"/>' );
         out.push( '<line class="floor" x1="' + m.l + '" x2="' + ( m.l + iw ) + '" y1="' + y( -state.borrowLimit ).toFixed( 1 ) + '" y2="' + y( -state.borrowLimit ).toFixed( 1 ) + '"/>' );
         out.push( svgText( m.l + iw - 4, y( -state.borrowLimit ) - 6, 'floor-label', 'Borrowing limit', 'end' ) );
+        out.push( '<line class="cap-line" x1="' + m.l + '" x2="' + ( m.l + iw ) + '" y1="' + y( state.cap ).toFixed( 1 ) + '" y2="' + y( state.cap ).toFixed( 1 ) + '"/>' );
+        const capText = ( W < 520 ? 'Cap ' : 'Carryover cap ' ) + fmt( state.cap ).replace( '.0', '' ) + ' hours';
+        const capW = capText.length * 7.2;
+        const yc = y( state.cap );
+        const boxes = [];
+        run.gates.forEach( function( g ) {
+            if ( g.lost > 0.05 ) {
+                const gx = x( g.day );
+                const ly = Math.max( 14, y( g.before ) - 10 );
+                boxes.push( [ gx - 16, gx + 16, y( g.before ), yc + 2 ] );
+                boxes.push( gx - m.l < iw / 2 ? [ gx + 14, gx + 124, ly - 14, ly + 3 ] : [ gx - 124, gx - 14, ly - 14, ly + 3 ] );
+            }
+        } );
+        const crowded = function( x0, x1, y0, y1 ) {
+            const hitsLine = run.days.some( function( day, i ) {
+                const px = x( day );
+                const a = y( run.bal[i] );
+                const b = y( run.bal[Math.max( 0, i - 1 )] );
+                return px >= x0 && px <= x1 && Math.max( a, b ) >= y0 && Math.min( a, b ) <= y1;
+            } );
+            return hitsLine || boxes.some( function( q ) {
+                return x0 <= q[1] && x1 >= q[0] && y0 <= q[3] && y1 >= q[2];
+            } );
+        };
+        const spots = [ { above: true, right: true }, { above: true, right: false }, { above: false, right: true }, { above: false, right: false } ];
+        const spot = spots.find( function( s ) {
+            const y0 = s.above ? yc - 22 : yc + 3;
+            const x0 = s.right ? m.l + iw - 4 - capW : m.l + 4;
+            return y0 >= 2 && y0 + 19 <= m.t + ih && !crowded( x0, x0 + capW, y0, y0 + 19 );
+        } ) || spots[0];
+        const capLabel = svgText( spot.right ? m.l + iw - 4 : m.l + 4, spot.above ? yc - 7 : yc + 17, 'cap-label', capText, spot.right ? 'end' : '' );
         out.push( '<path class="line' + ( animate ? ' draw' : '' ) + '" pathLength="1" d="' + path + '"/>' );
+        out.push( capLabel );
 
         run.gates.forEach( function( g ) {
             const gx = x( g.day );
@@ -281,8 +313,6 @@
             if ( g.lost > 0.05 ) {
                 out.push( '<rect class="gate" x="' + ( gx - 4 ).toFixed( 1 ) + '" y="' + y( g.before ).toFixed( 1 ) + '" width="8" height="' + ( y( g.after ) - y( g.before ) ).toFixed( 1 ) + '" rx="2"/>' );
                 out.push( svgText( gx + ( nearLeft ? 14 : -14 ), Math.max( 14, y( g.before ) - 10 ), 'gate-label', fmt( g.lost ) + ' hours lost', nearLeft ? 'start' : 'end' ) );
-            } else {
-                out.push( svgText( gx + ( nearLeft ? 14 : -14 ), y( state.cap ) - 10, 'gate-quiet', 'Cap ' + fmt( state.cap ).replace( '.0', '' ) + ' hours', nearLeft ? 'start' : 'end' ) );
             }
             out.push( '<rect class="gate" x="' + ( gx - 16 ).toFixed( 1 ) + '" y="' + ( y( state.cap ) - 2 ).toFixed( 1 ) + '" width="32" height="4" rx="2"/>' );
         } );
@@ -343,6 +373,11 @@
         const s = state;
         const f = s.flags || {};
         const list = [];
+        const cap = fmt( s.cap ).replace( '.0', '' );
+        const gate = run.gates[0];
+        const origin = f.profile && s.cap === f.profileCap ? ', from your MyTime accrual profile.' : s.cap === 40 ? ', the handbook default. Change it under Numbers behind the chart if yours differs.' : ', as you set it.';
+        const room = gate && gate.lost <= 0.05 ? ' You would end ' + E.fromDay( gate.day - 1 ).y + ' at ' + fmt( gate.before ) + ' hours, ' + fmt( s.cap - gate.before ) + ' under it.' : '';
+        list.push( { kind: 'limit', text: 'Your carryover cap is ' + cap + ' hours' + origin + room } );
         verdict.lost.forEach( function( g ) {
             list.push( { kind: 'cap', text: 'At the end of ' + E.fromDay( g.day - 1 ).y + ', ' + fmt( g.lost ) + ' hours above the ' + fmt( s.cap ).replace( '.0', '' ) + ' hour cap would be lost. Use them before December 31.' } );
         } );
@@ -352,9 +387,6 @@
         verdict.negative.forEach( function( n ) {
             list.push( { kind: 'warn', text: 'You would end ' + n.year + ' at ' + fmt( n.hours ) + ' hours. Borrowed time has to be earned back by December 31.' } );
         } );
-        if ( f.profile && s.cap === f.profileCap ) {
-            list.push( { kind: 'info', text: 'Your ' + fmt( s.cap ).replace( '.0', '' ) + ' hour carryover cap is read from your MyTime accrual profile, "' + f.profile + '". The handbook default is 40.' } );
-        }
         if ( s.held > 0 ) {
             list.push( { kind: 'info', text: 'MyTime shows ' + fmt( s.held ) + ' hours already requested. The export has no dates for them, so the chart takes them off your balance now.' } );
         }

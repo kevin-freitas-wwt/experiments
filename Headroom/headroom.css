@@ -9,6 +9,7 @@
 :root {
     --alarm: #c93a22;
     --alarm-tint: #f7dcd5;
+    --amber: #8a5d00;
     --edge: #7b87a3;
     --ink: #0e1a33;
     --paper: #f4f6fa;
@@ -397,6 +398,23 @@ main {
     stroke-width: 1.5;
 }
 
+.cap-line {
+    fill: none;
+    stroke: var(--amber);
+    stroke-dasharray: 9 5;
+    stroke-width: 2;
+}
+
+.cap-label {
+    fill: var(--amber);
+    font-size: 13px;
+    font-weight: 700;
+    paint-order: stroke;
+    stroke: var(--paper);
+    stroke-linejoin: round;
+    stroke-width: 4px;
+}
+
 .floor-label {
     fill: var(--alarm);
     font-size: 13px;
@@ -440,12 +458,6 @@ main {
     font-weight: 800;
 }
 
-.gate-quiet {
-    fill: var(--slate);
-    font-size: 13px;
-    font-weight: 600;
-}
-
 .cur-line {
     stroke: var(--ink);
     stroke-width: 1.5;
@@ -472,6 +484,10 @@ main {
 
 .note.cap {
     border-left-color: var(--signal);
+}
+
+.note.limit {
+    border-left-color: var(--amber);
 }
 
 .note.warn {
