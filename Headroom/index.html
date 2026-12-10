@@ -140,11 +140,15 @@
                     <p class="msg" id="eMsg" role="alert" hidden></p>
                 </section>
 
-                <section aria-labelledby="numbersTitle">
-                    <h2 id="numbersTitle">Numbers behind the chart</h2>
+                <details class="more" id="more">
+                    <summary>
+                        <h2>Numbers behind the chart</h2>
+                        <span class="peek" id="peek"></span>
+                        <svg class="chev" aria-hidden="true" height="20" viewBox="0 0 20 20" width="20"><path d="M4 7.5l6 6 6-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg>
+                    </summary>
                     <p class="hint">Change any of these and the chart follows.</p>
                     <div class="numbers" id="numbers"></div>
-                </section>
+                </details>
             </div>
         </section>
     </main>

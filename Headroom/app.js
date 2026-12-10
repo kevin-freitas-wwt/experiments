@@ -6,11 +6,12 @@
     const fmtLong = new Intl.DateTimeFormat( 'en-US', { day: 'numeric', month: 'short', timeZone: 'UTC', weekday: 'short', year: 'numeric' } );
     const fmtShort = new Intl.DateTimeFormat( 'en-US', { day: 'numeric', month: 'short', timeZone: 'UTC' } );
     const fmtMonth = new Intl.DateTimeFormat( 'en-US', { month: 'short', timeZone: 'UTC' } );
+    const CAP_HINT = 'Hours above this are lost on January 1. The handbook says 40 for most states.';
     const FIELDS = [
         { hint: 'Current Balance minus Planned Takings in MyTime.', key: 'available', label: 'Balance on the date below', step: '0.01' },
         { hint: 'The day the export was made.', key: 'asOf', label: 'Numbers as of', type: 'date' },
         { hint: 'Added every Friday in the model.', key: 'weekly', label: 'Hours earned each week', step: '0.01' },
-        { hint: 'Hours above this are lost on January 1. Check the handbook.', key: 'cap', label: 'Year-end carryover cap', step: '1' },
+        { hint: CAP_HINT, key: 'cap', label: 'Year-end carryover cap', step: '1' },
         { hint: 'The most you can owe at any time, per HR.', key: 'borrowLimit', label: 'Borrowing limit', step: '1' },
         { hint: 'Turns time off into days.', key: 'hoursPerDay', label: 'Hours in a workday', step: '0.5' }
     ];
@@ -140,6 +141,7 @@
     function begin( s ) {
         state = s;
         animate = true;
+        els.more.open = !!( s.flags && s.flags.noRate );
         save();
         show( 'plan' );
         render();
@@ -155,7 +157,8 @@
         begin( base( {
             asOf: when ? localDay( when ) : today(),
             available: d.balance - d.held,
-            flags: { noRate: d.weekly == null, timePeriod: ex.timePeriod },
+            cap: ex.carryover || 40,
+            flags: { noRate: d.weekly == null, profile: ex.carryover ? ex.profile : '', profileCap: ex.carryover || 0, timePeriod: ex.timePeriod },
             future: d.future,
             held: d.held,
             periodEnd: ex.periodEnd,
@@ -349,6 +352,9 @@
         verdict.negative.forEach( function( n ) {
             list.push( { kind: 'warn', text: 'You would end ' + n.year + ' at ' + fmt( n.hours ) + ' hours. Borrowed time has to be earned back by December 31.' } );
         } );
+        if ( f.profile && s.cap === f.profileCap ) {
+            list.push( { kind: 'info', text: 'Your ' + fmt( s.cap ).replace( '.0', '' ) + ' hour carryover cap is read from your MyTime accrual profile, "' + f.profile + '". The handbook default is 40.' } );
+        }
         if ( s.held > 0 ) {
             list.push( { kind: 'info', text: 'MyTime shows ' + fmt( s.held ) + ' hours already requested. The export has no dates for them, so the chart takes them off your balance now.' } );
         }
@@ -398,7 +404,7 @@
         FIELDS.forEach( function( f ) {
             const row = el( 'div', { className: 'row' } );
             const label = el( 'label', { htmlFor: 'n-' + f.key }, f.label );
-            label.appendChild( el( 'span', { className: 'hint' }, f.hint ) );
+            label.appendChild( el( 'span', { className: 'hint', id: 'h-' + f.key }, f.hint ) );
             const input = el( 'input', { id: 'n-' + f.key, inputMode: f.type ? '' : 'decimal', step: f.step || '', type: f.type || 'number' } );
             input.addEventListener( 'input', function() {
                 if ( f.type === 'date' ) {
@@ -433,6 +439,16 @@
                 input.value = f.type === 'date' ? E.toIso( state.asOf ) : String( +state[f.key].toFixed( 2 ) );
             }
         } );
+        const f = state.flags || {};
+        $( 'h-cap' ).textContent = f.profile && state.cap === f.profileCap ? 'Read from your MyTime profile. Hours above this are lost on January 1.' : CAP_HINT;
+    }
+
+    function drawPeek() {
+        const s = state;
+        const whole = function( n ) {
+            return fmt( n ).replace( '.0', '' );
+        };
+        els.peek.textContent = s.weekly ? s.weekly.toFixed( 2 ) + ' hours a week, ' + whole( s.cap ) + ' hour cap, ' + whole( s.borrowLimit ) + ' hour borrowing limit' : 'Weekly rate missing. Open to enter it.';
     }
 
     function render() {
@@ -461,6 +477,7 @@
         drawEntries();
         drawJumps();
         syncNumbers();
+        drawPeek();
         setCursor( s.cursor );
     }
 
@@ -618,7 +635,7 @@
     }
 
     function init() {
-        [ 'chart', 'date', 'drop', 'eEnd', 'eHours', 'eMsg', 'eStart', 'entries', 'entryForm', 'file', 'forget', 'hours', 'jumps', 'manual', 'notes', 'numbers', 'plan', 'rel', 'replace', 'start', 'startMsg', 'sub', 'topActions' ].forEach( function( id ) {
+        [ 'chart', 'date', 'drop', 'eEnd', 'eHours', 'eMsg', 'eStart', 'entries', 'entryForm', 'file', 'forget', 'hours', 'jumps', 'manual', 'more', 'notes', 'numbers', 'peek', 'plan', 'rel', 'replace', 'start', 'startMsg', 'sub', 'topActions' ].forEach( function( id ) {
             els[id] = $( id );
         } );
         wire();

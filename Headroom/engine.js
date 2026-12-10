@@ -152,7 +152,9 @@
             }
         } );
         const period = readPeriod( row['Reporting Period'] );
-        return { periodEnd: period ? period.end : null, periodStart: period ? period.start : null, pto, timePeriod: meta['Time Period'] || '' };
+        const profile = row['Accrual Profile Name'] || '';
+        const carry = /(\d+(?:\.\d+)?)\s*carry/i.exec( profile );
+        return { carryover: carry ? parseFloat( carry[1] ) : null, periodEnd: period ? period.end : null, periodStart: period ? period.start : null, profile, pto, timePeriod: meta['Time Period'] || '' };
     }
 
     function derive( ex ) {
