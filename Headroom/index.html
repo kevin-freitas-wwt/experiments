@@ -132,39 +132,37 @@
                 <ul class="notes" id="notes"></ul>
             </div>
 
-            <div class="panels">
-                <section aria-labelledby="timeOffTitle">
-                    <h2 id="timeOffTitle">Time off you plan</h2>
-                    <p class="hint">Add trips you have not requested in MyTime yet. Weekends are skipped.</p>
-                    <form class="entry-form" id="entryForm" novalidate>
-                        <div class="field">
-                            <label for="eStart">First day</label>
-                            <input id="eStart" type="date">
-                        </div>
-                        <div class="field">
-                            <label for="eEnd">Last day</label>
-                            <input id="eEnd" type="date">
-                        </div>
-                        <div class="field">
-                            <label for="eHours">Hours</label>
-                            <input id="eHours" inputmode="decimal" step="0.5" type="number">
-                        </div>
-                        <button class="primary" type="submit">Add time off</button>
-                    </form>
-                    <p class="msg" id="eMsg" role="alert" hidden></p>
-                    <ul class="entries" id="entries"></ul>
-                </section>
+            <section class="side" aria-labelledby="timeOffTitle">
+                <h2 id="timeOffTitle">Time off you plan</h2>
+                <p class="hint">Add trips you have not requested in MyTime yet. Weekends are skipped.</p>
+                <form class="entry-form" id="entryForm" novalidate>
+                    <div class="field">
+                        <label for="eStart">First day</label>
+                        <input id="eStart" type="date">
+                    </div>
+                    <div class="field">
+                        <label for="eEnd">Last day</label>
+                        <input id="eEnd" type="date">
+                    </div>
+                    <div class="field">
+                        <label for="eHours">Hours</label>
+                        <input id="eHours" inputmode="decimal" step="0.5" type="number">
+                    </div>
+                    <button class="primary" type="submit">Add time off</button>
+                </form>
+                <p class="msg" id="eMsg" role="alert" hidden></p>
+                <ul class="entries" id="entries"></ul>
+            </section>
 
-                <details class="more" id="more">
-                    <summary>
-                        <h2>Numbers behind the chart</h2>
-                        <span class="peek" id="peek"></span>
-                        <svg class="chev" aria-hidden="true" height="20" viewBox="0 0 20 20" width="20"><path d="M4 7.5l6 6 6-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg>
-                    </summary>
-                    <p class="hint">Change any of these and the chart follows.</p>
-                    <div class="numbers" id="numbers"></div>
-                </details>
-            </div>
+            <details class="more" id="more">
+                <summary>
+                    <h2>Numbers behind the chart</h2>
+                    <span class="peek" id="peek"></span>
+                    <svg class="chev" aria-hidden="true" height="20" viewBox="0 0 20 20" width="20"><path d="M4 7.5l6 6 6-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg>
+                </summary>
+                <p class="hint">Change any of these and the chart follows.</p>
+                <div class="numbers" id="numbers"></div>
+            </details>
         </section>
     </main>
 
