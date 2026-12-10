@@ -808,13 +808,15 @@ h2 {
     text-underline-offset: 5px;
 }
 
-.foot a {
+.foot a,
+.steps a {
     color: var(--ink);
     text-decoration-color: var(--edge);
     text-underline-offset: 3px;
 }
 
-.foot a:hover {
+.foot a:hover,
+.steps a:hover {
     text-decoration-color: var(--ink);
 }
 
