@@ -100,6 +100,7 @@
             <button class="btn" id="toggleBtn">Pause</button>
             <button class="btn" id="shuffleBtn" title="Randomize all voices &amp; settings">⚄ Shuffle</button>
             <button class="btn" id="vizBtn" title="Toggle the background visuals">Visuals: On</button>
+            <div class="field"><label>Preset</label><select class="sel" id="preset"></select></div>
             <div class="field"><label>Groove</label><select class="sel" id="style"></select></div>
             <div class="field"><label>Harmony</label><select class="sel" id="harmony"></select></div>
             <div class="field"><label>Scale</label><select class="sel" id="scale"></select></div>
@@ -497,7 +498,32 @@ const STYLES = {
                 hat:[.3,.3,.3,.3,.3,.3,.3,.3,.3,.3,.3,.3,.3,.3,.3,.3] } },
     "Downtempo":{ bpm:86, swing:0.56, bass:'sub',
         drums:{ kick:[1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0], snare:[0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                hat:[0,0,.5,0,0,0,.5,0,0,0,.5,0,0,0,.5,0] } }
+                hat:[0,0,.5,0,0,0,.5,0,0,0,.5,0,0,0,.5,0] } },
+    "Boom Bap": { bpm:90, swing:0.58, bass:'sub',
+        drums:{ kick:[1,0,0,0,0,0,0,.5,0,0,1,0,0,0,0,0], snare:[0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,.3],
+                hat:[.55,0,.4,.2,.55,0,.4,.2,.55,0,.4,.2,.55,0,.4,.2] } },
+    "Trap":     { bpm:140, swing:0.5, bass:'sub',
+        drums:{ kick:[1,0,0,0,0,0,0,.6,0,0,.8,0,0,0,0,0], snare:[0,0,0,0,0,0,0,0,.7,0,0,0,0,0,0,0],
+                clap:[0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
+                hat:[.55,0,.4,0,.55,0,.4,0,.55,0,.4,0,.35,.45,.55,.65] } },
+    "Acid":     { bpm:126, swing:0.5, bass:'arp',
+        drums:{ kick:[1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0], clap:[0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0],
+                hat:[0,.2,.5,.2,0,.2,.5,.2,0,.2,.5,.2,0,.2,.5,.2] } },
+    "Techno":   { bpm:130, swing:0.5, bass:'sub',
+        drums:{ kick:[1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0], clap:[0,0,0,0,.6,0,0,0,0,0,0,0,.6,0,0,0],
+                ohat:[0,0,.5,0,0,0,.5,0,0,0,.5,0,0,0,.5,0], hat:[.25,0,0,.2,.25,0,0,.2,.25,0,0,.2,.25,0,0,.2],
+                rim:[0,0,0,0,0,0,0,.4,0,0,0,.4,0,0,0,0] } },
+    "Garage":   { bpm:132, swing:0.64, bass:'pluck',
+        drums:{ kick:[1,0,0,0,0,0,0,0,0,0,.9,0,0,0,0,0], snare:[0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,.35],
+                hat:[.5,.25,.5,.25,.5,.25,.5,.25,.5,.25,.5,.25,.5,.25,.5,.25],
+                ohat:[0,0,0,0,0,0,.5,0,0,0,0,0,0,0,.5,0] } },
+    "DnB":      { bpm:174, swing:0.5, bass:'sub',
+        drums:{ kick:[1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0], snare:[0,0,0,0,1,0,0,.25,0,0,0,0,1,0,.25,0],
+                hat:[.5,0,.5,0,.5,0,.5,0,.5,0,.5,0,.5,0,.5,0] } },
+    "Dubstep":  { bpm:140, swing:0.5, bass:'sub',
+        drums:{ kick:[1,0,0,0,0,0,0,0,0,0,.8,0,0,0,0,0], snare:[0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
+                clap:[0,0,0,0,0,0,0,0,.7,0,0,0,0,0,0,0],
+                hat:[.35,0,.35,0,.35,0,.35,0,.35,0,.35,0,.35,0,.35,0], ohat:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,.5,0] } }
 };
 
 /* synth timbres — soft/spacey → warm → edgy → distorted → 80s/8-bit */
@@ -526,7 +552,10 @@ const SYNTHS = {
     "Whistle":             { osc:[{type:'sine'}], filter:{cutoff:5000,q:0.3}, vibrato:{rate:6,depth:11}, level:0.4 },
     "Hard Sync":           { osc:[{type:'sawtooth'},{type:'sawtooth',detune:19,gain:0.5}], filter:{cutoff:2500,q:4}, filterEnv:{amt:3,dec:0.4}, drive:0.35, level:0.3 },
     "PWM Lead":            { osc:[{type:'square'},{type:'square',detune:8,gain:0.7}], filter:{cutoff:2800,q:0.8}, level:0.32 },
-    "Shimmer":             { osc:[{type:'sine'},{type:'sine',mult:2,gain:0.4},{type:'sine',mult:3,gain:0.2}], filter:{cutoff:5200,q:0.3}, level:0.4 }
+    "Shimmer":             { osc:[{type:'sine'},{type:'sine',mult:2,gain:0.4},{type:'sine',mult:3,gain:0.2}], filter:{cutoff:5200,q:0.3}, level:0.4 },
+    "Sub Bass":            { osc:[{type:'sine'},{type:'sine',mult:2,gain:0.15}], filter:{cutoff:500,q:0.4}, level:0.75 },
+    "Reese (detuned)":     { osc:[{type:'sawtooth',detune:-14},{type:'sawtooth',detune:14}], filter:{cutoff:700,q:1.5}, drive:0.3, level:0.4 },
+    "Wobble Bass":         { osc:[{type:'sawtooth'},{type:'sawtooth',detune:9}], filter:{cutoff:600,q:5}, drive:0.35, wobble:{rate:2,depth:0.8}, level:0.38 }
 };
 //» The lead-melody generators offered in the Lead Mode dropdown.
 const LEAD_MODES = ["Walk","Arp ↑","Arp ↓","Arp ↕","Arp Rnd","Motif","Call & Response","Counter","Euclid","Harmonized"];
@@ -537,6 +566,37 @@ const KITS = {
     "909":     { kick:{f0:160,f1:50,dec:.28}, snare:{tone:205,dec:.16,crush:0}, hat:9000 },
     "LoFi":    { kick:{f0:110,f1:42,dec:.30}, snare:{tone:170,dec:.16,crush:.3}, hat:5000 },
     "8-Bit":   { kick:{f0:150,f1:60,dec:.16,sq:true}, snare:{tone:0,dec:.12,crush:.85}, hat:6000 }
+};
+
+//» Full-patch starting points. Voice rows: [timbre, rate, bright, space, vol, random, delay]. Everything stays editable.
+const PRESETS = {
+    "Boom Bap":    { style:"Boom Bap", tempo:90, key:"F", scale:"Dorian", harmony:"Modal vamp", leadMode:"Motif", reverbSize:0.35, width:0.6,
+        chords:["Rhodes (FM keys)",0.35,0.5,0.35,0.75,0.2,0.1], lead:["Marimba",0.35,0.55,0.4,0.6,0.2,0.2],
+        bass:["Sub Bass",0.7,0.4,0.05,0.95,0.15,0], drums:["Acoustic",0.5,0.5,0.2,0.85,0.25,0] },
+    "Lo-fi Hop":   { style:"Lo-fi", tempo:78, key:"A", scale:"Minor", harmony:"Lo-fi descending", leadMode:"Walk", reverbSize:0.5, width:0.7,
+        chords:["Rhodes (FM keys)",0.3,0.45,0.5,0.75,0.2,0.15], lead:["Glass (bell)",0.4,0.55,0.55,0.6,0.35,0.25],
+        bass:["Sub Bass",0.7,0.35,0.05,0.95,0.2,0], drums:["LoFi",0.5,0.4,0.25,0.85,0.3,0] },
+    "Trap":        { style:"Trap", tempo:140, key:"F", scale:"Minor", harmony:"Modal vamp", leadMode:"Motif", reverbSize:0.45, width:0.7,
+        chords:["Aurora (soft pad)",0.25,0.45,0.55,0.6,0.15,0.1], lead:["Glass (bell)",0.4,0.65,0.45,0.65,0.3,0.3],
+        bass:["Sub Bass",0.25,0.45,0,1,0.1,0], drums:["808",0.7,0.6,0.15,0.9,0.2,0] },
+    "House":       { style:"House", tempo:124, key:"A", scale:"Minor", harmony:"Lo-fi descending", leadMode:"Arp ↑", reverbSize:0.4, width:0.75,
+        chords:["Buzzsaw (super saw)",0.5,0.5,0.35,0.6,0.15,0.2], lead:["Pulse (bright)",0.5,0.6,0.3,0.55,0.25,0.35],
+        bass:["Velour (warm saw)",0.8,0.4,0.05,0.9,0.15,0], drums:["909",0.55,0.55,0.15,0.9,0.2,0] },
+    "Acid House":  { style:"Acid", tempo:126, key:"E", scale:"Minor", harmony:"Modal vamp", leadMode:"Euclid", reverbSize:0.35, width:0.7,
+        chords:["Vapor (airy)",0.3,0.5,0.4,0.5,0.15,0.2], lead:["Reso (resonant)",0.5,0.6,0.25,0.5,0.3,0.4],
+        bass:["Acid (303)",0.85,0.55,0.05,0.9,0.25,0.1], drums:["909",0.6,0.6,0.1,0.9,0.2,0] },
+    "Deep Techno": { style:"Techno", tempo:130, key:"C", scale:"Phrygian", harmony:"Modal vamp", leadMode:"Euclid", reverbSize:0.75, width:0.8,
+        chords:["Aurora (soft pad)",0.2,0.35,0.7,0.6,0.1,0.35], lead:["Shimmer",0.3,0.5,0.7,0.45,0.3,0.45],
+        bass:["Sub Bass",0.6,0.4,0,0.95,0.1,0], drums:["909",0.6,0.5,0.2,0.9,0.15,0] },
+    "UK Garage":   { style:"Garage", tempo:132, key:"G", scale:"Minor", harmony:"Lo-fi descending", leadMode:"Call & Response", reverbSize:0.4, width:0.7,
+        chords:["Rhodes (FM keys)",0.5,0.55,0.35,0.7,0.2,0.2], lead:["Choir Aah",0.35,0.55,0.4,0.5,0.3,0.3],
+        bass:["Sub Bass",0.55,0.5,0,1,0.2,0], drums:["909",0.6,0.6,0.15,0.9,0.25,0] },
+    "Drum and Bass": { style:"DnB", tempo:174, key:"F", scale:"Minor", harmony:"Modal vamp", leadMode:"Motif", reverbSize:0.5, width:0.75,
+        chords:["Aurora (soft pad)",0.2,0.4,0.6,0.55,0.15,0.2], lead:["Shimmer",0.4,0.6,0.5,0.5,0.3,0.35],
+        bass:["Reese (detuned)",0.35,0.5,0,0.95,0.1,0], drums:["909",0.6,0.65,0.1,0.9,0.2,0] },
+    "Dubstep":     { style:"Dubstep", tempo:140, key:"E", scale:"Phrygian", harmony:"Modal vamp", leadMode:"Motif", reverbSize:0.6, width:0.8,
+        chords:["Aurora (soft pad)",0.2,0.4,0.6,0.5,0.1,0.2], lead:["Hard Sync",0.3,0.5,0.45,0.45,0.3,0.35],
+        bass:["Wobble Bass",0.25,0.5,0,0.95,0.1,0], drums:["808",0.5,0.55,0.2,0.9,0.15,0] }
 };
 
 const KEY_ROOT = 57;
@@ -661,6 +721,12 @@ function playPitched(eng, vname, midi, when, dur, vel, artic){
     if(def.drive){ const ds=ac.createWaveShaper(); ds.curve=driveCurve(def.drive); ds.oversample='2x'; last.connect(ds); last=ds; }
     last.connect(amp).connect(pan).connect(bus.in);
     const tail = artic==='pad'?0.3:0.8;
+    if( def.wobble && artic !== 'pad' ) {
+        const wl = ac.createOscillator(), wg = ac.createGain();
+        wl.type = 'sine'; wl.frequency.value = params.tempo / 60 * def.wobble.rate;
+        wg.gain.value = baseCut * def.wobble.depth;
+        wl.connect( wg ).connect( filt.frequency ); wl.start( when ); wl.stop( when + dur + tail );
+    }
     let vgain=null;
     if(def.vibrato){ const vlfo=ac.createOscillator(); vlfo.type='sine'; vlfo.frequency.value=def.vibrato.rate;
         vgain=ac.createGain(); vgain.gain.value=def.vibrato.depth; vlfo.connect(vgain); vlfo.start(when); vlfo.stop(when+dur+tail); }
@@ -1149,6 +1215,8 @@ const lenInput=document.getElementById("len"), tempoInput=document.getElementByI
 //» Populate a <select> from a list of option keys.
 function fill(sel,keys,val){ keys.forEach(k=>{ const o=document.createElement("option"); o.value=k; o.textContent=k; if(k===val)o.selected=true; sel.appendChild(o); }); }
 fill(document.getElementById("style"),Object.keys(STYLES),params.style);
+fill(document.getElementById("preset"),Object.keys(PRESETS),"");
+document.getElementById("preset").insertAdjacentHTML("afterbegin",'<option value="" selected>Choose...</option>');
 fill(document.getElementById("harmony"),Object.keys(HARMONIES),params.harmony);
 fill(document.getElementById("scale"),Object.keys(SCALES),params.scale);
 fill(document.getElementById("leadmode"),LEAD_MODES,params.leadMode);
@@ -1194,6 +1262,22 @@ document.getElementById("harmony").addEventListener("change",e=>params.harmony=e
 document.getElementById("scale").addEventListener("change",e=>{ params.scale=e.target.value; for(const o of orbs) o.hue=rand(200,300); });
 tempoInput.addEventListener("input",e=>{ const t=Number(e.target.value); if(t>=50&&t<=180) params.tempo=t; });
 
+/* ---- presets ---- */
+//» Load a preset into params (global settings plus all four voices), then refresh the controls.
+function applyPreset( name ) {
+    const pr = PRESETS[name];
+    if( !pr ) return;
+    Object.assign( params, { style:pr.style, tempo:pr.tempo, key:pr.key, scale:pr.scale, harmony:pr.harmony,
+        leadMode:pr.leadMode, reverbSize:pr.reverbSize, width:pr.width } );
+    for( const v of ['chords','lead','bass','drums'] ) {
+        const [synth, density, bright, space, vol, rnd, dly] = pr[v];
+        Object.assign( params.voices[v], { synth, density, bright, space, vol, rnd, dly, mute:false } );
+    }
+    syncUI(); updateURL();
+    for( const o of orbs ) o.hue = rand( 200, 300 );
+}
+document.getElementById("preset").addEventListener("change",e=>{ applyPreset( e.target.value ); });
+
 /* ---- randomize everything ---- */
 //» Roll a fresh random patch (used on load and by Shuffle).
 function randomizeParams(){
@@ -1235,7 +1319,7 @@ function syncUI(){
             engine.bus[v].dsend.gain.setTargetAtTime(params.voices[v].dly, now, 0.2); }
         engine.convolver.buffer=makeImpulse(engine.ac, 2+params.reverbSize*4, 2+params.reverbSize*2.5); }
 }
-document.getElementById("shuffleBtn").addEventListener("click",()=>{ randomizeParams(); syncUI(); updateURL(); for(const o of orbs) o.hue=rand(200,300); });
+document.getElementById("shuffleBtn").addEventListener("click",()=>{ randomizeParams(); document.getElementById("preset").value=""; syncUI(); updateURL(); for(const o of orbs) o.hue=rand(200,300); });
 
 // Visuals toggle: reflect params.viz on the button + canvas, drop any backlog.
 const vizBtn=document.getElementById("vizBtn");
@@ -1325,6 +1409,7 @@ panel.addEventListener("input", updateURL); panel.addEventListener("change", upd
 // descriptive hover text on every control label
 //» Hover-tooltip text for every control label.
 const LABEL_DESC={
+    "Preset":"Starting point for a genre: sets groove, tempo, key, scale, chords, timbres and mix. Everything stays editable",
     "Groove":"Drum groove / genre preset — sets the beat pattern, default tempo, and feel",
     "Harmony":"Chord progression the piece cycles through",
     "Scale":"Musical scale / mode for all melodic voices",
