@@ -5,8 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Headroom: see your PTO balance on any day ahead</title>
     <meta name="description" content="Drop in your MyTime accrual export and drag along a timeline to see how many PTO (paid time off) hours you will have on any future date, including what the year-end carryover cap would take. Nothing is uploaded.">
-    <meta name="theme-color" content="#f4f6fa">
-    <meta name="color-scheme" content="light">
+    <meta id="themeColor" name="theme-color" content="#f4f6fa">
+    <meta name="color-scheme" content="light dark">
+    <script>
+        try {
+            const t = localStorage.getItem( 'headroom.theme.v1' );
+            if ( t === 'light' || t === 'dark' ) {
+                document.documentElement.dataset.theme = t;
+            }
+        } catch ( e ) {}
+    </script>
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Experiments">
     <meta property="og:title" content="Headroom: see your PTO balance on any day ahead">
@@ -22,7 +30,7 @@
     <meta name="twitter:title" content="Headroom: see your PTO balance on any day ahead">
     <meta name="twitter:description" content="Drop in your MyTime accrual export and drag along a timeline to see how many PTO (paid time off) hours you will have on any future date, including what the year-end carryover cap would take. Nothing is uploaded.">
     <meta name="twitter:image" content="https://kevin-freitas-wwt.github.io/experiments/Headroom/thumb.png">
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230e1a33'/%3E%3Cpath d='M6 24h5v-5h5v-5h5v-5h5' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3Crect x='24' y='6' width='3.5' height='9' rx='1' fill='%23ffc42e'/%3E%3C/svg%3E">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cstyle%3Erect.b%7Bfill:%230e1a33%7Dpath%7Bstroke:%23fff%7D@media (prefers-color-scheme:dark)%7Brect.b%7Bfill:%23eaf0fc%7Dpath%7Bstroke:%230a1124%7D%7D%3C/style%3E%3Crect class='b' width='32' height='32' rx='8'/%3E%3Cpath d='M6 24h5v-5h5v-5h5v-5h5' fill='none' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3Crect x='24' y='6' width='3.5' height='9' rx='1' fill='%23ffc42e'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="headroom.css">
 </head>
 <body>
@@ -31,8 +39,8 @@
     <header class="top">
         <a class="brand" href="./">
             <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
-                <rect width="32" height="32" rx="8" fill="#0e1a33"/>
-                <path d="M6 24h5v-5h5v-5h5v-5h5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                <rect class="mark-bg" width="32" height="32" rx="8"/>
+                <path class="mark-steps" d="M6 24h5v-5h5v-5h5v-5h5" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
                 <rect x="24" y="6" width="3.5" height="9" rx="1" fill="#ffc42e"/>
             </svg>
             <span>Headroom</span>
@@ -53,12 +61,12 @@
             <div class="intake">
                 <label class="drop" id="drop" for="file">
                     <svg viewBox="0 0 360 140" role="img" aria-label="A table of accrual rows turning into a stepped balance line that stops at a yellow cap bar">
-                        <rect x="2" y="6" width="120" height="128" rx="8" fill="#fff" stroke="#0e1a33" stroke-width="2"/>
-                        <path d="M16 30h92M16 50h92M16 90h92M16 110h58" stroke="#d3dae8" stroke-width="4" stroke-linecap="round"/>
-                        <path d="M16 70h92" stroke="#0e1a33" stroke-width="4" stroke-linecap="round"/>
-                        <path d="M128 70h36" stroke="#0e1a33" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/>
-                        <path d="M176 126h172" stroke="#d3dae8" stroke-width="2" stroke-linecap="round"/>
-                        <path d="M176 118h24v-14h24v-14h24v-14h24v-14h24v-14h24" fill="none" stroke="#0e1a33" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+                        <rect class="card" x="2" y="6" width="120" height="128" rx="8" stroke-width="2"/>
+                        <path d="M16 30h92M16 50h92M16 90h92M16 110h58" class="soft" stroke-width="4" stroke-linecap="round"/>
+                        <path d="M16 70h92" class="ink" stroke-width="4" stroke-linecap="round"/>
+                        <path d="M128 70h36" class="ink" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/>
+                        <path d="M176 126h172" class="soft" stroke-width="2" stroke-linecap="round"/>
+                        <path d="M176 118h24v-14h24v-14h24v-14h24v-14h24v-14h24" fill="none" class="ink" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
                         <rect x="319" y="48" width="8" height="19" rx="2" fill="#ffc42e"/>
                         <rect x="305" y="65" width="36" height="4" rx="2" fill="#ffc42e"/>
                     </svg>
@@ -126,7 +134,6 @@
                 <section aria-labelledby="timeOffTitle">
                     <h2 id="timeOffTitle">Time off you plan</h2>
                     <p class="hint">Add trips you have not requested in MyTime yet. Weekends are skipped.</p>
-                    <ul class="entries" id="entries"></ul>
                     <form class="entry-form" id="entryForm" novalidate>
                         <div class="field">
                             <label for="eStart">First day</label>
@@ -143,6 +150,7 @@
                         <button class="primary" type="submit">Add time off</button>
                     </form>
                     <p class="msg" id="eMsg" role="alert" hidden></p>
+                    <ul class="entries" id="entries"></ul>
                 </section>
 
                 <details class="more" id="more">
@@ -160,6 +168,11 @@
 
     <footer class="foot">
         <p>Headroom gives estimates, not official figures, and it is not a company tool. <a href="https://wwt-sso.prd.mykronos.com/" rel="noopener noreferrer" target="_blank">MyTime</a> holds your real balance.</p>
+        <div class="theme" id="theme" role="group" aria-label="Color theme">
+            <button data-theme="system" type="button">System</button>
+            <button data-theme="light" type="button">Light</button>
+            <button data-theme="dark" type="button">Dark</button>
+        </div>
     </footer>
 
     <script src="engine.js"></script>

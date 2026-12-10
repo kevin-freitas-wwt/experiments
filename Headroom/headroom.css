@@ -7,17 +7,26 @@
 }
 
 :root {
-    --alarm: #c93a22;
-    --alarm-tint: #f7dcd5;
-    --amber: #8a5d00;
-    --edge: #7b87a3;
-    --ink: #0e1a33;
-    --paper: #f4f6fa;
-    --rule: #d3dae8;
+    --alarm: light-dark( #c93a22, #ff8a72 );
+    --alarm-tint: light-dark( #f7dcd5, #3a1c1a );
+    --amber: light-dark( #8a5d00, #f0b84a );
+    --edge: light-dark( #7b87a3, #66759a );
+    --field: light-dark( #ffffff, #121c37 );
+    --ink: light-dark( #0e1a33, #eaf0fc );
+    --paper: light-dark( #f4f6fa, #0a1124 );
+    --rule: light-dark( #d3dae8, #26314f );
     --signal: #ffc42e;
-    --slate: #55627f;
-    --tint: #e3eaf8;
+    --slate: light-dark( #55627f, #a5b1cd );
+    --tint: light-dark( #e3eaf8, #17234a );
+    color-scheme: light dark;
+}
+
+:root[data-theme='light'] {
     color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+    color-scheme: dark;
 }
 
 * {
@@ -99,6 +108,27 @@ input {
     width: 30px;
 }
 
+.mark-bg {
+    fill: var(--ink);
+}
+
+.mark-steps {
+    stroke: var(--paper);
+}
+
+.drop .card {
+    fill: var(--field);
+    stroke: var(--ink);
+}
+
+.drop .ink {
+    stroke: var(--ink);
+}
+
+.drop .soft {
+    stroke: var(--rule);
+}
+
 .actions {
     display: flex;
     flex-wrap: wrap;
@@ -154,7 +184,7 @@ main {
 
 .drop {
     align-items: flex-start;
-    background: #fff;
+    background: var(--field);
     border: 2px solid var(--ink);
     border-radius: 10px;
     cursor: pointer;
@@ -252,7 +282,7 @@ main {
 
 .field input,
 .row input {
-    background: #fff;
+    background: var(--field);
     border: 1.5px solid var(--edge);
     border-radius: 6px;
     min-width: 0;
@@ -273,7 +303,7 @@ main {
 }
 
 .primary:hover {
-    background: #1c2c52;
+    background: color-mix( in srgb, var(--ink) 84%, var(--paper) );
 }
 
 .readout {
@@ -577,8 +607,12 @@ h2 {
 
 .entries {
     list-style: none;
-    margin: 14px 0 0;
+    margin: 0;
     padding: 0;
+}
+
+.msg + .entries {
+    margin-top: 14px;
 }
 
 .entry,
@@ -603,13 +637,57 @@ h2 {
     font-weight: 800;
 }
 
+.entry.off span {
+    color: var(--slate);
+}
+
+.entry.off b {
+    text-decoration: line-through;
+    text-decoration-thickness: 1px;
+}
+
+.tools {
+    display: flex;
+    flex: none;
+    gap: 2px;
+}
+
+.tool {
+    align-items: center;
+    background: none;
+    border: 0;
+    border-radius: 8px;
+    color: var(--slate);
+    cursor: pointer;
+    display: flex;
+    height: 36px;
+    justify-content: center;
+    padding: 0;
+    width: 36px;
+}
+
+.tool:hover {
+    background: var(--tint);
+    color: var(--ink);
+}
+
+.tool svg {
+    fill: none;
+    height: 20px;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.6;
+    width: 20px;
+}
+
 .entry-form {
     align-items: end;
-    border-top: 1px solid var(--rule);
     display: grid;
     gap: 12px;
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    padding-top: 16px;
+    margin-top: 14px;
+    padding-bottom: 16px;
 }
 
 .more {
@@ -684,15 +762,48 @@ h2 {
 }
 
 .foot {
+    align-items: baseline;
     color: var(--slate);
+    display: flex;
+    flex-wrap: wrap;
     font-size: 14px;
+    gap: 8px 32px;
+    justify-content: space-between;
     margin: 0 auto;
     max-width: 1120px;
     padding: 0 clamp(20px, 5vw, 56px) 40px;
 }
 
 .foot p {
+    flex: 1 1 380px;
     margin: 0;
+}
+
+.theme {
+    display: flex;
+    gap: 16px;
+    margin-left: auto;
+}
+
+.theme button {
+    background: none;
+    border: 0;
+    color: var(--slate);
+    cursor: pointer;
+    font-size: 14px;
+    padding: 4px 0;
+}
+
+.theme button:hover {
+    color: var(--ink);
+}
+
+.theme button[aria-pressed='true'] {
+    color: var(--ink);
+    font-weight: 700;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 5px;
 }
 
 .foot a {

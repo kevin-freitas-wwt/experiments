@@ -3,6 +3,7 @@
     const KEY = 'headroom.v1';
     const ENTRIES_KEY = 'headroom.entries.v1';
     const HIRE_KEY = 'headroom.hire.v1';
+    const THEME_KEY = 'headroom.theme.v1';
     const VERSION = 2;
     const ZOOM_MIN = 28;
     const ZOOM_STEPS = 200;
@@ -334,7 +335,7 @@
         }
         out.push( svgText( m.l - 8, 12, 'tick', 'hours', 'end' ) );
 
-        state.entries.forEach( function( e ) {
+        counted().forEach( function( e ) {
             const a = x( Math.max( e.start, d0 ) );
             const b = x( Math.min( e.end + 1, d1 ) );
             if ( b > a ) {
@@ -528,6 +529,33 @@
         } );
     }
 
+    function counted() {
+        return state.entries.filter( function( e ) {
+            return !e.off;
+        } );
+    }
+
+    function icon( name ) {
+        const paths = {
+            eye: '<path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z"/><circle cx="10" cy="10" r="2.4"/>',
+            eyeOff: '<path d="M2.5 8.5c1.6 2.3 4 3.7 7.5 3.7s5.9-1.4 7.5-3.7M10 12.2v2.6M5.2 11.2l-1.4 2.2M14.8 11.2l1.4 2.2"/>',
+            trash: '<path d="M3.5 5.5h13M7.5 5.5V3.5h5v2M5 5.5l.8 11h8.4l.8-11M8.5 8.5v5M11.5 8.5v5"/>'
+        };
+        const svg = document.createElementNS( 'http://www.w3.org/2000/svg', 'svg' );
+        svg.setAttribute( 'aria-hidden', 'true' );
+        svg.setAttribute( 'viewBox', '0 0 20 20' );
+        svg.innerHTML = paths[ name ];
+        return svg;
+    }
+
+    function tool( name, label, act ) {
+        const b = el( 'button', { className: 'tool', title: label, type: 'button' } );
+        b.setAttribute( 'aria-label', label );
+        b.appendChild( icon( name ) );
+        b.addEventListener( 'click', act );
+        return b;
+    }
+
     function drawEntries() {
         els.entries.textContent = '';
         if ( !state.entries.length ) {
@@ -535,20 +563,27 @@
             return;
         }
         state.entries.forEach( function( e, i ) {
-            const li = el( 'li', { className: 'entry' } );
+            const li = el( 'li', { className: e.off ? 'entry off' : 'entry' } );
             const range = e.start === e.end ? shortDate( e.start ) : shortDate( e.start ) + ' to ' + shortDate( e.end );
             const label = el( 'span' );
             label.appendChild( el( 'b', {}, range + ', ' + E.fromDay( e.end ).y ) );
-            label.appendChild( document.createTextNode( '  ' + fmt( e.hours ).replace( '.0', '' ) + ' hours' ) );
-            const b = el( 'button', { className: 'link', type: 'button' }, 'Remove' );
-            b.setAttribute( 'aria-label', 'Remove time off ' + range );
-            b.addEventListener( 'click', function() {
+            label.appendChild( document.createTextNode( '  ' + fmt( e.hours ).replace( '.0', '' ) + ' hours' + ( e.off ? ', not counted' : '' ) ) );
+            const tools = el( 'span', { className: 'tools' } );
+            tools.appendChild( tool( e.off ? 'eyeOff' : 'eye', ( e.off ? 'Count time off ' : 'Leave out time off ' ) + range, function() {
+                e.off = !e.off;
+                if ( !e.off ) {
+                    delete e.off;
+                }
+                save();
+                render();
+            } ) );
+            tools.appendChild( tool( 'trash', 'Remove time off ' + range, function() {
                 state.entries.splice( i, 1 );
                 save();
                 render();
-            } );
+            } ) );
             li.appendChild( label );
-            li.appendChild( b );
+            li.appendChild( tools );
             els.entries.appendChild( li );
         } );
     }
@@ -618,7 +653,7 @@
             asOf: s.asOf,
             balance: s.available,
             cap: s.cap,
-            entries: s.entries,
+            entries: counted(),
             future: s.future,
             horizon,
             periodEnd: s.periodEnd,
@@ -705,6 +740,30 @@
         show( 'start' );
     }
 
+    function paintTheme() {
+        const choice = document.documentElement.dataset.theme || 'system';
+        Array.prototype.forEach.call( els.theme.children, function( b ) {
+            b.setAttribute( 'aria-pressed', String( b.dataset.theme === choice ) );
+        } );
+        $( 'themeColor' ).setAttribute( 'content', getComputedStyle( document.body ).backgroundColor );
+    }
+
+    function setTheme( name ) {
+        if ( name === 'light' || name === 'dark' ) {
+            document.documentElement.dataset.theme = name;
+        } else {
+            delete document.documentElement.dataset.theme;
+        }
+        try {
+            if ( name === 'light' || name === 'dark' ) {
+                localStorage.setItem( THEME_KEY, name );
+            } else {
+                localStorage.removeItem( THEME_KEY );
+            }
+        } catch ( e ) {}
+        paintTheme();
+    }
+
     function wire() {
         els.drop.addEventListener( 'dragover', function( ev ) {
             ev.preventDefault();
@@ -786,6 +845,13 @@
             els.eHours.dataset.touched = '1';
         } );
         els.entryForm.addEventListener( 'submit', addEntry );
+        els.theme.addEventListener( 'click', function( ev ) {
+            const b = ev.target.closest( 'button' );
+            if ( b ) {
+                setTheme( b.dataset.theme );
+            }
+        } );
+        matchMedia( '(prefers-color-scheme: dark)' ).addEventListener( 'change', paintTheme );
         els.zoom.addEventListener( 'input', onZoom );
         els.zoom.addEventListener( 'change', save );
         els.zoom.addEventListener( 'dblclick', function() {
@@ -802,10 +868,11 @@
     }
 
     function init() {
-        [ 'chart', 'date', 'drop', 'eEnd', 'eHours', 'eMsg', 'eStart', 'entries', 'entryForm', 'file', 'forget', 'hours', 'jumps', 'manual', 'more', 'notes', 'numbers', 'peek', 'plan', 'rel', 'replace', 'start', 'startMsg', 'sub', 'topActions', 'zoom', 'zoomText' ].forEach( function( id ) {
+        [ 'chart', 'date', 'drop', 'eEnd', 'eHours', 'eMsg', 'eStart', 'entries', 'entryForm', 'file', 'forget', 'hours', 'jumps', 'manual', 'more', 'notes', 'numbers', 'peek', 'plan', 'rel', 'replace', 'start', 'startMsg', 'sub', 'theme', 'topActions', 'zoom', 'zoomText' ].forEach( function( id ) {
             els[id] = $( id );
         } );
         wire();
+        paintTheme();
         const params = new URLSearchParams( location.search );
         const saved = restore();
         if ( params.has( 'sample' ) ) {
