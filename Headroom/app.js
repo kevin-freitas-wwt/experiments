@@ -1,0 +1,639 @@
+( function() {
+    const E = window.HeadroomEngine;
+    const KEY = 'headroom.v1';
+    const DAY_MS = 86400000;
+    const nf = new Intl.NumberFormat( 'en-US', { maximumFractionDigits: 1, minimumFractionDigits: 1 } );
+    const fmtLong = new Intl.DateTimeFormat( 'en-US', { day: 'numeric', month: 'short', timeZone: 'UTC', weekday: 'short', year: 'numeric' } );
+    const fmtShort = new Intl.DateTimeFormat( 'en-US', { day: 'numeric', month: 'short', timeZone: 'UTC' } );
+    const fmtMonth = new Intl.DateTimeFormat( 'en-US', { month: 'short', timeZone: 'UTC' } );
+    const FIELDS = [
+        { hint: 'Current Balance minus Planned Takings in MyTime.', key: 'available', label: 'Balance on the date below', step: '0.01' },
+        { hint: 'The day the export was made.', key: 'asOf', label: 'Numbers as of', type: 'date' },
+        { hint: 'Added every Friday in the model.', key: 'weekly', label: 'Hours earned each week', step: '0.01' },
+        { hint: 'Hours above this are lost on January 1. Check the handbook.', key: 'cap', label: 'Year-end carryover cap', step: '1' },
+        { hint: 'The most you can owe at any time, per HR.', key: 'borrowLimit', label: 'Borrowing limit', step: '1' },
+        { hint: 'Turns time off into days.', key: 'hoursPerDay', label: 'Hours in a workday', step: '0.5' }
+    ];
+    const els = {};
+    let state = null;
+    let run = null;
+    let verdict = null;
+    let geo = null;
+    let animate = false;
+    let lastWidth = 0;
+
+    function $( id ) {
+        return document.getElementById( id );
+    }
+
+    function clamp( n, lo, hi ) {
+        return Math.max( lo, Math.min( hi, n ) );
+    }
+
+    function fmt( n ) {
+        return nf.format( Math.abs( n ) < 0.05 ? 0 : n ).replace( '-', '−' );
+    }
+
+    function asDate( day ) {
+        return new Date( day * DAY_MS );
+    }
+
+    function longDate( day ) {
+        return fmtLong.format( asDate( day ) );
+    }
+
+    function shortDate( day ) {
+        return fmtShort.format( asDate( day ) );
+    }
+
+    function localDay( date ) {
+        return E.toDay( date.getFullYear(), date.getMonth() + 1, date.getDate() );
+    }
+
+    function today() {
+        return localDay( new Date() );
+    }
+
+    function relative( n ) {
+        if ( n <= 0 ) {
+            return '';
+        }
+        if ( n < 14 ) {
+            return 'in ' + n + ( n === 1 ? ' day' : ' days' );
+        }
+        if ( n < 120 ) {
+            return 'in ' + Math.round( n / 7 ) + ' weeks';
+        }
+        return 'in ' + Math.round( n / 30.4 ) + ' months';
+    }
+
+    function el( tag, props, text ) {
+        const node = document.createElement( tag );
+        Object.assign( node, props || {} );
+        if ( text != null ) {
+            node.textContent = text;
+        }
+        return node;
+    }
+
+    function base( over ) {
+        return Object.assign( {
+            asOf: today(),
+            available: 0,
+            borrowLimit: 40,
+            cap: 40,
+            cursor: null,
+            entries: [],
+            flags: {},
+            future: null,
+            held: 0,
+            hoursPerDay: 8,
+            periodEnd: null,
+            source: 'manual',
+            weekly: 0
+        }, over );
+    }
+
+    function sampleState() {
+        const t = today();
+        const year = E.fromDay( t ).y + 1;
+        function trip( m1, d1, m2, d2, hours ) {
+            return { end: E.toDay( year, m2, d2 ), hours, start: E.toDay( year, m1, d1 ) };
+        }
+        return base( {
+            asOf: t,
+            available: 52,
+            entries: [ trip( 3, 15, 3, 19, 40 ), trip( 7, 5, 7, 16, 80 ), trip( 11, 23, 11, 26, 32 ) ],
+            source: 'sample',
+            weekly: 160 / 52
+        } );
+    }
+
+    function save() {
+        if ( !state || state.source === 'sample' ) {
+            return;
+        }
+        try {
+            localStorage.setItem( KEY, JSON.stringify( state ) );
+        } catch ( e ) {}
+    }
+
+    function restore() {
+        try {
+            const saved = JSON.parse( localStorage.getItem( KEY ) );
+            return saved && typeof saved.available === 'number' ? base( saved ) : null;
+        } catch ( e ) {
+            return null;
+        }
+    }
+
+    function show( name ) {
+        els.start.hidden = name !== 'start';
+        els.plan.hidden = name !== 'plan';
+        els.topActions.hidden = name !== 'plan';
+        if ( state ) {
+            els.replace.textContent = state.source === 'sample' ? 'Use my own export' : 'Replace export';
+            els.forget.hidden = state.source === 'sample';
+        }
+    }
+
+    function begin( s ) {
+        state = s;
+        animate = true;
+        save();
+        show( 'plan' );
+        render();
+    }
+
+    function ingest( text, when ) {
+        const ex = E.readExport( text );
+        if ( ex.error ) {
+            return say( els.startMsg, ex.error );
+        }
+        const d = E.derive( ex );
+        say( els.startMsg, '' );
+        begin( base( {
+            asOf: when ? localDay( when ) : today(),
+            available: d.balance - d.held,
+            flags: { noRate: d.weekly == null, timePeriod: ex.timePeriod },
+            future: d.future,
+            held: d.held,
+            periodEnd: ex.periodEnd,
+            source: 'export',
+            weekly: d.weekly || 0
+        } ) );
+    }
+
+    function say( node, text ) {
+        node.textContent = text;
+        node.hidden = !text;
+    }
+
+    function readFile( file ) {
+        file.text().then( function( text ) {
+            ingest( text, new Date( file.lastModified ) );
+        } );
+    }
+
+    function pickFile() {
+        const input = el( 'input', { accept: '.csv,.tsv,.txt,text/csv,text/plain', type: 'file' } );
+        input.addEventListener( 'change', function() {
+            if ( input.files[0] ) {
+                readFile( input.files[0] );
+            }
+        } );
+        input.click();
+    }
+
+    function niceStep( raw ) {
+        return [ 5, 10, 20, 25, 40, 50, 100, 200 ].find( function( s ) {
+            return s >= raw;
+        } ) || 200;
+    }
+
+    function svgText( x, y, cls, text, anchor ) {
+        return '<text class="' + cls + '" x="' + x.toFixed( 1 ) + '" y="' + y.toFixed( 1 ) + '"' + ( anchor ? ' text-anchor="' + anchor + '"' : '' ) + '>' + text + '</text>';
+    }
+
+    function drawChart() {
+        const W = Math.max( 320, els.chart.clientWidth );
+        const H = clamp( Math.round( W * 0.32 ), 260, 380 );
+        const m = { b: 34, l: 50, r: 18, t: 24 };
+        const iw = W - m.l - m.r;
+        const ih = H - m.t - m.b;
+        const d0 = run.days[0];
+        const d1 = run.days[run.days.length - 1];
+        const lo = Math.min( -state.borrowLimit, Math.min.apply( null, run.bal ) );
+        const hi = Math.max( state.cap, Math.max.apply( null, run.bal ) );
+        const step = niceStep( ( hi - lo ) / 5 );
+        const y0 = Math.floor( lo / step ) * step;
+        const y1 = Math.ceil( hi / step ) * step;
+        const x = function( day ) {
+            return m.l + ( day - d0 ) / ( d1 - d0 ) * iw;
+        };
+        const y = function( h ) {
+            return m.t + ( y1 - h ) / ( y1 - y0 ) * ih;
+        };
+        const out = [];
+        let path = 'M' + x( d0 ).toFixed( 1 ) + ',' + y( run.bal[0] ).toFixed( 1 );
+
+        for ( let i = 1; i < run.days.length; i++ ) {
+            if ( run.bal[i] !== run.bal[i - 1] ) {
+                path += 'H' + x( run.days[i] ).toFixed( 1 ) + 'V' + y( run.bal[i] ).toFixed( 1 );
+            }
+        }
+        path += 'H' + x( d1 ).toFixed( 1 );
+        const area = path + 'V' + y( 0 ).toFixed( 1 ) + 'H' + x( d0 ).toFixed( 1 ) + 'Z';
+
+        out.push( '<defs>' );
+        out.push( '<clipPath id="above"><rect x="' + m.l + '" y="' + m.t + '" width="' + iw + '" height="' + ( y( 0 ) - m.t ).toFixed( 1 ) + '"/></clipPath>' );
+        out.push( '<clipPath id="below"><rect x="' + m.l + '" y="' + y( 0 ).toFixed( 1 ) + '" width="' + iw + '" height="' + ( m.t + ih - y( 0 ) ).toFixed( 1 ) + '"/></clipPath>' );
+        out.push( '</defs>' );
+
+        for ( let v = y0; v <= y1 + 0.001; v += step ) {
+            if ( v !== 0 ) {
+                out.push( '<line class="grid" x1="' + m.l + '" x2="' + ( m.l + iw ) + '" y1="' + y( v ).toFixed( 1 ) + '" y2="' + y( v ).toFixed( 1 ) + '"/>' );
+            }
+            out.push( svgText( m.l - 8, y( v ) + 4.5, 'tick', fmt( v ).replace( '.0', '' ), 'end' ) );
+        }
+
+        const p0 = E.fromDay( d0 );
+        const narrow = W < 520;
+        for ( let yr = p0.y, mo = p0.m; ; ) {
+            const day = E.toDay( yr, mo, 1 );
+            if ( day > d1 ) {
+                break;
+            }
+            const labelled = narrow ? mo === 1 || mo === 7 : ( mo - 1 ) % 3 === 0;
+            if ( day > d0 + 20 && labelled ) {
+                out.push( '<line class="grid" x1="' + x( day ).toFixed( 1 ) + '" x2="' + x( day ).toFixed( 1 ) + '" y1="' + ( m.t + ih ) + '" y2="' + ( m.t + ih + 6 ) + '"/>' );
+                out.push( svgText( x( day ) + 4, m.t + ih + 22, 'tick', fmtMonth.format( asDate( day ) ) + ( mo === 1 ? ' ' + yr : '' ) ) );
+            }
+            mo++;
+            if ( mo > 12 ) {
+                mo = 1;
+                yr++;
+            }
+        }
+        out.push( svgText( m.l - 8, 12, 'tick', 'hours', 'end' ) );
+
+        state.entries.forEach( function( e ) {
+            const a = x( Math.max( e.start, d0 ) );
+            const b = x( Math.min( e.end + 1, d1 ) );
+            if ( b > a ) {
+                out.push( '<rect class="band" x="' + a.toFixed( 1 ) + '" y="' + m.t + '" width="' + ( b - a ).toFixed( 1 ) + '" height="' + ih + '"><title>' + shortDate( e.start ) + ' to ' + shortDate( e.end ) + '</title></rect>' );
+            }
+        } );
+
+        out.push( '<path class="pos" clip-path="url(#above)" d="' + area + '"/>' );
+        out.push( '<path class="neg" clip-path="url(#below)" d="' + area + '"/>' );
+        out.push( '<line class="zero" x1="' + m.l + '" x2="' + ( m.l + iw ) + '" y1="' + y( 0 ).toFixed( 1 ) + '" y2="' + y( 0 ).toFixed( 1 ) + '"/>' );
+        out.push( '<line class="floor" x1="' + m.l + '" x2="' + ( m.l + iw ) + '" y1="' + y( -state.borrowLimit ).toFixed( 1 ) + '" y2="' + y( -state.borrowLimit ).toFixed( 1 ) + '"/>' );
+        out.push( svgText( m.l + iw - 4, y( -state.borrowLimit ) - 6, 'floor-label', 'Borrowing limit', 'end' ) );
+        out.push( '<path class="line' + ( animate ? ' draw' : '' ) + '" pathLength="1" d="' + path + '"/>' );
+
+        run.gates.forEach( function( g ) {
+            const gx = x( g.day );
+            const nearLeft = gx - m.l < iw / 2;
+            if ( g.lost > 0.05 ) {
+                out.push( '<rect class="gate" x="' + ( gx - 4 ).toFixed( 1 ) + '" y="' + y( g.before ).toFixed( 1 ) + '" width="8" height="' + ( y( g.after ) - y( g.before ) ).toFixed( 1 ) + '" rx="2"/>' );
+                out.push( svgText( gx + ( nearLeft ? 14 : -14 ), Math.max( 14, y( g.before ) - 10 ), 'gate-label', fmt( g.lost ) + ' hours lost', nearLeft ? 'start' : 'end' ) );
+            } else {
+                out.push( svgText( gx + ( nearLeft ? 14 : -14 ), y( state.cap ) - 10, 'gate-quiet', 'Cap ' + fmt( state.cap ).replace( '.0', '' ) + ' hours', nearLeft ? 'start' : 'end' ) );
+            }
+            out.push( '<rect class="gate" x="' + ( gx - 16 ).toFixed( 1 ) + '" y="' + ( y( state.cap ) - 2 ).toFixed( 1 ) + '" width="32" height="4" rx="2"/>' );
+        } );
+
+        out.push( '<g id="cur"><line class="cur-line" x1="0" x2="0" y1="' + m.t + '" y2="' + ( m.t + ih ) + '"/><circle class="cur-dot" id="curDot" r="7" cx="0" cy="0"/></g>' );
+
+        els.chart.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' + out.join( '' ) + '</svg>';
+        els.cur = $( 'cur' );
+        els.curDot = $( 'curDot' );
+        geo = { d0, d1, iw, l: m.l, x, y };
+        lastWidth = els.chart.clientWidth;
+        animate = false;
+    }
+
+    function setCursor( day ) {
+        const s = state;
+        s.cursor = clamp( Math.round( day ), run.days[0], run.days[run.days.length - 1] );
+        const bal = E.balanceOn( run, s.cursor );
+        const delta = bal - run.bal[0];
+        const days = bal / s.hoursPerDay;
+        els.cur.setAttribute( 'transform', 'translate(' + geo.x( s.cursor ).toFixed( 1 ) + ',0)' );
+        els.curDot.setAttribute( 'cy', geo.y( bal ).toFixed( 1 ) );
+        els.hours.textContent = fmt( bal );
+        els.rel.textContent = relative( s.cursor - s.asOf );
+        els.sub.textContent = ( bal < 0 ? fmt( -days ) + ' days borrowed' : fmt( days ) + ' days' ) + ' at ' + s.hoursPerDay + ' hours a day. ' + ( s.cursor === s.asOf ? 'This is your balance on ' + shortDate( s.asOf ) + '.' : fmt( Math.abs( delta ) ) + ' hours ' + ( delta >= 0 ? 'more' : 'fewer' ) + ' than on ' + shortDate( s.asOf ) + '.' );
+        if ( document.activeElement !== els.date ) {
+            els.date.value = E.toIso( s.cursor );
+        }
+        els.chart.setAttribute( 'aria-valuemin', '0' );
+        els.chart.setAttribute( 'aria-valuemax', String( geo.d1 - geo.d0 ) );
+        els.chart.setAttribute( 'aria-valuenow', String( s.cursor - geo.d0 ) );
+        els.chart.setAttribute( 'aria-valuetext', longDate( s.cursor ) + ': ' + fmt( bal ) + ' hours' );
+        Array.prototype.forEach.call( els.jumps.children, function( b ) {
+            b.setAttribute( 'aria-pressed', String( +b.dataset.day === s.cursor ) );
+        } );
+    }
+
+    function drawJumps() {
+        const d0 = run.days[0];
+        const d1 = run.days[run.days.length - 1];
+        const ends = [ E.yearEnd( d0 ), d1 ].filter( function( d, i, all ) {
+            return d > d0 && all.indexOf( d ) === i;
+        } );
+        els.jumps.textContent = '';
+        [ { day: d0, label: shortDate( d0 ) } ].concat( ends.map( function( d ) {
+            return { day: d, label: 'End of ' + E.fromDay( d ).y };
+        } ) ).forEach( function( j ) {
+            const b = el( 'button', { className: 'chip', type: 'button' }, j.label );
+            b.dataset.day = j.day;
+            b.addEventListener( 'click', function() {
+                setCursor( j.day );
+            } );
+            els.jumps.appendChild( b );
+        } );
+    }
+
+    function drawNotes() {
+        const s = state;
+        const f = s.flags || {};
+        const list = [];
+        verdict.lost.forEach( function( g ) {
+            list.push( { kind: 'cap', text: 'At the end of ' + E.fromDay( g.day - 1 ).y + ', ' + fmt( g.lost ) + ' hours above the ' + fmt( s.cap ).replace( '.0', '' ) + ' hour cap would be lost. Use them before December 31.' } );
+        } );
+        if ( verdict.breach ) {
+            list.push( { kind: 'warn', text: 'On ' + longDate( verdict.breach.day ) + ' you would be ' + fmt( -verdict.breach.hours ) + ' hours below zero. That is past the ' + fmt( s.borrowLimit ).replace( '.0', '' ) + ' hour borrowing limit, so MyTime would block the request.' } );
+        }
+        verdict.negative.forEach( function( n ) {
+            list.push( { kind: 'warn', text: 'You would end ' + n.year + ' at ' + fmt( n.hours ) + ' hours. Borrowed time has to be earned back by December 31.' } );
+        } );
+        if ( s.held > 0 ) {
+            list.push( { kind: 'info', text: 'MyTime shows ' + fmt( s.held ) + ' hours already requested. The export has no dates for them, so the chart takes them off your balance now.' } );
+        }
+        if ( f.noRate ) {
+            list.push( { kind: 'warn', text: 'Your weekly rate could not be worked out from this export. Enter it under Numbers behind the chart.' } );
+        }
+        if ( f.timePeriod && !/^today$/i.test( f.timePeriod ) ) {
+            list.push( { kind: 'info', text: 'This export covers "' + f.timePeriod + '" instead of a single day, so the balance may not be your current one.' } );
+        }
+        if ( s.source === 'sample' ) {
+            list.push( { kind: 'info', text: 'These are sample numbers, not yours.' } );
+        } else if ( today() - s.asOf > 7 ) {
+            list.push( { kind: 'info', text: 'Your numbers are from ' + longDate( s.asOf ) + '. Export again to refresh them.' } );
+        }
+        els.notes.textContent = '';
+        list.forEach( function( n ) {
+            els.notes.appendChild( el( 'li', { className: 'note ' + n.kind }, n.text ) );
+        } );
+    }
+
+    function drawEntries() {
+        els.entries.textContent = '';
+        if ( !state.entries.length ) {
+            els.entries.appendChild( el( 'li', { className: 'empty' }, 'Nothing planned yet.' ) );
+            return;
+        }
+        state.entries.forEach( function( e, i ) {
+            const li = el( 'li', { className: 'entry' } );
+            const range = e.start === e.end ? shortDate( e.start ) : shortDate( e.start ) + ' to ' + shortDate( e.end );
+            const label = el( 'span' );
+            label.appendChild( el( 'b', {}, range + ', ' + E.fromDay( e.end ).y ) );
+            label.appendChild( document.createTextNode( '  ' + fmt( e.hours ).replace( '.0', '' ) + ' hours' ) );
+            const b = el( 'button', { className: 'link', type: 'button' }, 'Remove' );
+            b.setAttribute( 'aria-label', 'Remove time off ' + range );
+            b.addEventListener( 'click', function() {
+                state.entries.splice( i, 1 );
+                save();
+                render();
+            } );
+            li.appendChild( label );
+            li.appendChild( b );
+            els.entries.appendChild( li );
+        } );
+    }
+
+    function buildNumbers() {
+        FIELDS.forEach( function( f ) {
+            const row = el( 'div', { className: 'row' } );
+            const label = el( 'label', { htmlFor: 'n-' + f.key }, f.label );
+            label.appendChild( el( 'span', { className: 'hint' }, f.hint ) );
+            const input = el( 'input', { id: 'n-' + f.key, inputMode: f.type ? '' : 'decimal', step: f.step || '', type: f.type || 'number' } );
+            input.addEventListener( 'input', function() {
+                if ( f.type === 'date' ) {
+                    const day = E.parseIso( input.value );
+                    if ( day == null ) {
+                        return;
+                    }
+                    state.asOf = day;
+                } else {
+                    const v = parseFloat( input.value );
+                    if ( !isFinite( v ) || v < 0 && f.key !== 'available' ) {
+                        return;
+                    }
+                    state[f.key] = v;
+                }
+                save();
+                render();
+            } );
+            row.appendChild( label );
+            row.appendChild( input );
+            els.numbers.appendChild( row );
+        } );
+    }
+
+    function syncNumbers() {
+        if ( !els.numbers.children.length ) {
+            buildNumbers();
+        }
+        FIELDS.forEach( function( f ) {
+            const input = $( 'n-' + f.key );
+            if ( document.activeElement !== input ) {
+                input.value = f.type === 'date' ? E.toIso( state.asOf ) : String( +state[f.key].toFixed( 2 ) );
+            }
+        } );
+    }
+
+    function render() {
+        const s = state;
+        s.periodEnd = s.periodEnd && s.periodEnd >= s.asOf ? s.periodEnd : E.yearEnd( s.asOf );
+        if ( s.cursor == null ) {
+            s.cursor = E.yearEnd( s.asOf );
+        }
+        const horizon = E.toDay( E.fromDay( s.asOf ).y + 1, 12, 31 );
+        run = E.project( {
+            asOf: s.asOf,
+            balance: s.available,
+            cap: s.cap,
+            entries: s.entries,
+            future: s.future,
+            horizon,
+            periodEnd: s.periodEnd,
+            weekly: s.weekly
+        } );
+        verdict = E.review( run, s );
+        els.date.min = E.toIso( s.asOf );
+        els.date.max = E.toIso( horizon );
+        els.eStart.min = els.eEnd.min = E.toIso( s.asOf );
+        drawChart();
+        drawNotes();
+        drawEntries();
+        drawJumps();
+        syncNumbers();
+        setCursor( s.cursor );
+    }
+
+    function onPointer( ev ) {
+        const r = els.chart.getBoundingClientRect();
+        setCursor( geo.d0 + ( ev.clientX - r.left - geo.l ) / geo.iw * ( geo.d1 - geo.d0 ) );
+    }
+
+    function suggestHours() {
+        const a = E.parseIso( els.eStart.value );
+        const b = E.parseIso( els.eEnd.value );
+        if ( a != null && b != null && b >= a && !els.eHours.dataset.touched ) {
+            els.eHours.value = String( E.countWorkdays( a, b ) * state.hoursPerDay );
+        }
+    }
+
+    function addEntry( ev ) {
+        ev.preventDefault();
+        const start = E.parseIso( els.eStart.value );
+        const end = E.parseIso( els.eEnd.value );
+        const hours = parseFloat( els.eHours.value );
+        if ( start == null || end == null ) {
+            return say( els.eMsg, 'Choose a first day and a last day.' );
+        }
+        if ( end < start ) {
+            return say( els.eMsg, 'The last day has to be on or after the first day.' );
+        }
+        if ( end <= state.asOf ) {
+            return say( els.eMsg, 'Choose dates after ' + longDate( state.asOf ) + '.' );
+        }
+        if ( !( hours > 0 ) ) {
+            return say( els.eMsg, 'Enter how many hours you will take.' );
+        }
+        say( els.eMsg, '' );
+        state.entries.push( { end, hours, start } );
+        state.entries.sort( function( a, b ) {
+            return a.start - b.start;
+        } );
+        els.entryForm.reset();
+        delete els.eHours.dataset.touched;
+        save();
+        render();
+    }
+
+    function submitManual( ev ) {
+        ev.preventDefault();
+        const balance = parseFloat( $( 'mBalance' ).value );
+        const weekly = parseFloat( $( 'mWeekly' ).value );
+        const asOf = E.parseIso( $( 'mAsOf' ).value ) || today();
+        if ( !isFinite( balance ) ) {
+            return say( $( 'mMsg' ), 'Enter your balance in hours.' );
+        }
+        if ( !( weekly > 0 ) ) {
+            return say( $( 'mMsg' ), 'Enter the hours you earn each week. It is on your Accrual Details export, or work it out as hours a year divided by 52.' );
+        }
+        say( $( 'mMsg' ), '' );
+        begin( base( { asOf, available: balance, source: 'manual', weekly } ) );
+    }
+
+    function forget() {
+        try {
+            localStorage.removeItem( KEY );
+        } catch ( e ) {}
+        state = null;
+        show( 'start' );
+    }
+
+    function wire() {
+        els.drop.addEventListener( 'dragover', function( ev ) {
+            ev.preventDefault();
+            els.drop.classList.add( 'over' );
+        } );
+        els.drop.addEventListener( 'dragleave', function() {
+            els.drop.classList.remove( 'over' );
+        } );
+        document.addEventListener( 'dragover', function( ev ) {
+            ev.preventDefault();
+        } );
+        document.addEventListener( 'drop', function( ev ) {
+            ev.preventDefault();
+            els.drop.classList.remove( 'over' );
+            if ( ev.dataTransfer.files[0] ) {
+                readFile( ev.dataTransfer.files[0] );
+            }
+        } );
+        els.file.addEventListener( 'change', function() {
+            if ( els.file.files[0] ) {
+                readFile( els.file.files[0] );
+            }
+        } );
+        document.addEventListener( 'paste', function( ev ) {
+            const text = ev.clipboardData ? ev.clipboardData.getData( 'text' ) : '';
+            const typing = ev.target && ev.target.closest && ev.target.closest( 'input, textarea' );
+            if ( /Accrual Code Name/.test( text ) && !typing ) {
+                ev.preventDefault();
+                ingest( text, null );
+            }
+        } );
+        $( 'manualBtn' ).addEventListener( 'click', function() {
+            els.manual.hidden = !els.manual.hidden;
+            $( 'mAsOf' ).value = E.toIso( today() );
+        } );
+        $( 'sampleBtn' ).addEventListener( 'click', function() {
+            begin( sampleState() );
+        } );
+        els.manual.addEventListener( 'submit', submitManual );
+        els.replace.addEventListener( 'click', pickFile );
+        els.forget.addEventListener( 'click', forget );
+        els.date.addEventListener( 'input', function() {
+            const day = E.parseIso( els.date.value );
+            if ( day != null ) {
+                setCursor( day );
+            }
+        } );
+        els.chart.addEventListener( 'pointerdown', function( ev ) {
+            els.chart.setPointerCapture( ev.pointerId );
+            els.chart.dataset.drag = '1';
+            onPointer( ev );
+        } );
+        els.chart.addEventListener( 'pointermove', function( ev ) {
+            if ( els.chart.dataset.drag || ev.pointerType === 'mouse' ) {
+                onPointer( ev );
+            }
+        } );
+        els.chart.addEventListener( 'pointerup', function() {
+            delete els.chart.dataset.drag;
+        } );
+        els.chart.addEventListener( 'keydown', function( ev ) {
+            const jump = { ArrowLeft: -1, ArrowRight: 1, PageDown: -30, PageUp: 30 }[ev.key];
+            if ( ev.key === 'Home' || ev.key === 'End' ) {
+                ev.preventDefault();
+                setCursor( ev.key === 'Home' ? geo.d0 : geo.d1 );
+            } else if ( jump ) {
+                ev.preventDefault();
+                setCursor( state.cursor + jump * ( ev.shiftKey ? 7 : 1 ) );
+            }
+        } );
+        els.eStart.addEventListener( 'change', function() {
+            if ( !els.eEnd.value ) {
+                els.eEnd.value = els.eStart.value;
+            }
+            suggestHours();
+        } );
+        els.eEnd.addEventListener( 'change', suggestHours );
+        els.eHours.addEventListener( 'input', function() {
+            els.eHours.dataset.touched = '1';
+        } );
+        els.entryForm.addEventListener( 'submit', addEntry );
+        new ResizeObserver( function() {
+            if ( state && !els.plan.hidden && els.chart.clientWidth !== lastWidth ) {
+                drawChart();
+                setCursor( state.cursor );
+            }
+        } ).observe( els.chart );
+    }
+
+    function init() {
+        [ 'chart', 'date', 'drop', 'eEnd', 'eHours', 'eMsg', 'eStart', 'entries', 'entryForm', 'file', 'forget', 'hours', 'jumps', 'manual', 'notes', 'numbers', 'plan', 'rel', 'replace', 'start', 'startMsg', 'sub', 'topActions' ].forEach( function( id ) {
+            els[id] = $( id );
+        } );
+        wire();
+        const params = new URLSearchParams( location.search );
+        const saved = restore();
+        if ( params.has( 'sample' ) ) {
+            const s = sampleState();
+            s.cursor = E.parseIso( params.get( 'on' ) );
+            begin( s );
+        } else if ( saved ) {
+            begin( saved );
+        } else {
+            show( 'start' );
+        }
+    }
+
+    init();
+} )();

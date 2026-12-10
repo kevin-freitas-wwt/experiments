@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Headroom: see your PTO balance on any day ahead</title>
+    <meta name="description" content="Drop in your MyTime accrual export and drag along a timeline to see how many PTO (paid time off) hours you will have on any future date, including what the year-end carryover cap would take. Nothing is uploaded.">
+    <meta name="theme-color" content="#f4f6fa">
+    <meta name="color-scheme" content="light">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Experiments">
+    <meta property="og:title" content="Headroom: see your PTO balance on any day ahead">
+    <meta property="og:description" content="Drop in your MyTime accrual export and drag along a timeline to see how many PTO (paid time off) hours you will have on any future date, including what the year-end carryover cap would take. Nothing is uploaded.">
+    <meta property="og:url" content="https://kevin-freitas-wwt.github.io/experiments/Headroom/">
+    <meta property="og:image" content="https://kevin-freitas-wwt.github.io/experiments/Headroom/thumb.png">
+    <meta property="og:image:secure_url" content="https://kevin-freitas-wwt.github.io/experiments/Headroom/thumb.png">
+    <meta property="og:image:type" content="image/png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="A balance timeline for sample numbers, with a yellow bar at the year-end carryover cap and a large reading of the hours available on the chosen date">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Headroom: see your PTO balance on any day ahead">
+    <meta name="twitter:description" content="Drop in your MyTime accrual export and drag along a timeline to see how many PTO (paid time off) hours you will have on any future date, including what the year-end carryover cap would take. Nothing is uploaded.">
+    <meta name="twitter:image" content="https://kevin-freitas-wwt.github.io/experiments/Headroom/thumb.png">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230e1a33'/%3E%3Cpath d='M6 24h5v-5h5v-5h5v-5h5' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3Crect x='24' y='6' width='3.5' height='9' rx='1' fill='%23ffc42e'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="headroom.css">
+</head>
+<body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+        <a class="brand" href="./">
+            <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+                <rect width="32" height="32" rx="8" fill="#0e1a33"/>
+                <path d="M6 24h5v-5h5v-5h5v-5h5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                <rect x="24" y="6" width="3.5" height="9" rx="1" fill="#ffc42e"/>
+            </svg>
+            <span>Headroom</span>
+        </a>
+        <div class="actions" id="topActions" hidden>
+            <button class="link" id="replace" type="button">Replace export</button>
+            <button class="link" id="forget" type="button">Forget my numbers</button>
+        </div>
+    </header>
+
+    <main id="main">
+        <section class="start" id="start" aria-labelledby="startTitle">
+            <div class="intro">
+                <h1 id="startTitle">See your PTO balance on any day ahead</h1>
+                <p class="lede">PTO (paid time off) builds up a week at a time. Drop in your MyTime export, then drag along the timeline to see what you will have on any date.</p>
+            </div>
+
+            <div class="intake">
+                <label class="drop" id="drop" for="file">
+                    <svg viewBox="0 0 360 140" role="img" aria-label="A table of accrual rows turning into a stepped balance line that stops at a yellow cap bar">
+                        <rect x="2" y="6" width="120" height="128" rx="8" fill="#fff" stroke="#0e1a33" stroke-width="2"/>
+                        <path d="M16 30h92M16 50h92M16 90h92M16 110h58" stroke="#d3dae8" stroke-width="4" stroke-linecap="round"/>
+                        <path d="M16 70h92" stroke="#0e1a33" stroke-width="4" stroke-linecap="round"/>
+                        <path d="M128 70h36" stroke="#0e1a33" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/>
+                        <path d="M176 126h172" stroke="#d3dae8" stroke-width="2" stroke-linecap="round"/>
+                        <path d="M176 118h24v-14h24v-14h24v-14h24v-14h24v-14h24" fill="none" stroke="#0e1a33" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+                        <rect x="319" y="48" width="8" height="19" rx="2" fill="#ffc42e"/>
+                        <rect x="305" y="65" width="36" height="4" rx="2" fill="#ffc42e"/>
+                    </svg>
+                    <span class="drop-title">Drop Accrual Details here</span>
+                    <span class="drop-sub">A CSV (comma-separated values) file. You can also paste the table.</span>
+                    <span class="drop-btn">Choose a file</span>
+                    <input class="sr" id="file" type="file" accept=".csv,.tsv,.txt,text/csv,text/plain">
+                </label>
+                <p class="msg" id="startMsg" role="alert" hidden></p>
+
+                <ol class="steps">
+                    <li>In MyTime, open Dataviews &amp; Reports, then Dataview Library, then Accrual Details.</li>
+                    <li>Choose Share, then Export.</li>
+                    <li>Drop the file above. It is read in this page and never uploaded.</li>
+                </ol>
+
+                <p class="alt">
+                    <button class="link" id="manualBtn" type="button">Enter numbers instead</button>
+                    <button class="link" id="sampleBtn" type="button">Try sample numbers</button>
+                </p>
+
+                <form class="manual" id="manual" hidden novalidate>
+                    <div class="field">
+                        <label for="mBalance">Balance today, in hours</label>
+                        <input id="mBalance" inputmode="decimal" step="0.01" type="number">
+                    </div>
+                    <div class="field">
+                        <label for="mWeekly">Hours earned each week</label>
+                        <input id="mWeekly" inputmode="decimal" placeholder="3.08" step="0.01" type="number">
+                    </div>
+                    <div class="field">
+                        <label for="mAsOf">As of</label>
+                        <input id="mAsOf" type="date">
+                    </div>
+                    <button class="primary" type="submit">Show my balance</button>
+                    <p class="msg" id="mMsg" role="alert" hidden></p>
+                </form>
+            </div>
+        </section>
+
+        <section class="plan" id="plan" aria-label="Balance projection" hidden>
+            <div class="readout">
+                <div class="now">
+                    <div class="when">
+                        <label for="date">Balance on</label>
+                        <input id="date" type="date">
+                        <span class="rel" id="rel"></span>
+                    </div>
+                    <p class="figure"><output id="hours" for="date">0.0</output><span class="unit">hours</span></p>
+                    <p class="sub" id="sub"></p>
+                </div>
+                <div class="jumps" id="jumps" role="group" aria-label="Jump to a date"></div>
+            </div>
+
+            <div class="chart" id="chart" role="slider" tabindex="0" aria-label="Balance timeline. Use the arrow keys to move one day, hold Shift for one week."></div>
+
+            <ul class="notes" id="notes"></ul>
+
+            <div class="panels">
+                <section aria-labelledby="timeOffTitle">
+                    <h2 id="timeOffTitle">Time off you plan</h2>
+                    <p class="hint">Add trips you have not requested in MyTime yet. Weekends are skipped.</p>
+                    <ul class="entries" id="entries"></ul>
+                    <form class="entry-form" id="entryForm" novalidate>
+                        <div class="field">
+                            <label for="eStart">First day</label>
+                            <input id="eStart" type="date">
+                        </div>
+                        <div class="field">
+                            <label for="eEnd">Last day</label>
+                            <input id="eEnd" type="date">
+                        </div>
+                        <div class="field">
+                            <label for="eHours">Hours</label>
+                            <input id="eHours" inputmode="decimal" step="0.5" type="number">
+                        </div>
+                        <button class="primary" type="submit">Add time off</button>
+                    </form>
+                    <p class="msg" id="eMsg" role="alert" hidden></p>
+                </section>
+
+                <section aria-labelledby="numbersTitle">
+                    <h2 id="numbersTitle">Numbers behind the chart</h2>
+                    <p class="hint">Change any of these and the chart follows.</p>
+                    <div class="numbers" id="numbers"></div>
+                </section>
+            </div>
+        </section>
+    </main>
+
+    <footer class="foot">
+        <p>Headroom is a personal experiment, not an official company tool. MyTime holds your real balance.</p>
+    </footer>
+
+    <script src="engine.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
