@@ -388,8 +388,9 @@
             if ( g.lost > 0.05 ) {
                 out.push( '<rect class="gate" x="' + ( gx - 4 ).toFixed( 1 ) + '" y="' + y( g.before ).toFixed( 1 ) + '" width="8" height="' + ( y( g.after ) - y( g.before ) ).toFixed( 1 ) + '" rx="2"><title>' + fmt( g.lost ) + ' hours above the cap are lost on ' + longDate( g.day ) + '.</title></rect>' );
                 out.push( svgText( gx + ( nearLeft ? 14 : -14 ), Math.max( 14, y( g.before ) - 10 ), 'gate-label', fmt( g.lost ) + ' hours lost', nearLeft ? 'start' : 'end' ) );
+            } else {
+                out.push( '<rect class="gate" x="' + ( gx - 3 ).toFixed( 1 ) + '" y="' + ( y( state.cap ) - 10 ).toFixed( 1 ) + '" width="6" height="20" rx="2"><title>The cap takes effect on ' + longDate( g.day ) + '.</title></rect>' );
             }
-            out.push( '<rect class="gate" x="' + ( gx - 16 ).toFixed( 1 ) + '" y="' + ( y( state.cap ) - 2 ).toFixed( 1 ) + '" width="32" height="4" rx="2"><title>The cap takes effect on ' + longDate( g.day ) + '.</title></rect>' );
         } );
 
         out.push( '<g id="cur"><line class="cur-line" x1="0" x2="0" y1="' + m.t + '" y2="' + ( m.t + ih ) + '"/><circle class="cur-dot" id="curDot" r="7" cx="0" cy="0"/></g>' );
