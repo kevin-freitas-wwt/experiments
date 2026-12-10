@@ -1,6 +1,7 @@
 ( function() {
     const E = window.HeadroomEngine;
     const KEY = 'headroom.v1';
+    const MORPH_MS = 480;
     const ENTRIES_KEY = 'headroom.entries.v1';
     const HIRE_KEY = 'headroom.hire.v1';
     const THEME_KEY = 'headroom.theme.v1';
@@ -30,6 +31,9 @@
     let animate = false;
     let lastWidth = 0;
     let hot = null;
+    let onScreen = null;
+    let plot = null;
+    let raf = 0;
     let fullEnd = 0;
     let stale = false;
     let stepPlan = { match: null, steps: [] };
@@ -298,15 +302,21 @@
             return m.t + ( y1 - h ) / ( y1 - y0 ) * ih;
         };
         const out = [];
-        let path = 'M' + x( d0 ).toFixed( 1 ) + ',' + y( bal[0] ).toFixed( 1 );
-
-        for ( let i = 1; i < days.length; i++ ) {
-            if ( bal[i] !== bal[i - 1] ) {
-                path += 'H' + x( days[i] ).toFixed( 1 ) + 'V' + y( bal[i] ).toFixed( 1 );
+        const trace = function( b ) {
+            let p = 'M' + x( d0 ).toFixed( 1 ) + ',' + y( b[0] ).toFixed( 1 );
+            for ( let i = 1; i < days.length; i++ ) {
+                if ( b[i] !== b[i - 1] ) {
+                    p += 'H' + x( days[i] ).toFixed( 1 ) + 'V' + y( b[i] ).toFixed( 1 );
+                }
             }
-        }
-        path += 'H' + x( d1 ).toFixed( 1 );
-        const area = path + 'V' + y( 0 ).toFixed( 1 ) + 'H' + x( d0 ).toFixed( 1 ) + 'Z';
+            return p + 'H' + x( d1 ).toFixed( 1 );
+        };
+        const close = function( p ) {
+            return p + 'V' + y( 0 ).toFixed( 1 ) + 'H' + x( d0 ).toFixed( 1 ) + 'Z';
+        };
+        const path = trace( bal );
+        const area = close( path );
+        cancelAnimationFrame( raf );
 
         out.push( '<defs>' );
         out.push( '<clipPath id="above"><rect x="' + m.l + '" y="' + m.t + '" width="' + iw + '" height="' + ( y( 0 ) - m.t ).toFixed( 1 ) + '"/></clipPath>' );
@@ -423,8 +433,54 @@
         els.cur = $( 'cur' );
         els.curDot = $( 'curDot' );
         geo = { d0, d1, iw, l: m.l, x, y };
+        onScreen = bal;
+        plot = function( b ) {
+            const p = trace( b );
+            return { area: close( p ), path: p };
+        };
         lastWidth = els.chart.clientWidth;
         animate = false;
+    }
+
+    function morph( before ) {
+        const after = onScreen;
+        if ( !before || before.length !== after.length || matchMedia( '(prefers-reduced-motion: reduce)' ).matches ) {
+            return;
+        }
+        const line = els.chart.querySelector( '.line' );
+        const pos = els.chart.querySelector( '.pos' );
+        const neg = els.chart.querySelector( '.neg' );
+        const t0 = performance.now();
+        const frame = function( now ) {
+            const t = clamp( ( now - t0 ) / MORPH_MS, 0, 1 );
+            const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow( -2 * t + 2, 3 ) / 2;
+            const cur = t === 1 ? after : after.map( function( v, i ) {
+                return before[i] + ( v - before[i] ) * e;
+            } );
+            const r = plot( cur );
+            const k = state.cursor - geo.d0;
+            line.setAttribute( 'd', r.path );
+            pos.setAttribute( 'd', r.area );
+            neg.setAttribute( 'd', r.area );
+            onScreen = cur;
+            els.curDot.setAttribute( 'cy', geo.y( cur[k] ).toFixed( 1 ) );
+            els.hours.textContent = fmt( cur[k] );
+            if ( t < 1 ) {
+                raf = requestAnimationFrame( frame );
+            } else {
+                setCursor( state.cursor );
+            }
+        };
+        frame( t0 );
+        raf = requestAnimationFrame( frame );
+    }
+
+    function change( fn ) {
+        const before = onScreen ? onScreen.slice() : null;
+        fn();
+        save();
+        render();
+        morph( before );
     }
 
     function setCursor( day, reveal ) {
@@ -615,22 +671,22 @@
             label.appendChild( el( 'span', { className: 'amount' }, fmt( e.hours ).replace( '.0', '' ) + ' hours' + ( e.off ? ', not counted' : '' ) ) );
             const tools = el( 'span', { className: 'tools' } );
             tools.appendChild( tool( e.off ? 'eyeOff' : 'eye', ( e.off ? 'Count time off ' : 'Leave out time off ' ) + range, function() {
-                e.off = !e.off;
-                if ( !e.off ) {
-                    delete e.off;
-                }
-                save();
-                render();
+                change( function() {
+                    e.off = !e.off;
+                    if ( !e.off ) {
+                        delete e.off;
+                    }
+                } );
                 const again = els.entries.querySelector( '.entry[data-i="' + i + '"] .tool' );
                 if ( again ) {
                     again.focus();
                 }
             } ) );
             tools.appendChild( tool( 'trash', 'Remove time off ' + range, function() {
-                hot = null;
-                state.entries.splice( i, 1 );
-                save();
-                render();
+                change( function() {
+                    hot = null;
+                    state.entries.splice( i, 1 );
+                } );
             } ) );
             li.appendChild( label );
             li.appendChild( tools );
@@ -755,14 +811,14 @@
             return say( els.eMsg, 'Enter how many hours you will take.' );
         }
         say( els.eMsg, '' );
-        state.entries.push( { end, hours, start } );
-        state.entries.sort( function( a, b ) {
-            return a.start - b.start;
+        change( function() {
+            state.entries.push( { end, hours, start } );
+            state.entries.sort( function( a, b ) {
+                return a.start - b.start;
+            } );
+            els.entryForm.reset();
+            delete els.eHours.dataset.touched;
         } );
-        els.entryForm.reset();
-        delete els.eHours.dataset.touched;
-        save();
-        render();
     }
 
     function submitManual( ev ) {
