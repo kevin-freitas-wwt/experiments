@@ -695,6 +695,16 @@ h2 {
     margin: 0;
 }
 
+.foot a {
+    color: var(--ink);
+    text-decoration-color: var(--edge);
+    text-underline-offset: 3px;
+}
+
+.foot a:hover {
+    text-decoration-color: var(--ink);
+}
+
 @media (min-width: 760px) {
     .readout {
         grid-template-columns: minmax(0, 1fr) auto;
