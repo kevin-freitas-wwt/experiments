@@ -108,27 +108,29 @@
         </section>
 
         <section class="plan" id="plan" aria-label="Balance projection" hidden>
-            <div class="readout">
-                <div class="now">
-                    <div class="when">
-                        <label for="date">Balance on</label>
-                        <input id="date" type="date">
-                        <span class="rel" id="rel"></span>
+            <div class="view">
+                <div class="readout">
+                    <div class="now">
+                        <div class="when">
+                            <label for="date">Balance on</label>
+                            <input id="date" type="date">
+                            <span class="rel" id="rel"></span>
+                        </div>
+                        <p class="figure"><output id="hours" for="date">0.0</output><span class="unit">hours</span></p>
+                        <p class="sub" id="sub"></p>
                     </div>
-                    <p class="figure"><output id="hours" for="date">0.0</output><span class="unit">hours</span></p>
-                    <p class="sub" id="sub"></p>
+                    <div class="jumps" id="jumps" role="group" aria-label="Jump to a date"></div>
                 </div>
-                <div class="jumps" id="jumps" role="group" aria-label="Jump to a date"></div>
+
+                <div class="chart" id="chart" role="slider" tabindex="0" aria-label="Balance timeline. Use the arrow keys to move one day, hold Shift for one week."></div>
+
+                <div class="zoom">
+                    <input id="zoom" aria-label="Zoom the chart. The start date stays fixed." max="200" min="0" step="1" type="range" value="200">
+                    <p class="zoom-text" id="zoomText"></p>
+                </div>
+
+                <ul class="notes" id="notes"></ul>
             </div>
-
-            <div class="chart" id="chart" role="slider" tabindex="0" aria-label="Balance timeline. Use the arrow keys to move one day, hold Shift for one week."></div>
-
-            <div class="zoom">
-                <input id="zoom" aria-label="Zoom the chart. The start date stays fixed." max="200" min="0" step="1" type="range" value="200">
-                <p class="zoom-text" id="zoomText"></p>
-            </div>
-
-            <ul class="notes" id="notes"></ul>
 
             <div class="panels">
                 <section aria-labelledby="timeOffTitle">

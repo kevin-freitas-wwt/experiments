@@ -634,11 +634,13 @@ h2 {
 }
 
 .entry b {
+    display: block;
     font-weight: 800;
 }
 
-.entry.off span {
+.amount {
     color: var(--slate);
+    font-size: 15px;
 }
 
 .entry.off b {
@@ -816,6 +818,16 @@ h2 {
     text-decoration-color: var(--ink);
 }
 
+body.wide .top,
+body.wide main,
+body.wide .foot {
+    max-width: none;
+}
+
+.view {
+    min-width: 0;
+}
+
 @media (min-width: 760px) {
     .readout {
         grid-template-columns: minmax(0, 1fr) auto;
@@ -831,6 +843,22 @@ h2 {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }
 
+}
+
+@media (min-width: 1040px) {
+    .plan {
+        align-items: start;
+        display: grid;
+        gap: 0 clamp(32px, 4vw, 64px);
+        grid-template-columns: minmax(0, 1fr) clamp(340px, 28vw, 460px);
+    }
+
+    .panels {
+        margin-top: 0;
+        max-width: none;
+        position: sticky;
+        top: 16px;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {

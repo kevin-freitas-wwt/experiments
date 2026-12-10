@@ -182,6 +182,7 @@
         els.start.hidden = name !== 'start';
         els.plan.hidden = name !== 'plan';
         els.topActions.hidden = name !== 'plan';
+        document.body.classList.toggle( 'wide', name === 'plan' );
         if ( state ) {
             els.replace.textContent = state.source === 'sample' ? 'Use my own export' : 'Replace export';
             els.forget.hidden = state.source === 'sample';
@@ -256,7 +257,7 @@
 
     function drawChart() {
         const W = Math.max( 320, els.chart.clientWidth );
-        const H = clamp( Math.round( W * 0.32 ), 260, 380 );
+        const H = clamp( Math.round( W * 0.32 ), 260, 440 );
         const m = { b: 34, l: 50, r: 18, t: 24 };
         const iw = W - m.l - m.r;
         const ih = H - m.t - m.b;
@@ -568,7 +569,7 @@
             const range = e.start === e.end ? shortDate( e.start ) : shortDate( e.start ) + ' to ' + shortDate( e.end );
             const label = el( 'span' );
             label.appendChild( el( 'b', {}, range + ', ' + E.fromDay( e.end ).y ) );
-            label.appendChild( document.createTextNode( '  ' + fmt( e.hours ).replace( '.0', '' ) + ' hours' + ( e.off ? ', not counted' : '' ) ) );
+            label.appendChild( el( 'span', { className: 'amount' }, fmt( e.hours ).replace( '.0', '' ) + ' hours' + ( e.off ? ', not counted' : '' ) ) );
             const tools = el( 'span', { className: 'tools' } );
             tools.appendChild( tool( e.off ? 'eyeOff' : 'eye', ( e.off ? 'Count time off ' : 'Leave out time off ' ) + range, function() {
                 e.off = !e.off;
