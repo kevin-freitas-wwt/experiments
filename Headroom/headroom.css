@@ -632,13 +632,14 @@ h2 {
 }
 
 .entry b {
-    display: block;
+    font-size: 18px;
     font-weight: 800;
 }
 
 .amount {
     color: var(--slate);
-    font-size: 15px;
+    font-size: 14px;
+    margin-left: 10px;
 }
 
 .entry.off b {

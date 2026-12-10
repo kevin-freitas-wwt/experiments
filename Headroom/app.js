@@ -57,6 +57,23 @@
         return fmtShort.format( asDate( day ) );
     }
 
+    function rangeText( start, end ) {
+        const now = E.fromDay( today() ).y;
+        const a = E.fromDay( start );
+        const b = E.fromDay( end );
+        const year = b.y === now ? '' : ', ' + b.y;
+        if ( start === end ) {
+            return shortDate( start ) + year;
+        }
+        if ( a.y !== b.y ) {
+            return shortDate( start ) + ( a.y === now ? '' : ', ' + a.y ) + ' to ' + shortDate( end ) + year;
+        }
+        if ( a.m === b.m ) {
+            return shortDate( start ) + '-' + b.d + year;
+        }
+        return shortDate( start ) + '-' + shortDate( end ) + year;
+    }
+
     function localDay( date ) {
         return E.toDay( date.getFullYear(), date.getMonth() + 1, date.getDate() );
     }
@@ -340,7 +357,7 @@
             const a = x( Math.max( e.start, d0 ) );
             const b = x( Math.min( e.end + 1, d1 ) );
             if ( b > a ) {
-                out.push( '<rect class="band" x="' + a.toFixed( 1 ) + '" y="' + m.t + '" width="' + ( b - a ).toFixed( 1 ) + '" height="' + ih + '"><title>' + shortDate( e.start ) + ' to ' + shortDate( e.end ) + '</title></rect>' );
+                out.push( '<rect class="band" x="' + a.toFixed( 1 ) + '" y="' + m.t + '" width="' + ( b - a ).toFixed( 1 ) + '" height="' + ih + '"><title>' + rangeText( e.start, e.end ) + '</title></rect>' );
             }
         } );
 
@@ -566,9 +583,9 @@
         }
         state.entries.forEach( function( e, i ) {
             const li = el( 'li', { className: e.off ? 'entry off' : 'entry' } );
-            const range = e.start === e.end ? shortDate( e.start ) : shortDate( e.start ) + ' to ' + shortDate( e.end );
+            const range = rangeText( e.start, e.end );
             const label = el( 'span' );
-            label.appendChild( el( 'b', {}, range + ', ' + E.fromDay( e.end ).y ) );
+            label.appendChild( el( 'b', {}, range ) );
             label.appendChild( el( 'span', { className: 'amount' }, fmt( e.hours ).replace( '.0', '' ) + ' hours' + ( e.off ? ', not counted' : '' ) ) );
             const tools = el( 'span', { className: 'tools' } );
             tools.appendChild( tool( e.off ? 'eyeOff' : 'eye', ( e.off ? 'Count time off ' : 'Leave out time off ' ) + range, function() {
