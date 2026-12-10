@@ -2,6 +2,7 @@
     const E = window.HeadroomEngine;
     const KEY = 'headroom.v1';
     const ENTRIES_KEY = 'headroom.entries.v1';
+    const HIRE_KEY = 'headroom.hire.v1';
     const VERSION = 2;
     const ZOOM_MIN = 28;
     const ZOOM_STEPS = 200;
@@ -15,6 +16,7 @@
         { hint: 'Current Balance minus Planned Takings in MyTime.', key: 'available', label: 'Balance on the date below', step: '0.01' },
         { hint: 'The day the export was made.', key: 'asOf', label: 'Numbers as of', type: 'date' },
         { hint: 'Added every Friday in the model.', key: 'weekly', label: 'Hours earned each week', step: '0.01' },
+        { hint: 'Optional. Raises your weekly rate on your 5 and 10 year anniversaries.', key: 'hire', label: 'Hire date', type: 'date' },
         { hint: CAP_HINT, key: 'cap', label: 'Year-end carryover cap', step: '1' },
         { hint: 'The most you can owe at any time, per HR.', key: 'borrowLimit', label: 'Borrowing limit', step: '1' },
         { hint: 'Turns time off into days.', key: 'hoursPerDay', label: 'Hours in a workday', step: '0.5' }
@@ -28,6 +30,7 @@
     let lastWidth = 0;
     let fullEnd = 0;
     let stale = false;
+    let stepPlan = { match: null, steps: [] };
 
     function $( id ) {
         return document.getElementById( id );
@@ -94,6 +97,7 @@
             flags: {},
             future: null,
             held: 0,
+            hire: null,
             hoursPerDay: 8,
             periodEnd: null,
             source: 'manual',
@@ -129,6 +133,15 @@
         }
     }
 
+    function loadHire() {
+        try {
+            const day = parseInt( localStorage.getItem( HIRE_KEY ), 10 );
+            return isFinite( day ) ? day : null;
+        } catch ( e ) {
+            return null;
+        }
+    }
+
     function save() {
         if ( !state || state.source === 'sample' ) {
             return;
@@ -136,6 +149,11 @@
         try {
             localStorage.setItem( KEY, JSON.stringify( Object.assign( {}, state, { entries: [] } ) ) );
             localStorage.setItem( ENTRIES_KEY, JSON.stringify( state.entries ) );
+            if ( state.hire == null ) {
+                localStorage.removeItem( HIRE_KEY );
+            } else {
+                localStorage.setItem( HIRE_KEY, String( state.hire ) );
+            }
         } catch ( e ) {}
     }
 
@@ -153,7 +171,7 @@
                 stale = true;
                 return null;
             }
-            return base( Object.assign( saved, { entries: loadEntries() } ) );
+            return base( Object.assign( saved, { entries: loadEntries(), hire: loadHire() == null ? saved.hire : loadHire() } ) );
         } catch ( e ) {
             return null;
         }
@@ -196,6 +214,7 @@
             flags: { noRate: d.weekly == null, profile: ex.carryover ? ex.profile : '', profileCap: ex.carryover || 0, timePeriod: ex.timePeriod },
             future: d.future,
             held: d.held,
+            hire: loadHire(),
             periodEnd: ex.periodEnd,
             source: 'export',
             weekly: d.weekly || 0
@@ -328,7 +347,7 @@
         out.push( '<line class="zero" x1="' + m.l + '" x2="' + ( m.l + iw ) + '" y1="' + y( 0 ).toFixed( 1 ) + '" y2="' + y( 0 ).toFixed( 1 ) + '"/>' );
         out.push( '<line class="floor" x1="' + m.l + '" x2="' + ( m.l + iw ) + '" y1="' + y( -state.borrowLimit ).toFixed( 1 ) + '" y2="' + y( -state.borrowLimit ).toFixed( 1 ) + '"/>' );
         out.push( svgText( m.l + iw - 4, y( -state.borrowLimit ) - 6, 'floor-label', 'Borrowing limit', 'end' ) );
-        out.push( '<line class="cap-line" x1="' + m.l + '" x2="' + ( m.l + iw ) + '" y1="' + y( state.cap ).toFixed( 1 ) + '" y2="' + y( state.cap ).toFixed( 1 ) + '"/>' );
+        out.push( '<line class="cap-line" x1="' + m.l + '" x2="' + ( m.l + iw ) + '" y1="' + y( state.cap ).toFixed( 1 ) + '" y2="' + y( state.cap ).toFixed( 1 ) + '"><title>Carryover cap, ' + fmt( state.cap ).replace( '.0', '' ) + ' hours. Hours above it on December 31 are lost on January 1.</title></line>' );
         const capText = ( W < 520 ? 'Cap ' : 'Carryover cap ' ) + fmt( state.cap ).replace( '.0', '' ) + ' hours';
         const capW = capText.length * 7.2;
         const yc = y( state.cap );
@@ -366,10 +385,10 @@
             const gx = x( g.day );
             const nearLeft = gx - m.l < iw / 2;
             if ( g.lost > 0.05 ) {
-                out.push( '<rect class="gate" x="' + ( gx - 4 ).toFixed( 1 ) + '" y="' + y( g.before ).toFixed( 1 ) + '" width="8" height="' + ( y( g.after ) - y( g.before ) ).toFixed( 1 ) + '" rx="2"/>' );
+                out.push( '<rect class="gate" x="' + ( gx - 4 ).toFixed( 1 ) + '" y="' + y( g.before ).toFixed( 1 ) + '" width="8" height="' + ( y( g.after ) - y( g.before ) ).toFixed( 1 ) + '" rx="2"><title>' + fmt( g.lost ) + ' hours above the cap are lost on ' + longDate( g.day ) + '.</title></rect>' );
                 out.push( svgText( gx + ( nearLeft ? 14 : -14 ), Math.max( 14, y( g.before ) - 10 ), 'gate-label', fmt( g.lost ) + ' hours lost', nearLeft ? 'start' : 'end' ) );
             }
-            out.push( '<rect class="gate" x="' + ( gx - 16 ).toFixed( 1 ) + '" y="' + ( y( state.cap ) - 2 ).toFixed( 1 ) + '" width="32" height="4" rx="2"/>' );
+            out.push( '<rect class="gate" x="' + ( gx - 16 ).toFixed( 1 ) + '" y="' + ( y( state.cap ) - 2 ).toFixed( 1 ) + '" width="32" height="4" rx="2"><title>The cap takes effect on ' + longDate( g.day ) + '.</title></rect>' );
         } );
 
         out.push( '<g id="cur"><line class="cur-line" x1="0" x2="0" y1="' + m.t + '" y2="' + ( m.t + ih ) + '"/><circle class="cur-dot" id="curDot" r="7" cx="0" cy="0"/></g>' );
@@ -483,6 +502,12 @@
         verdict.negative.forEach( function( n ) {
             list.push( { kind: 'warn', text: 'You would end ' + n.year + ' at ' + fmt( n.hours ) + ' hours. Borrowed time has to be earned back by December 31.' } );
         } );
+        if ( s.hire != null && stepPlan.match === false ) {
+            list.push( { kind: 'info', text: 'Your hire date puts you on a different handbook rate than your export shows, so no rate increases are applied.' } );
+        }
+        stepPlan.steps.forEach( function( t ) {
+            list.push( { kind: 'info', text: 'From ' + longDate( t.after + 7 ) + ', at ' + t.from + ' years of service, you earn ' + t.weekly.toFixed( 2 ) + ' hours a week.' } );
+        } );
         if ( s.held > 0 ) {
             list.push( { kind: 'info', text: 'MyTime shows ' + fmt( s.held ) + ' hours already requested. The export has no dates for them, so the chart takes them off your balance now.' } );
         }
@@ -537,10 +562,10 @@
             input.addEventListener( 'input', function() {
                 if ( f.type === 'date' ) {
                     const day = E.parseIso( input.value );
-                    if ( day == null ) {
+                    if ( day == null && f.key !== 'hire' ) {
                         return;
                     }
-                    state.asOf = day;
+                    state[f.key] = day;
                 } else {
                     const v = parseFloat( input.value );
                     if ( !isFinite( v ) || v < 0 && f.key !== 'available' ) {
@@ -564,7 +589,7 @@
         FIELDS.forEach( function( f ) {
             const input = $( 'n-' + f.key );
             if ( document.activeElement !== input ) {
-                input.value = f.type === 'date' ? E.toIso( state.asOf ) : String( +state[f.key].toFixed( 2 ) );
+                input.value = f.type === 'date' ? ( state[f.key] == null ? '' : E.toIso( state[f.key] ) ) : String( +state[f.key].toFixed( 2 ) );
             }
         } );
         const f = state.flags || {};
@@ -588,6 +613,7 @@
         const horizon = E.toDay( E.fromDay( s.asOf ).y + 1, 12, 31 );
         fullEnd = horizon;
         s.viewEnd = clamp( s.viewEnd || horizon, s.asOf + ZOOM_MIN, horizon );
+        stepPlan = E.stepRates( s.hire, s.asOf, s.weekly, horizon );
         run = E.project( {
             asOf: s.asOf,
             balance: s.available,
@@ -596,6 +622,7 @@
             future: s.future,
             horizon,
             periodEnd: s.periodEnd,
+            steps: stepPlan.steps,
             weekly: s.weekly
         } );
         verdict = E.review( run, s );
@@ -665,13 +692,14 @@
             return say( $( 'mMsg' ), 'Enter the hours you earn each week. It is on your Accrual Details export, or work it out as hours a year divided by 52.' );
         }
         say( $( 'mMsg' ), '' );
-        begin( base( { asOf, available: balance, entries: loadEntries(), source: 'manual', weekly } ) );
+        begin( base( { asOf, available: balance, entries: loadEntries(), hire: loadHire(), source: 'manual', weekly } ) );
     }
 
     function forget() {
         try {
             localStorage.removeItem( KEY );
             localStorage.removeItem( ENTRIES_KEY );
+            localStorage.removeItem( HIRE_KEY );
         } catch ( e ) {}
         state = null;
         show( 'start' );

@@ -1,6 +1,10 @@
 ( function( root ) {
     const MS_DAY = 86400000;
     const GRANT_WEEKDAY = 5;
+    const LADDERS = [
+        [ { annual: 160, from: 0 }, { annual: 200, from: 5 }, { annual: 240, from: 10 } ],
+        [ { annual: 48, from: 0 }, { annual: 72, from: 10 } ]
+    ];
     const REQUIRED = [ 'Current Balance', 'Earned to Date', 'Ending Balance', 'Planned Takings' ];
 
     function pad( n ) {
@@ -187,6 +191,42 @@
         return map;
     }
 
+    function yearsAt( hire, day ) {
+        let n = fromDay( day ).y - fromDay( hire ).y;
+        const p = fromDay( hire );
+        while ( n > 0 && toDay( p.y + n, p.m, p.d ) > day ) {
+            n--;
+        }
+        return Math.max( 0, n );
+    }
+
+    function stepRates( hire, asOf, weekly, horizon ) {
+        if ( hire == null || hire > asOf || !( weekly > 0 ) ) {
+            return { match: null, steps: [] };
+        }
+        const annual = weekly * 52;
+        const years = yearsAt( hire, asOf );
+        const p = fromDay( hire );
+        for ( let i = 0; i < LADDERS.length; i++ ) {
+            const tiers = LADDERS[i];
+            const now = tiers.filter( function( t ) {
+                return t.from <= years;
+            } ).pop();
+            if ( Math.abs( annual - now.annual ) / now.annual <= 0.06 ) {
+                const steps = tiers.filter( function( t ) {
+                    return t.from > years;
+                } ).map( function( t ) {
+                    const day = toDay( p.y + t.from, p.m, p.d );
+                    return { after: day + ( GRANT_WEEKDAY - weekday( day ) + 7 ) % 7, annual: t.annual, day, from: t.from, weekly: weekly * t.annual / now.annual };
+                } ).filter( function( t ) {
+                    return t.day <= horizon;
+                } );
+                return { match: true, steps };
+            }
+        }
+        return { match: false, steps: [] };
+    }
+
     function project( s ) {
         const taken = plannedByDay( s.entries );
         const left = s.future == null ? 0 : countGrants( s.asOf, s.periodEnd );
@@ -194,6 +234,13 @@
         const days = [ s.asOf ];
         const bal = [ s.balance ];
         const gates = [];
+        const rate = function( d ) {
+            let w = s.weekly;
+            ( s.steps || [] ).forEach( function( t ) {
+                w = d > t.after ? t.weekly : w;
+            } );
+            return w;
+        };
         let cur = s.balance;
         for ( let d = s.asOf + 1; d <= s.horizon; d++ ) {
             const p = fromDay( d );
@@ -203,7 +250,7 @@
                 gates.push( { after: cur, before, day: d, lost: before - cur } );
             }
             if ( weekday( d ) === GRANT_WEEKDAY ) {
-                cur += calibrated != null && d <= s.periodEnd ? calibrated : s.weekly;
+                cur += calibrated != null && d <= s.periodEnd ? calibrated : rate( d );
             }
             cur -= taken.get( d ) || 0;
             days.push( d );
@@ -237,7 +284,7 @@
         };
     }
 
-    const api = { balanceOn, countWorkdays, derive, fromDay, isWorkday, parseIso, project, readExport, review, toDay, toIso, weekday, yearEnd };
+    const api = { balanceOn, countWorkdays, derive, fromDay, isWorkday, parseIso, project, readExport, review, stepRates, toDay, toIso, weekday, yearEnd, yearsAt };
 
     if ( typeof module !== 'undefined' && module.exports ) {
         module.exports = api;
