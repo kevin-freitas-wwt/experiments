@@ -151,6 +151,17 @@ input {
     color: var(--ink);
 }
 
+.link--strong {
+    color: var(--ink);
+    font-weight: 700;
+}
+
+.sep {
+    color: var(--rule);
+    margin: 0 -8px;
+    user-select: none;
+}
+
 main {
     margin: 0 auto;
     max-width: 1120px;
