@@ -1,6 +1,10 @@
 ( function() {
     const E = window.HeadroomEngine;
     const KEY = 'headroom.v1';
+    const ENTRIES_KEY = 'headroom.entries.v1';
+    const VERSION = 2;
+    const ZOOM_MIN = 28;
+    const ZOOM_STEPS = 200;
     const DAY_MS = 86400000;
     const nf = new Intl.NumberFormat( 'en-US', { maximumFractionDigits: 1, minimumFractionDigits: 1 } );
     const fmtLong = new Intl.DateTimeFormat( 'en-US', { day: 'numeric', month: 'short', timeZone: 'UTC', weekday: 'short', year: 'numeric' } );
@@ -22,6 +26,8 @@
     let geo = null;
     let animate = false;
     let lastWidth = 0;
+    let fullEnd = 0;
+    let stale = false;
 
     function $( id ) {
         return document.getElementById( id );
@@ -91,6 +97,8 @@
             hoursPerDay: 8,
             periodEnd: null,
             source: 'manual',
+            v: VERSION,
+            viewEnd: null,
             weekly: 0
         }, over );
     }
@@ -110,19 +118,42 @@
         } );
     }
 
+    function loadEntries() {
+        try {
+            const list = JSON.parse( localStorage.getItem( ENTRIES_KEY ) );
+            return Array.isArray( list ) ? list.filter( function( e ) {
+                return e && isFinite( e.start ) && isFinite( e.end ) && e.hours > 0;
+            } ) : [];
+        } catch ( e ) {
+            return [];
+        }
+    }
+
     function save() {
         if ( !state || state.source === 'sample' ) {
             return;
         }
         try {
-            localStorage.setItem( KEY, JSON.stringify( state ) );
+            localStorage.setItem( KEY, JSON.stringify( Object.assign( {}, state, { entries: [] } ) ) );
+            localStorage.setItem( ENTRIES_KEY, JSON.stringify( state.entries ) );
         } catch ( e ) {}
     }
 
     function restore() {
         try {
             const saved = JSON.parse( localStorage.getItem( KEY ) );
-            return saved && typeof saved.available === 'number' ? base( saved ) : null;
+            if ( !saved || typeof saved.available !== 'number' ) {
+                return null;
+            }
+            if ( Array.isArray( saved.entries ) && saved.entries.length && !loadEntries().length ) {
+                localStorage.setItem( ENTRIES_KEY, JSON.stringify( saved.entries ) );
+            }
+            if ( saved.source === 'export' && saved.v !== VERSION ) {
+                localStorage.removeItem( KEY );
+                stale = true;
+                return null;
+            }
+            return base( Object.assign( saved, { entries: loadEntries() } ) );
         } catch ( e ) {
             return null;
         }
@@ -140,6 +171,9 @@
 
     function begin( s ) {
         state = s;
+        s.entries = s.entries.filter( function( e ) {
+            return e.end > s.asOf;
+        } );
         animate = true;
         els.more.open = !!( s.flags && s.flags.noRate );
         save();
@@ -158,6 +192,7 @@
             asOf: when ? localDay( when ) : today(),
             available: d.balance - d.held,
             cap: ex.carryover || 40,
+            entries: loadEntries(),
             flags: { noRate: d.weekly == null, profile: ex.carryover ? ex.profile : '', profileCap: ex.carryover || 0, timePeriod: ex.timePeriod },
             future: d.future,
             held: d.held,
@@ -168,6 +203,7 @@
     }
 
     function say( node, text ) {
+        node.classList.remove( 'calm' );
         node.textContent = text;
         node.hidden = !text;
     }
@@ -205,9 +241,14 @@
         const iw = W - m.l - m.r;
         const ih = H - m.t - m.b;
         const d0 = run.days[0];
-        const d1 = run.days[run.days.length - 1];
-        const lo = Math.min( -state.borrowLimit, Math.min.apply( null, run.bal ) );
-        const hi = Math.max( state.cap, Math.max.apply( null, run.bal ) );
+        const d1 = state.viewEnd;
+        const days = run.days.slice( 0, d1 - d0 + 1 );
+        const bal = run.bal.slice( 0, d1 - d0 + 1 );
+        const gates = run.gates.filter( function( g ) {
+            return g.day <= d1;
+        } );
+        const lo = Math.min( -state.borrowLimit, Math.min.apply( null, bal ) );
+        const hi = Math.max( state.cap, Math.max.apply( null, bal ) );
         const step = niceStep( ( hi - lo ) / 5 );
         const y0 = Math.floor( lo / step ) * step;
         const y1 = Math.ceil( hi / step ) * step;
@@ -218,11 +259,11 @@
             return m.t + ( y1 - h ) / ( y1 - y0 ) * ih;
         };
         const out = [];
-        let path = 'M' + x( d0 ).toFixed( 1 ) + ',' + y( run.bal[0] ).toFixed( 1 );
+        let path = 'M' + x( d0 ).toFixed( 1 ) + ',' + y( bal[0] ).toFixed( 1 );
 
-        for ( let i = 1; i < run.days.length; i++ ) {
-            if ( run.bal[i] !== run.bal[i - 1] ) {
-                path += 'H' + x( run.days[i] ).toFixed( 1 ) + 'V' + y( run.bal[i] ).toFixed( 1 );
+        for ( let i = 1; i < days.length; i++ ) {
+            if ( bal[i] !== bal[i - 1] ) {
+                path += 'H' + x( days[i] ).toFixed( 1 ) + 'V' + y( bal[i] ).toFixed( 1 );
             }
         }
         path += 'H' + x( d1 ).toFixed( 1 );
@@ -240,22 +281,36 @@
             out.push( svgText( m.l - 8, y( v ) + 4.5, 'tick', fmt( v ).replace( '.0', '' ), 'end' ) );
         }
 
-        const p0 = E.fromDay( d0 );
-        const narrow = W < 520;
-        for ( let yr = p0.y, mo = p0.m; ; ) {
-            const day = E.toDay( yr, mo, 1 );
-            if ( day > d1 ) {
-                break;
+        const tick = function( day, text ) {
+            out.push( '<line class="grid" x1="' + x( day ).toFixed( 1 ) + '" x2="' + x( day ).toFixed( 1 ) + '" y1="' + ( m.t + ih ) + '" y2="' + ( m.t + ih + 6 ) + '"/>' );
+            out.push( svgText( x( day ) + 4, m.t + ih + 22, 'tick', text ) );
+        };
+        if ( d1 - d0 <= 90 ) {
+            const weekStep = 7 * Math.max( 1, Math.ceil( 62 / ( 7 * iw / ( d1 - d0 ) ) ) );
+            let first = d0 + ( 8 - E.weekday( d0 ) ) % 7;
+            first += first - d0 < 4 ? 7 : 0;
+            for ( let day = first; day <= d1; day += weekStep ) {
+                tick( day, shortDate( day ) );
             }
-            const labelled = narrow ? mo === 1 || mo === 7 : ( mo - 1 ) % 3 === 0;
-            if ( day > d0 + 20 && labelled ) {
-                out.push( '<line class="grid" x1="' + x( day ).toFixed( 1 ) + '" x2="' + x( day ).toFixed( 1 ) + '" y1="' + ( m.t + ih ) + '" y2="' + ( m.t + ih + 6 ) + '"/>' );
-                out.push( svgText( x( day ) + 4, m.t + ih + 22, 'tick', fmtMonth.format( asDate( day ) ) + ( mo === 1 ? ' ' + yr : '' ) ) );
-            }
-            mo++;
-            if ( mo > 12 ) {
-                mo = 1;
-                yr++;
+        } else {
+            const p0 = E.fromDay( d0 );
+            const monthPx = iw * 30.4 / ( d1 - d0 );
+            const every = [ 1, 3, 6, 12 ].find( function( n ) {
+                return n * monthPx >= 110;
+            } ) || 12;
+            for ( let yr = p0.y, mo = p0.m; ; ) {
+                const day = E.toDay( yr, mo, 1 );
+                if ( day > d1 ) {
+                    break;
+                }
+                if ( day > d0 + 20 && ( mo - 1 ) % every === 0 ) {
+                    tick( day, fmtMonth.format( asDate( day ) ) + ( mo === 1 ? ' ' + yr : '' ) );
+                }
+                mo++;
+                if ( mo > 12 ) {
+                    mo = 1;
+                    yr++;
+                }
             }
         }
         out.push( svgText( m.l - 8, 12, 'tick', 'hours', 'end' ) );
@@ -278,7 +333,7 @@
         const capW = capText.length * 7.2;
         const yc = y( state.cap );
         const boxes = [];
-        run.gates.forEach( function( g ) {
+        gates.forEach( function( g ) {
             if ( g.lost > 0.05 ) {
                 const gx = x( g.day );
                 const ly = Math.max( 14, y( g.before ) - 10 );
@@ -287,10 +342,10 @@
             }
         } );
         const crowded = function( x0, x1, y0, y1 ) {
-            const hitsLine = run.days.some( function( day, i ) {
+            const hitsLine = days.some( function( day, i ) {
                 const px = x( day );
-                const a = y( run.bal[i] );
-                const b = y( run.bal[Math.max( 0, i - 1 )] );
+                const a = y( bal[i] );
+                const b = y( bal[Math.max( 0, i - 1 )] );
                 return px >= x0 && px <= x1 && Math.max( a, b ) >= y0 && Math.min( a, b ) <= y1;
             } );
             return hitsLine || boxes.some( function( q ) {
@@ -307,7 +362,7 @@
         out.push( '<path class="line' + ( animate ? ' draw' : '' ) + '" pathLength="1" d="' + path + '"/>' );
         out.push( capLabel );
 
-        run.gates.forEach( function( g ) {
+        gates.forEach( function( g ) {
             const gx = x( g.day );
             const nearLeft = gx - m.l < iw / 2;
             if ( g.lost > 0.05 ) {
@@ -327,9 +382,18 @@
         animate = false;
     }
 
-    function setCursor( day ) {
+    function setCursor( day, reveal ) {
         const s = state;
         s.cursor = clamp( Math.round( day ), run.days[0], run.days[run.days.length - 1] );
+        if ( s.cursor > s.viewEnd ) {
+            if ( reveal ) {
+                s.viewEnd = Math.min( fullEnd, s.cursor + 14 );
+                drawChart();
+                syncZoom();
+            } else {
+                s.cursor = s.viewEnd;
+            }
+        }
         const bal = E.balanceOn( run, s.cursor );
         const delta = bal - run.bal[0];
         const days = bal / s.hoursPerDay;
@@ -350,6 +414,38 @@
         } );
     }
 
+    function lengthLabel( span ) {
+        if ( span < 60 ) {
+            const weeks = Math.round( span / 7 );
+            return weeks + ( weeks === 1 ? ' week' : ' weeks' );
+        }
+        return Math.round( span / 30.4 ) + ' months';
+    }
+
+    function syncZoom( fromInput ) {
+        const s = state;
+        const full = Math.max( fullEnd - s.asOf, ZOOM_MIN + 1 );
+        const span = s.viewEnd - s.asOf;
+        const v = clamp( ZOOM_STEPS * Math.log( span / ZOOM_MIN ) / Math.log( full / ZOOM_MIN ), 0, ZOOM_STEPS );
+        const label = 'Showing ' + lengthLabel( span ) + ' from ' + shortDate( s.asOf );
+        if ( !fromInput ) {
+            els.zoom.value = String( Math.round( v ) );
+        }
+        els.zoom.style.setProperty( '--fill', 'calc( 8px + ( 100% - 16px ) * ' + ( v / ZOOM_STEPS ).toFixed( 4 ) + ' )' );
+        els.zoom.setAttribute( 'aria-valuetext', label );
+        els.zoomText.textContent = label + '. Drag to zoom. The start stays put.';
+    }
+
+    function onZoom() {
+        const s = state;
+        const full = Math.max( fullEnd - s.asOf, ZOOM_MIN + 1 );
+        const v = +els.zoom.value;
+        s.viewEnd = v >= ZOOM_STEPS - 1 ? fullEnd : Math.min( fullEnd, s.asOf + Math.round( ZOOM_MIN * Math.pow( full / ZOOM_MIN, v / ZOOM_STEPS ) ) );
+        drawChart();
+        setCursor( s.cursor );
+        syncZoom( true );
+    }
+
     function drawJumps() {
         const d0 = run.days[0];
         const d1 = run.days[run.days.length - 1];
@@ -363,7 +459,7 @@
             const b = el( 'button', { className: 'chip', type: 'button' }, j.label );
             b.dataset.day = j.day;
             b.addEventListener( 'click', function() {
-                setCursor( j.day );
+                setCursor( j.day, true );
             } );
             els.jumps.appendChild( b );
         } );
@@ -490,6 +586,8 @@
             s.cursor = E.yearEnd( s.asOf );
         }
         const horizon = E.toDay( E.fromDay( s.asOf ).y + 1, 12, 31 );
+        fullEnd = horizon;
+        s.viewEnd = clamp( s.viewEnd || horizon, s.asOf + ZOOM_MIN, horizon );
         run = E.project( {
             asOf: s.asOf,
             balance: s.available,
@@ -510,6 +608,7 @@
         drawJumps();
         syncNumbers();
         drawPeek();
+        syncZoom();
         setCursor( s.cursor );
     }
 
@@ -566,12 +665,13 @@
             return say( $( 'mMsg' ), 'Enter the hours you earn each week. It is on your Accrual Details export, or work it out as hours a year divided by 52.' );
         }
         say( $( 'mMsg' ), '' );
-        begin( base( { asOf, available: balance, source: 'manual', weekly } ) );
+        begin( base( { asOf, available: balance, entries: loadEntries(), source: 'manual', weekly } ) );
     }
 
     function forget() {
         try {
             localStorage.removeItem( KEY );
+            localStorage.removeItem( ENTRIES_KEY );
         } catch ( e ) {}
         state = null;
         show( 'start' );
@@ -621,7 +721,7 @@
         els.date.addEventListener( 'input', function() {
             const day = E.parseIso( els.date.value );
             if ( day != null ) {
-                setCursor( day );
+                setCursor( day, true );
             }
         } );
         els.chart.addEventListener( 'pointerdown', function( ev ) {
@@ -658,6 +758,13 @@
             els.eHours.dataset.touched = '1';
         } );
         els.entryForm.addEventListener( 'submit', addEntry );
+        els.zoom.addEventListener( 'input', onZoom );
+        els.zoom.addEventListener( 'change', save );
+        els.zoom.addEventListener( 'dblclick', function() {
+            els.zoom.value = String( ZOOM_STEPS );
+            onZoom();
+            save();
+        } );
         new ResizeObserver( function() {
             if ( state && !els.plan.hidden && els.chart.clientWidth !== lastWidth ) {
                 drawChart();
@@ -667,7 +774,7 @@
     }
 
     function init() {
-        [ 'chart', 'date', 'drop', 'eEnd', 'eHours', 'eMsg', 'eStart', 'entries', 'entryForm', 'file', 'forget', 'hours', 'jumps', 'manual', 'more', 'notes', 'numbers', 'peek', 'plan', 'rel', 'replace', 'start', 'startMsg', 'sub', 'topActions' ].forEach( function( id ) {
+        [ 'chart', 'date', 'drop', 'eEnd', 'eHours', 'eMsg', 'eStart', 'entries', 'entryForm', 'file', 'forget', 'hours', 'jumps', 'manual', 'more', 'notes', 'numbers', 'peek', 'plan', 'rel', 'replace', 'start', 'startMsg', 'sub', 'topActions', 'zoom', 'zoomText' ].forEach( function( id ) {
             els[id] = $( id );
         } );
         wire();
@@ -681,6 +788,10 @@
             begin( saved );
         } else {
             show( 'start' );
+            if ( stale ) {
+                say( els.startMsg, 'Headroom was updated. Import your export again so it can read your carryover cap. Your planned time off is kept.' );
+                els.startMsg.classList.add( 'calm' );
+            }
         }
     }
 
