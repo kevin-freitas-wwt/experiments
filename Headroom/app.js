@@ -29,6 +29,7 @@
     let geo = null;
     let animate = false;
     let lastWidth = 0;
+    let hot = null;
     let fullEnd = 0;
     let stale = false;
     let stepPlan = { match: null, steps: [] };
@@ -353,11 +354,15 @@
         }
         out.push( svgText( m.l - 8, 12, 'tick', 'hours', 'end' ) );
 
-        counted().forEach( function( e ) {
+        const hits = [];
+        state.entries.forEach( function( e, i ) {
             const a = x( Math.max( e.start, d0 ) );
             const b = x( Math.min( e.end + 1, d1 ) );
-            if ( b > a ) {
-                out.push( '<rect class="band" x="' + a.toFixed( 1 ) + '" y="' + m.t + '" width="' + ( b - a ).toFixed( 1 ) + '" height="' + ih + '"><title>' + rangeText( e.start, e.end ) + '</title></rect>' );
+            if ( !e.off && b > a ) {
+                const w = Math.max( b - a, 14 );
+                const left = clamp( ( a + b ) / 2 - w / 2, m.l, m.l + iw - w );
+                out.push( '<rect class="' + ( i === hot ? 'band hot' : 'band' ) + '" data-i="' + i + '" x="' + a.toFixed( 1 ) + '" y="' + m.t + '" width="' + ( b - a ).toFixed( 1 ) + '" height="' + ih + '"/>' );
+                hits.push( '<rect class="band-hit" data-i="' + i + '" x="' + left.toFixed( 1 ) + '" y="' + m.t + '" width="' + w.toFixed( 1 ) + '" height="' + ih + '"><title>' + rangeText( e.start, e.end ) + '</title></rect>' );
             }
         } );
 
@@ -411,6 +416,7 @@
             }
         } );
 
+        out.push( hits.join( '' ) );
         out.push( '<g id="cur"><line class="cur-line" x1="0" x2="0" y1="' + m.t + '" y2="' + ( m.t + ih ) + '"/><circle class="cur-dot" id="curDot" r="7" cx="0" cy="0"/></g>' );
 
         els.chart.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' + out.join( '' ) + '</svg>';
@@ -575,6 +581,13 @@
         return b;
     }
 
+    function setHot( i ) {
+        hot = i;
+        Array.prototype.forEach.call( document.querySelectorAll( '.band, .entry' ), function( n ) {
+            n.classList.toggle( 'hot', i != null && Number( n.dataset.i ) === i );
+        } );
+    }
+
     function drawEntries() {
         els.entries.textContent = '';
         if ( !state.entries.length ) {
@@ -582,7 +595,20 @@
             return;
         }
         state.entries.forEach( function( e, i ) {
-            const li = el( 'li', { className: e.off ? 'entry off' : 'entry' } );
+            const li = el( 'li', { className: 'entry' + ( e.off ? ' off' : '' ) + ( i === hot ? ' hot' : '' ) } );
+            li.dataset.i = String( i );
+            li.addEventListener( 'mouseenter', function() {
+                setHot( i );
+            } );
+            li.addEventListener( 'mouseleave', function() {
+                setHot( null );
+            } );
+            li.addEventListener( 'focusin', function() {
+                setHot( i );
+            } );
+            li.addEventListener( 'focusout', function() {
+                setHot( null );
+            } );
             const range = rangeText( e.start, e.end );
             const label = el( 'span' );
             label.appendChild( el( 'b', {}, range ) );
@@ -595,8 +621,13 @@
                 }
                 save();
                 render();
+                const again = els.entries.querySelector( '.entry[data-i="' + i + '"] .tool' );
+                if ( again ) {
+                    again.focus();
+                }
             } ) );
             tools.appendChild( tool( 'trash', 'Remove time off ' + range, function() {
+                hot = null;
                 state.entries.splice( i, 1 );
                 save();
                 render();
@@ -783,6 +814,11 @@
         paintTheme();
     }
 
+    function setAbout( on ) {
+        els.about.classList.toggle( 'open', on );
+        els.info.setAttribute( 'aria-expanded', String( on ) );
+    }
+
     function wire() {
         els.drop.addEventListener( 'dragover', function( ev ) {
             ev.preventDefault();
@@ -840,6 +876,17 @@
                 onPointer( ev );
             }
         } );
+        els.chart.addEventListener( 'mouseover', function( ev ) {
+            const h = ev.target.closest( '.band-hit' );
+            if ( h ) {
+                setHot( Number( h.dataset.i ) );
+            }
+        } );
+        els.chart.addEventListener( 'mouseout', function( ev ) {
+            if ( ev.target.closest( '.band-hit' ) ) {
+                setHot( null );
+            }
+        } );
         els.chart.addEventListener( 'pointerup', function() {
             delete els.chart.dataset.drag;
         } );
@@ -864,6 +911,20 @@
             els.eHours.dataset.touched = '1';
         } );
         els.entryForm.addEventListener( 'submit', addEntry );
+        els.info.addEventListener( 'click', function() {
+            setAbout( els.about.classList.contains( 'open' ) ? false : true );
+        } );
+        document.addEventListener( 'click', function( ev ) {
+            if ( !els.about.contains( ev.target ) ) {
+                setAbout( false );
+            }
+        } );
+        document.addEventListener( 'keydown', function( ev ) {
+            if ( ev.key === 'Escape' && els.about.classList.contains( 'open' ) ) {
+                setAbout( false );
+                els.info.focus();
+            }
+        } );
         els.theme.addEventListener( 'click', function( ev ) {
             const b = ev.target.closest( 'button' );
             if ( b ) {
@@ -887,7 +948,7 @@
     }
 
     function init() {
-        [ 'chart', 'date', 'drop', 'eEnd', 'eHours', 'eMsg', 'eStart', 'entries', 'entryForm', 'file', 'forget', 'hours', 'jumps', 'manual', 'more', 'notes', 'numbers', 'peek', 'plan', 'rel', 'replace', 'start', 'startMsg', 'sub', 'theme', 'topActions', 'zoom', 'zoomText' ].forEach( function( id ) {
+        [ 'about', 'chart', 'date', 'drop', 'eEnd', 'eHours', 'eMsg', 'eStart', 'entries', 'entryForm', 'file', 'forget', 'hours', 'info', 'jumps', 'manual', 'more', 'notes', 'numbers', 'peek', 'plan', 'rel', 'replace', 'start', 'startMsg', 'sub', 'theme', 'topActions', 'zoom', 'zoomText' ].forEach( function( id ) {
             els[id] = $( id );
         } );
         wire();

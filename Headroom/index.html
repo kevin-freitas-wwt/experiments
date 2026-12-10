@@ -133,8 +133,15 @@
             </div>
 
             <section class="side" aria-labelledby="timeOffTitle">
-                <h2 id="timeOffTitle">Time off you plan</h2>
-                <p class="hint">Add trips you have not requested in MyTime yet. Weekends are skipped.</p>
+                <div class="head">
+                    <h2 id="timeOffTitle">Time off you plan</h2>
+                    <div class="about" id="about">
+                        <button class="tool" id="info" type="button" aria-controls="infoText" aria-expanded="false" aria-label="About time off you plan">
+                            <svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.6"/><path d="M10 9.2v4.4M10 6.4h.01"/></svg>
+                        </button>
+                        <p class="tip" id="infoText" role="note">Add trips you have not requested in MyTime yet. Weekends are skipped.</p>
+                    </div>
+                </div>
                 <form class="entry-form" id="entryForm" novalidate>
                     <div class="field">
                         <label for="eStart">First day</label>
