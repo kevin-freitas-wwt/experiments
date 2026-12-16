@@ -55,7 +55,9 @@ function hTube( px, py, pz, d ) {
 function vTube( px, py, pz, fromY, toY ) {
     const lo = Math.min( fromY, toY );
     const hi = Math.max( fromY, toY );
-    const radial = Math.hypot( px, pz ) - VMOUTH;
+    // A fourfold profile keeps rotated, vertically adjacent shafts aligned.
+    const angle = Math.atan2( px, pz );
+    const radial = Math.hypot( px, pz ) - VMOUTH - 0.092 * Math.cos( angle * 4 ) - 0.065 * Math.cos( angle * 12 );
     const along = py < lo ? lo - py : py > hi ? py - hi : 0;
     return along > 0 ? Math.hypot( Math.max( radial, 0 ), along ) + Math.min( radial, 0 ) : radial;
 }
@@ -129,7 +131,8 @@ function carve( open, rand, basin ) {
         const n = noise3( px * 0.42 + seed, py * 0.42, pz * 0.42 + seed ) * 0.6
             + noise3( px * 1.1 + seed, py * 1.1, pz * 1.1 ) * 0.3
             + noise3( px * 0.17, py * 0.17 + seed, pz * 0.17 ) * 0.1;
-        air += ( n - 0.5 ) * amp * fade;
+        const ridges = Math.abs( noise3( px * 1.7, py * 2.7 + seed, pz * 1.7 ) - 0.5 );
+        air += ( ( n - 0.5 ) * amp + ( ridges - 0.16 ) * 0.51 ) * fade;
 
         // Rubble and drips are rock added back into the air.
         for ( const b of bumps ) {
@@ -206,6 +209,21 @@ export function buildCave( group, open, ctx, basin ) {
     }
     geo.setAttribute( "uv", new THREE.BufferAttribute( uv, 2 ) );
 
+    // Approximate occlusion using nearby solid samples from the carved field.
+    const shade = new Float32Array( count );
+    for ( let i = 0; i < count; i++ ) {
+        const x = Math.round( ( pos[ i*3 ] + HALF ) * 4.5 ) + 1;
+        const y = Math.round( pos[ i*3+1 ] * 4.5 ) + 1;
+        const z = Math.round( ( pos[ i*3+2 ] + HALF ) * 4.5 ) + 1;
+        let solid = 0, total = 0;
+        for ( let dz = -2; dz <= 2; dz += 2 ) for ( let dy = -2; dy <= 2; dy += 2 ) for ( let dx = -2; dx <= 2; dx += 2 ) {
+            if ( x+dx < 0 || y+dy < 0 || z+dz < 0 || x+dx >= RES || y+dy >= RES || z+dz >= RES ) continue;
+            solid += Number( data[ x+dx + RES * ( y+dy + RES * (z+dz) ) ] > 0 );
+            total++;
+        }
+        shade[ i ] = THREE.MathUtils.clamp( 1.92 - 2.05 * solid / total, 0.28, 1 );
+    }
+    geo.setAttribute( "shelter", new THREE.BufferAttribute( shade, 1 ) );
     const mesh = new THREE.Mesh( geo, materials.rock );
     group.add( mesh );
     return field;
@@ -221,6 +239,7 @@ export function buildLiquid( field, material, basin ) {
     const pos = [];
     const uv = [];
     const idx = [];
+    const edges = [];
     const index = new Map();
     const vertex = ( i, j ) => {
         const k = i * ( n + 1 ) + j;
@@ -228,6 +247,8 @@ export function buildLiquid( field, material, basin ) {
             index.set( k, pos.length / 3 );
             pos.push( -HALF + i * step, LIQUID_Y, -HALF + j * step );
             uv.push( i / n, j / n );
+            const x = -HALF + i * step, z = -HALF + j * step;
+            edges.push( THREE.MathUtils.smoothstep( Math.max( field( x, LIQUID_Y, z ), Math.abs( z ) - reach ), -0.17, 0.05 ) );
         }
         return index.get( k );
     };
@@ -249,6 +270,7 @@ export function buildLiquid( field, material, basin ) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute( "position", new THREE.Float32BufferAttribute( pos, 3 ) );
     geo.setAttribute( "uv", new THREE.Float32BufferAttribute( uv, 2 ) );
+    geo.setAttribute( "shore", new THREE.Float32BufferAttribute( edges, 1 ) );
     geo.setIndex( idx );
     geo.computeVertexNormals();
     return new THREE.Mesh( geo, material );

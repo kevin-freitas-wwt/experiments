@@ -1,319 +1,297 @@
 import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { CELL } from "./sections.js";
-import { buildLevel, cellAt, key, loadLevel } from "./level.js";
-import { LIQUID_Y } from "./caves.js";
+import { buildLevel, key, loadLevel } from "./level.js";
+import { createPlayer } from "./player.js";
+import { createSound } from "./sound.js";
+import { createEffects } from "./effects.js";
+import { createGear } from "./gear.js";
+import { createClearing } from "./clearing.js";
+import { createMap } from "./map.js";
 
-const EYE = 1.7;
-const RADIUS = 0.45;
-const STEP = 0.7;
-const GRAVITY = 22;
-const WALK = 5.2;
-const RUN = 9.5;
-const LIFT = 3.2;
-const LIFT_ACCEL = 4;
-const SINK = 2.2;
-const ACCEL = 10.5;
-const LEVELS = [ "gallery", "sample", "descent" ];
-
-const params = new URLSearchParams( location.search );
-const levelName = LEVELS.includes( params.get( "level" ) ) ? params.get( "level" ) : LEVELS[ 0 ];
-const level = await loadLevel( levelName );
-
-// --- Renderer / scene / camera ------------------------------------------------
-
-const renderer = new THREE.WebGLRenderer( { antialias: true } );
-renderer.setSize( window.innerWidth, window.innerHeight );
-renderer.setPixelRatio( Math.min( window.devicePixelRatio, 1.5 ) );
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.25;
-document.body.appendChild( renderer.domElement );
-
+const el = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const name = ["gallery","sample"].includes(params.get("level")) ? params.get("level") : "descent";
+const level = await loadLevel(name);
 const scene = new THREE.Scene();
-scene.background = new THREE.Color( 0x0b0e14 );
-// `view` is the draw distance in cells; fog is tuned so nothing pops at the edge.
-const VIEW = level.view ?? 5;
-scene.fog = new THREE.FogExp2( 0x0b0e14, level.fog ?? 2.2 / ( VIEW * CELL ) );
+const built = buildLevel(level);
+built.warnings.forEach( message => console.warn(message) );
+scene.background = new THREE.Color(0x09111a);
+scene.fog = new THREE.FogExp2(0x09111a,level.fog ?? 2.2/(built.view*CELL));
+scene.add(built.group,new THREE.HemisphereLight(0xc7dcf7,0x8c7f70,level.ambient ?? .6));
+scene.updateMatrixWorld(true);
 
-const camera = new THREE.PerspectiveCamera( 72, window.innerWidth / window.innerHeight, 0.1, ( VIEW + 1 ) * CELL * 1.8 );
-scene.add( camera );
-
-// --- Light --------------------------------------------------------------------
-
-// `ambient` in the level JSON scales the fill: ~0.6 for a cave, 8+ to see everything.
-scene.add( new THREE.HemisphereLight( 0xf4f1ea, 0x8c7f70, level.ambient ?? 0.6 ) );
-
-const lamp = new THREE.SpotLight( 0xffe3b4, 220, 70, 0.7, 0.7, 2 );
-lamp.position.set( 0.2, -0.3, 0 );
-lamp.target.position.set( 0, -0.4, -4 );
-camera.add( lamp, lamp.target );
-
-// --- World --------------------------------------------------------------------
-
-const t0 = performance.now();
-const built = buildLevel( level );
-scene.add( built.group );
-console.info( `${ level.name }: ${ built.cells.size } cells built in ${ Math.round( performance.now() - t0 ) } ms` );
-built.warnings.forEach( ( w ) => console.warn( w ) );
-
-const cellList = [ ...built.cells.values() ];
-let lastCull = "";
-
-// Hide cells beyond VIEW and collide only with the 3×3×3 block around the player.
-let colliders = [];
-function cull( c ) {
-    const k = key( c.x, c.y, c.z );
-    if ( k === lastCull ) {
-        return;
-    }
-    lastCull = k;
-    colliders = built.ground ? [ built.ground ] : [];
-    for ( const cell of cellList ) {
-        const dx = Math.abs( cell.x - c.x );
-        const dy = Math.abs( cell.y - c.y );
-        const dz = Math.abs( cell.z - c.z );
-        cell.group.visible = Math.max( dx, dy, dz ) <= VIEW;
-        if ( dx <= 1 && dy <= 1 && dz <= 1 ) {
-            colliders.push( ...cell.meshes );
-        }
-    }
-}
-
-// --- Player -------------------------------------------------------------------
-
-const feet = new THREE.Vector3( level.spawn.x * CELL, level.spawn.y * CELL, level.spawn.z * CELL );
-let vy = 0;
-let grounded = false;
-let flying = false;
-
-const controls = new PointerLockControls( camera, renderer.domElement );
-camera.position.set( feet.x, feet.y + EYE, feet.z );
-camera.rotation.set( 0, level.spawn.yaw ?? 0, 0 );
-
-// ?pose=x,y,z,yaw,pitch frames a still (used for the OG thumbnail).
-if ( params.has( "pose" ) ) {
-    const [ x, y, z, yaw, pitch ] = params.get( "pose" ).split( "," ).map( Number );
-    feet.set( x, y, z );
-    camera.position.set( x, y + EYE, z );
-    camera.rotation.set( pitch, yaw, 0, "YXZ" );
-    document.body.classList.add( "shot" );
-}
-
-const overlay = document.getElementById( "overlay" );
-document.getElementById( "enter" ).addEventListener( "click", () => controls.lock() );
-controls.addEventListener( "lock", () => {
-    overlay.classList.add( "hidden" );
-    document.body.classList.add( "locked" );
-} );
-controls.addEventListener( "unlock", () => {
-    overlay.classList.remove( "hidden" );
-    document.body.classList.remove( "locked" );
-} );
-
-const nav = document.getElementById( "levels" );
-for ( const name of LEVELS ) {
-    const a = document.createElement( "a" );
-    a.href = `?level=${ name }`;
-    a.textContent = name;
-    a.className = name === levelName ? "current" : "";
-    nav.appendChild( a );
-}
-document.getElementById( "blurb" ).textContent = level.blurb ?? "";
-document.getElementById( "log-level" ).textContent = level.name;
-
-const move = { forward: false, backward: false, left: false, right: false, run: false, lift: false };
-const KEYS = {
-    KeyE: "forward", ArrowUp: "forward",
-    KeyD: "backward", ArrowDown: "backward",
-    KeyS: "left", ArrowLeft: "left",
-    KeyF: "right", ArrowRight: "right",
-    ShiftLeft: "run", ShiftRight: "run",
-    KeyA: "lift"
-};
-document.addEventListener( "keydown", ( e ) => { if ( KEYS[ e.code ] ) move[ KEYS[ e.code ] ] = true; } );
-document.addEventListener( "keyup", ( e ) => { if ( KEYS[ e.code ] ) move[ KEYS[ e.code ] ] = false; } );
-
-// --- Collision ----------------------------------------------------------------
-
-const ray = new THREE.Raycaster();
-const origin = new THREE.Vector3();
-const dir = new THREE.Vector3();
-const DOWN = new THREE.Vector3( 0, -1, 0 );
-const UP = new THREE.Vector3( 0, 1, 0 );
-
-function blocked( dx, dz ) {
-    const len = Math.hypot( dx, dz );
-    dir.set( dx / len, 0, dz / len );
-    ray.far = len + RADIUS;
-    for ( const h of [ 1.3, 1.65 ] ) {
-        origin.set( feet.x, feet.y + h, feet.z );
-        ray.set( origin, dir );
-        if ( ray.intersectObjects( colliders, false ).length ) {
-            return true;
-        }
-    }
-    return false;
-}
-
-function slide( dx, dz ) {
-    if ( dx && !blocked( dx, 0 ) ) {
-        feet.x += dx;
-    }
-    if ( dz && !blocked( 0, dz ) ) {
-        feet.z += dz;
-    }
-}
-
-function settle( delta ) {
-    origin.set( feet.x, feet.y + STEP, feet.z );
-    ray.set( origin, DOWN );
-    ray.far = 80;
-    const hit = ray.intersectObjects( colliders, false )[ 0 ];
-    const floor = hit ? hit.point.y : -Infinity;
-
-    if ( move.lift ) {
-        flying = true;
-        vy = Math.min( vy + LIFT_ACCEL * delta, LIFT );
-    } else if ( flying ) {
-        vy = Math.max( vy - GRAVITY * delta, -SINK );
-    } else if ( !grounded ) {
-        vy -= GRAVITY * delta;
-    }
-
-    if ( vy <= 0 && floor >= feet.y - 0.35 ) {
-        feet.y = floor;
-        vy = 0;
-        grounded = true;
-        flying = false;
-        return;
-    }
-
-    grounded = false;
-    if ( vy > 0 ) {
-        origin.set( feet.x, feet.y + EYE, feet.z );
-        ray.set( origin, UP );
-        ray.far = vy * delta + 0.15;
-        if ( ray.intersectObjects( colliders, false ).length ) {
-            vy = 0;
-        }
-    }
-    feet.y += vy * delta;
-    if ( feet.y < floor ) {
-        feet.y = floor;
-        vy = 0;
-        grounded = true;
-        flying = false;
-    }
-    if ( feet.y < -40 ) {
-        respawn();
-    }
-}
-
-// --- Liquid -------------------------------------------------------------------
-
-const burn = document.getElementById( "burn" );
-const liquidRay = new THREE.Raycaster();
-let burning = false;
-
-function respawn() {
-    feet.set( level.spawn.x * CELL, level.spawn.y * CELL, level.spawn.z * CELL );
-    vy = 0;
-    flying = false;
-    velocity.set( 0, 0, 0 );
-}
-
-// Touching liquid only hurts where the liquid surface actually is: a ray down
-// onto that cell's liquid mesh, not the whole cell footprint.
-function checkLiquid() {
-    const c = cellAt( feet );
-    const cell = built.cells.get( key( c.x, c.y, c.z ) );
-    let touching = false;
-    if ( cell && cell.liquidMesh && feet.y - c.y * CELL < LIQUID_Y + 0.02 ) {
-        origin.set( feet.x, c.y * CELL + LIQUID_Y + 1, feet.z );
-        liquidRay.set( origin, DOWN );
-        liquidRay.far = 2;
-        touching = liquidRay.intersectObject( cell.liquidMesh, false ).length > 0;
-    }
-    if ( touching !== burning ) {
-        burning = touching;
-        burn.classList.toggle( "on", burning );
-    }
-}
-
-// --- HUD ----------------------------------------------------------------------
-
-const logCell = document.getElementById( "log-cell" );
-const logSection = document.getElementById( "log-section" );
-const logFaces = document.getElementById( "log-faces" );
-let lastKey = "";
-
-function updateLog() {
-    const c = cellAt( feet );
-    cull( c );
-    const k = key( c.x, c.y, c.z );
-    if ( k === lastKey ) {
-        return;
-    }
-    lastKey = k;
-    const cell = built.cells.get( k );
-    logCell.textContent = k;
-    logSection.textContent = cell ? `${ cell.type } rot ${ cell.rot }` : "open ground";
-    logFaces.textContent = cell ? cell.faces.join( " " ) : "–";
-}
-
-// --- Loop ---------------------------------------------------------------------
-
-window.addEventListener( "resize", () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.16;
+document.body.appendChild(renderer.domElement);
+const camera = new THREE.PerspectiveCamera(72,1,.065,(built.view+1)*CELL*1.8);
+scene.add(camera);
+function resize() {
+    camera.aspect = innerWidth/innerHeight;
     camera.updateProjectionMatrix();
-    renderer.setSize( window.innerWidth, window.innerHeight );
-} );
+    renderer.setSize(innerWidth,innerHeight);
+}
+resize();
+window.addEventListener("resize",resize);
 
-const timer = new THREE.Timer();
-const velocity = new THREE.Vector3();
-const wish = new THREE.Vector3();
-const forward = new THREE.Vector3();
-const right = new THREE.Vector3();
-
-function animate() {
-    timer.update();
-    const delta = Math.min( timer.getDelta(), 0.05 );
-    const elapsed = timer.getElapsed();
-    for ( const flare of built.flares ) {
-        flare.update( delta, elapsed );
+const sound = createSound();
+sound.bind(built);
+const effects = createEffects(built,scene,level,camera,sound);
+const player = createPlayer(built,level.spawn,camera,sound,effects);
+const controls = new PointerLockControls(camera,renderer.domElement);
+const gear = createGear(built,level,player,camera,sound,notify,finish);
+const clearing = createClearing(built,camera,sound,notify);
+const map = createMap(built,player,gear,level);
+const keys = new Set();
+let time=0, expiry=0, played=false, complete=false, debug=false, beam="wide";
+if ( params.has("pose") ) {
+    const values = params.get("pose").split(",").map(Number);
+    if ( values.length===5 && values.every(Number.isFinite) ) {
+        const [x,y,z,yaw,pitch] = values;
+        player.feet.set(x,y,z);
+        player.locate();
+        camera.position.set(x,y+1.65,z);
+        camera.rotation.set(pitch,yaw,0,"YXZ");
+        el("overlay").hidden = true;
     }
-    for ( const liquid of built.liquids ) {
-        liquid.update( elapsed );
-    }
-
-    if ( controls.isLocked ) {
-        camera.getWorldDirection( forward );
-        forward.y = 0;
-        forward.normalize();
-        right.crossVectors( forward, camera.up );
-
-        wish.set( 0, 0, 0 );
-        wish.addScaledVector( forward, Number( move.forward ) - Number( move.backward ) );
-        wish.addScaledVector( right, Number( move.right ) - Number( move.left ) );
-        if ( wish.lengthSq() ) {
-            wish.normalize();
-        }
-
-        const speed = move.run ? RUN : WALK;
-        const blend = Math.min( 1, ACCEL * delta );
-        velocity.x += ( wish.x * speed - velocity.x ) * blend;
-        velocity.z += ( wish.z * speed - velocity.z ) * blend;
-
-        slide( velocity.x * delta, velocity.z * delta );
-        settle( delta );
-        checkLiquid();
-        camera.position.set( feet.x, feet.y + EYE, feet.z );
-        updateLog();
-    }
-
-    renderer.render( scene, camera );
 }
 
-updateLog();
-renderer.setAnimationLoop( animate );
-setTimeout( () => console.info( `${ renderer.info.render.triangles } triangles, ${ renderer.info.render.calls } draw calls in view` ), 1500 );
+function notify( message, seconds=3 ) {
+    el("notice").textContent = message;
+    el("notice").classList.add("show");
+    expiry = time+seconds;
+}
+
+function finish() {
+    complete = true;
+    sound.beep(1290);
+    controls.unlock();
+}
+
+function recover( heat=false ) {
+    player.reset();
+    keys.clear();
+    el("heat").style.opacity = 0;
+    notify(heat ? "Suit overheated · Recovered at checkpoint" : "Returned to checkpoint");
+}
+
+const settings = ["scheme","volume","reduced"];
+el("reduced").checked = matchMedia("(prefers-reduced-motion: reduce)").matches;
+try {
+    const saved = JSON.parse(localStorage.getItem("cave.preferences"));
+    if ( saved ) {
+        el("scheme").value = saved.scheme==="WASD" ? "WASD" : "ESDF";
+        el("volume").value = saved.volume;
+        el("reduced").checked = !!saved.reduced;
+    }
+} catch { /* Settings remain usable with storage disabled. */ }
+
+const bindings = {
+    ArrowUp:"forward", ArrowLeft:"left", ArrowDown:"back", ArrowRight:"right",
+    ShiftLeft:"run", ShiftRight:"run", KeyC:"down", Space:"lift"
+};
+function preferences() {
+    const scheme = el("scheme").value;
+    const lift = scheme==="ESDF" ? "A / Space" : "Space";
+    const labels = [[scheme,"Move"],[lift,"Lift"],["Shift","Run"],["R","Interact"],["Q","Throw flare"],
+        ["T","Toss TNT"],["Click / Z","Hold helmet laser"],
+        ["G","Sonar + bearing"],["B","Place marker"],["M","Survey map"],["[ ]","Map levels"],
+        ["L","Headlamp"],["V","Beam width"],["X","Toggle hover"],["C","Descend"],["I","Cell info"],["Esc","Pause"],["Arrows","Move"]];
+    el("basics").innerHTML = labels.slice(0,2).concat([["R","Use"],["Mouse","Look"]]).map(([k,v])=>`<span><kbd>${k}</kbd> ${v}</span>`).join("");
+    el("bindings").innerHTML = labels.map(([k,v])=>`<span><kbd>${k}</kbd> ${v}</span>`).join("");
+    for ( const k of "ESDFAW" ) delete bindings["Key"+k];
+    [...scheme].forEach((ch,i)=>bindings["Key"+ch]=["forward","left","back","right"][i]);
+    if ( scheme==="ESDF" ) bindings.KeyA = "lift";
+    sound.volume(+el("volume").value/100);
+    try {
+        localStorage.setItem("cave.preferences",JSON.stringify({
+            scheme,volume:el("volume").value,reduced:el("reduced").checked
+        }));
+    } catch { /* Session only. */ }
+}
+preferences();
+settings.forEach(id=>el(id).addEventListener("input",preferences));
+el("help").onclick = () => {
+    const hidden = el("settings").hidden = !el("settings").hidden;
+    el("basics").hidden = !hidden;
+    el("help").textContent = hidden ? "Controls +" : "Controls −";
+    el("help").setAttribute("aria-expanded",String(!hidden));
+};
+document.querySelector(`a[href="?level=${name}"]`).setAttribute("aria-current","page");
+el("blurb").textContent = level.blurb;
+const enter = el("enter");
+enter.disabled = false;
+enter.textContent = {descent:"Descend ↓",sample:"Begin training",gallery:"Explore"}[name];
+enter.onclick = () => {
+    if ( complete ) return location.reload();
+    el("error").textContent = "";
+    try { sound.init(); } catch (error) { console.warn("Audio unavailable",error); }
+    controls.lock();
+};
+el("restore").onclick = () => { recover(); enter.click(); };
+document.addEventListener("pointerlockerror",()=>{
+    sound.pause();
+    el("error").textContent = "Mouse capture unavailable. Click again to retry.";
+});
+function clear() {
+    keys.clear();
+    player.stop();
+}
+controls.addEventListener("lock",()=>{
+    el("overlay").hidden = true;
+    el("hud").hidden = false;
+    if ( !played ) notify(name==="gallery" ? "Inspect the kit · I for cell details" : "Follow the red flares · G for a bearing · M for your map",5);
+    played = true;
+});
+controls.addEventListener("unlock",()=>{
+    clear();
+    sound.pause();
+    if ( map.open ) toggleMap(true);
+    el("hud").hidden = true;
+    el("overlay").hidden = false;
+    el("notice").classList.remove("show");
+    el("heat").style.opacity = 0;
+    el("restore").hidden = complete;
+    const logs = gear.logs;
+    el("journal").hidden = !logs.length;
+    el("records").textContent = logs.join("\n\n");
+    enter.textContent = complete ? "Play again" : "Resume";
+    el("blurb").textContent = complete ?
+        "Survey complete. All logs recovered and crew accounted for. "+map.count+" chambers charted in "+Math.floor(time/60)+"m "+Math.floor(time%60)+"s." :
+        (gear.objective ? gear.objective+" · " : "")+map.count+(map.count===1 ? " chamber charted. " : " chambers charted. ")+level.blurb;
+    if ( complete && name==="sample" ) el("blurb").textContent = "Training complete. Your first field log is safe. Choose Descent to begin the expedition.";
+});
+window.addEventListener("blur",()=>{
+    clear();
+    if ( controls.isLocked ) controls.unlock();
+});
+
+function toggleMap( pausing=false ) {
+    clear();
+    map.toggle();
+    if ( map.open ) sound.pause();
+    else if ( !pausing ) sound.init();
+    controls.pointerSpeed = map.open ? 0 : 1;
+    el("dot").hidden = el("prompt").hidden = map.open;
+    el("notice").classList.remove("show");
+}
+document.addEventListener("mousedown",e=>{
+    if ( controls.isLocked && !map.open && e.button===0 ) keys.add("laser");
+});
+document.addEventListener("mouseup",e=>{
+    if ( e.button===0 ) keys.delete("laser");
+});
+document.addEventListener("keydown",e=>{
+    if ( !controls.isLocked || e.metaKey || e.ctrlKey || e.altKey ) return;
+    if ( e.code==="Space" || e.code.startsWith("Arrow") ) e.preventDefault();
+    if ( e.repeat ) return;
+    if ( e.code==="KeyM" ) return toggleMap();
+    if ( map.open ) {
+        if ( e.code==="BracketLeft" ) map.change(1);
+        if ( e.code==="BracketRight" ) map.change(-1);
+        return;
+    }
+    if ( bindings[e.code] ) keys.add(bindings[e.code]);
+    switch ( e.code ) {
+        case "KeyQ": gear.throwFlare(); break;
+        case "KeyZ": keys.add("laserKey"); break;
+        case "KeyT": clearing.toss(); break;
+        case "KeyB": gear.mark(); break;
+        case "KeyG": gear.ping(time); break;
+        case "KeyR": gear.use(); break;
+        case "KeyI": debug = !debug; break;
+        case "KeyX":
+            if ( player.grounded ) notify("Lift off first, then press X to hover.");
+            else {
+                keys.delete("lift");
+                keys.delete("down");
+                player.hover = !player.hover;
+                sound.beep(510);
+            }
+            break;
+        case "KeyL": beam = beam==="off" ? "wide" : "off"; sound.beep(360); break;
+        case "KeyV": beam = beam==="focus" ? "wide" : "focus"; sound.beep(540); break;
+    }
+});
+document.addEventListener("keyup",e=>keys.delete(e.code==="KeyZ" ? "laserKey" : bindings[e.code]));
+
+const zones = ["Geothermal zone","Fault line","Slate passage","Upper galleries"];
+const learned = new Set();
+let previousLayer;
+function visit() {
+    if ( !map.visit() ) return;
+    const c = player.cell;
+    let hint;
+    if ( name==="sample" ) {
+        hint = c.type==="tee" ? "R activates beacons · Follow the east tunnel to the chimney." :
+            c.type==="chimney" ? "Look up. Hold Space to rise, then X to hover." :
+            c.type==="well" ? "Fly west over the lava. C lowers you onto dry ground." :
+            c.liquid ? "Stay airborne. Heat builds on contact." : "";
+    } else if ( name==="descent" ) {
+        if ( previousLayer!==undefined && c.y!==previousLayer ) hint = zones[c.y]+" · Level "+(4-c.y);
+        else if ( c.faces.includes("down") && !learned.has("drop") ) {
+            learned.add("drop");
+            hint = "Drop ahead · Hold Space to rise · X to hover";
+        } else if ( c.liquid && !learned.has("lava") ) {
+            learned.add("lava");
+            hint = "Fly across the lava · Hold Space to lift";
+        }
+    }
+    if ( hint ) notify(hint,4);
+    else if ( time>expiry && name!=="gallery" ) notify("Chamber "+String(map.count).padStart(2,"0")+" charted",1.25);
+    previousLayer = c.y;
+}
+function set( id, text ) {
+    if ( el(id).textContent!==text ) el(id).textContent = text;
+}
+function hud() {
+    const c = player.grid;
+    const heading = Math.round(player.heading)%360;
+    const depth = Math.max(0,level.spawn.y*CELL+.15-player.feet.y).toFixed(1);
+    set("depth",depth+" m");
+    set("heading",String(heading).padStart(3,"0")+"° "+["N","NE","E","SE","S","SW","W","NW"][Math.round(heading/45)%8]);
+    set("compass",name==="descent" ? zones[c.y] ?? "Shaft" : name==="gallery" ? "Gallery" : "Training");
+    set("flareCount","Flares  "+gear.count);
+    set("lamp","Lamp "+beam);
+    set("objective",gear.objective);
+    el("debug").hidden = !debug;
+    if ( debug ) set("debug",name+"  "+key(c.x,c.y,c.z)+"\n"+(player.cell ?
+        player.cell.type+" rot "+player.cell.rot+" · "+player.cell.faces.join(" ") : "open ground"));
+    set("charge",clearing.status);
+    const prompt = clearing.prompt || gear.prompt();
+    el("dot").classList.toggle("cut",clearing.active);
+    el("dot").style.setProperty("--cut",clearing.progress*360+"deg");
+    set("prompt",prompt);
+    el("dot").classList.toggle("active",prompt.startsWith("R"));
+    el("flight").hidden = player.grounded;
+    if ( !player.grounded ) set("flight",(player.hover?"Hover":player.flight?"Lift "+Math.round(player.spool*100)+"%":"Falling")+
+        "   "+(player.vy>=0?"↑ ":"↓ ")+Math.abs(player.vy).toFixed(1)+" m/s\nX Hover   C Descend");
+    el("heat").style.opacity = Math.max(player.heat,player.danger*.26);
+    el("warning").hidden = player.danger < .45 && player.heat <= 0;
+    set("warning",player.heat>0 ? "Suit heat "+Math.ceil(player.heat*100)+"%" : "High temperature");
+    if ( time>=expiry ) el("notice").classList.remove("show");
+}
+
+let previous, preview=0;
+renderer.setAnimationLoop(ms=>{
+    const dt = previous===undefined ? 0 : Math.min(.06,(ms-previous)/1000);
+    previous = ms;
+    const reduced = el("reduced").checked;
+    if ( controls.isLocked && !map.open ) {
+        time += dt;
+        player.update(dt,keys,time,reduced);
+        if ( player.heat>=1 || player.feet.y < -40 ) recover(player.heat>=1);
+        clearing.update(dt,keys.has("laser") || keys.has("laserKey"),reduced);
+        gear.update(dt,time);
+        effects.update(dt,preview+time,player,beam,reduced);
+        sound.update(player,camera,time,gear);
+        visit();
+        hud();
+    } else if ( !played ) {
+        preview += dt;
+        effects.update(dt,preview,player,beam,reduced);
+    }
+    renderer.render(scene,camera);
+});

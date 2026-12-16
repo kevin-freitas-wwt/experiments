@@ -1,6 +1,6 @@
 {
     "name": "descent",
-    "blurb": "Four levels down. Lamps light the top; below that it is your headlamp and whatever flares were dropped. The lava is at the bottom. Drops only go one way, so hold A to climb back.",
+    "blurb": "The survey crew has gone silent. Follow their red flares, recover three field logs at the amber beacons and return to the entrance.",
     "ground": false,
     "labels": false,
     "ambient": 0.35,
@@ -40,7 +40,8 @@
             "y": 3,
             "z": 2,
             "type": "corridor",
-            "rot": 1
+            "rot": 1,
+            "blocked": true
         },
         {
             "x": 2,
@@ -63,7 +64,8 @@
             "z": 4,
             "type": "end",
             "rot": 0,
-            "flare": true
+            "flare": true,
+            "station": "supply"
         },
         {
             "x": 3,
@@ -93,7 +95,8 @@
             "z": 4,
             "type": "end",
             "rot": 0,
-            "flare": true
+            "flare": true,
+            "station": "Strange air"
         },
         {
             "x": 2,
@@ -107,7 +110,8 @@
             "y": 2,
             "z": 2,
             "type": "corridor",
-            "rot": 1
+            "rot": 1,
+            "blocked": true
         },
         {
             "x": 4,
@@ -136,7 +140,8 @@
             "z": 3,
             "type": "end",
             "rot": 0,
-            "flare": true
+            "flare": true,
+            "station": "supply"
         },
         {
             "x": 5,
@@ -150,7 +155,8 @@
             "y": 1,
             "z": 1,
             "type": "corridor",
-            "rot": 1
+            "rot": 1,
+            "blocked": true
         },
         {
             "x": 3,
@@ -165,7 +171,8 @@
             "z": 0,
             "type": "end",
             "rot": 2,
-            "flare": true
+            "flare": true,
+            "station": "Fault line"
         },
         {
             "x": 2,
@@ -180,7 +187,8 @@
             "z": 1,
             "type": "end",
             "rot": 1,
-            "flare": true
+            "flare": true,
+            "station": "supply"
         },
         {
             "x": 2,
@@ -195,7 +203,8 @@
             "z": 0,
             "type": "end",
             "rot": 2,
-            "flare": true
+            "flare": true,
+            "station": "checkpoint"
         },
         {
             "x": 2,
@@ -245,7 +254,8 @@
             "z": 5,
             "type": "end",
             "rot": 3,
-            "flare": true
+            "flare": true,
+            "station": "Last crossing"
         }
     ]
 }

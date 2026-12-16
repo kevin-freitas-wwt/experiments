@@ -49,6 +49,7 @@ export function buildLevel( level ) {
     const group = new THREE.Group();
     const cells = new Map();
     const flares = [];
+    const lamps = [];
     const liquids = [];
     let ground = null;
     const warnings = [];
@@ -107,7 +108,7 @@ export function buildLevel( level ) {
             flares.push( buildFlare( c, group ) );
         }
         if ( c.lamp ) {
-            buildLamp( c, group );
+            lamps.push( buildLamp( c, group ) );
         }
 
         for ( const face of c.faces ) {
@@ -127,7 +128,7 @@ export function buildLevel( level ) {
         group.add( ground );
     }
 
-    return { group, ground, cells, flares, liquids, warnings };
+    return { group, ground, cells, flares, lamps, liquids, warnings, view: level.view ?? 5 };
 }
 
 export function cellAt( position ) {

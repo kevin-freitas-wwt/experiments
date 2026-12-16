@@ -39,15 +39,15 @@ const tipMaterial = new THREE.MeshStandardMaterial( { color: 0xff6a3a, emissive:
 // Drops a flare somewhere on the floor of `cell`. The light goes on the level
 // root rather than the cell, so cell culling never changes the shader's light
 // count. Returns the light and a per-frame update.
-export function buildFlare( cell, root ) {
+export function buildFlare( cell, root, airborne = false ) {
     const rand = seeded( ( cell.x * 92821 ^ cell.y * 68917 ^ cell.z * 31337 ^ 0xf1a5e ) >>> 0 );
     const ray = new THREE.Raycaster();
     const down = new THREE.Vector3( 0, -1, 0 );
     const origin = new THREE.Vector3();
     let spot = new THREE.Vector3( 0, 0, 0 );
 
-    cell.group.updateMatrixWorld( true );
-    for ( let i = 0; i < 12; i++ ) {
+    if ( !airborne ) cell.group.updateMatrixWorld( true );
+    for ( let i = 0; !airborne && i < 12; i++ ) {
         const x = ( rand() - 0.5 ) * 3.6;
         const z = ( rand() - 0.5 ) * 3.6;
         origin.set( cell.x * CELL + x, cell.y * CELL + CELL - 0.3, cell.z * CELL + z );
@@ -63,7 +63,7 @@ export function buildFlare( cell, root ) {
     const group = new THREE.Group();
     group.position.copy( spot );
     group.rotation.y = rand() * Math.PI * 2;
-    cell.group.add( group );
+    ( airborne ? root : cell.group ).add( group );
 
     const stick = new THREE.Mesh( new THREE.CylinderGeometry( 0.035, 0.035, 0.32, 8 ), stickMaterial );
     stick.rotation.z = Math.PI / 2 - 0.12;
@@ -79,7 +79,7 @@ export function buildFlare( cell, root ) {
     group.add( halo );
 
     const light = new THREE.PointLight( 0xff3318, 14, 10, 2 );
-    light.position.copy( tip.position ).add( group.position ).add( cell.group.position );
+    tip.getWorldPosition( light.position );
     light.position.y += 0.25;
     root.add( light );
 
@@ -122,5 +122,5 @@ export function buildFlare( cell, root ) {
         ageAttr.needsUpdate = true;
     }
 
-    return { light, update };
+    return { light, update, group, smoke };
 }

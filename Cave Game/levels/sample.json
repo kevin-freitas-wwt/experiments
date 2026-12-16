@@ -1,6 +1,6 @@
 {
     "name": "sample",
-    "blurb": "A small connected loop that uses rotation and a chimney to change level: hold A under the hole to rise, and hold it again to fly the lava pool on the upper run. Spawn faces south.",
+    "blurb": "Clear the cave-in with TNT or the helmet laser. Follow the flare east to the chimney, fly across the pool for the log, then return to the entrance.",
     "ground": false,
     "labels": false,
     "spawn": {
@@ -22,7 +22,8 @@
             "y": 0,
             "z": 1,
             "type": "corridor",
-            "rot": 0
+            "rot": 0,
+            "blocked": true
         },
         {
             "x": 0,
@@ -37,7 +38,8 @@
             "z": 2,
             "type": "tee",
             "rot": 1,
-            "flare": true
+            "flare": true,
+            "station": "checkpoint"
         },
         {
             "x": 2,
@@ -66,7 +68,8 @@
             "z": 2,
             "type": "end",
             "rot": 1,
-            "flare": true
+            "flare": true,
+            "station": "Flight test"
         },
         {
             "x": 3,
@@ -87,7 +90,8 @@
             "y": 0,
             "z": 1,
             "type": "end",
-            "rot": 2
+            "rot": 2,
+            "station": "supply"
         },
         {
             "x": 3,

@@ -4,16 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Cave Game</title>
-    <meta name="description" content="First-person cave kit: JSON levels built from cube-sized section primitives.">
+    <meta name="description" content="Explore four underground levels, fly through shafts and recover the lost survey logs.">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="experiments by Kevin">
     <meta property="og:title" content="Cave Game">
-    <meta property="og:description" content="First-person cave kit: JSON levels built from cube-sized section primitives.">
+    <meta property="og:description" content="Explore four underground levels, fly through shafts and recover the lost survey logs.">
     <meta property="og:url" content="https://kevin-freitas-wwt.github.io/experiments/Cave%20Game/">
     <meta property="og:image" content="https://kevin-freitas-wwt.github.io/experiments/Cave%20Game/thumb.png">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Cave Game">
-    <meta name="twitter:description" content="First-person cave kit: JSON levels built from cube-sized section primitives.">
+    <meta name="twitter:description" content="Explore four underground levels, fly through shafts and recover the lost survey logs.">
     <meta name="twitter:image" content="https://kevin-freitas-wwt.github.io/experiments/Cave%20Game/thumb.png">
     <link rel="stylesheet" href="./src/style.css" />
     <script type="importmap">
@@ -26,33 +26,68 @@
     </script>
 </head>
 <body>
-    <div id="crosshair" aria-hidden="true"></div>
-    <div id="burn" aria-hidden="true"></div>
-
-    <aside id="log" aria-live="polite">
-        <div class="row"><span class="k">level</span><span id="log-level">&ndash;</span></div>
-        <div class="row"><span class="k">cell</span><span id="log-cell">&ndash;</span></div>
-        <div class="row"><span class="k">section</span><span id="log-section">&ndash;</span></div>
-        <div class="row"><span class="k">faces</span><span id="log-faces">&ndash;</span></div>
-    </aside>
-
-    <div id="overlay">
-        <div class="sheet">
-            <p class="eyebrow">survey // level kit</p>
-            <h1>Cave Game</h1>
-            <p id="blurb"></p>
-            <dl class="controls">
-                <dt><kbd>E</kbd><kbd>S</kbd><kbd>D</kbd><kbd>F</kbd></dt><dd>move (or arrows)</dd>
-                <dt><kbd>Shift</kbd></dt><dd>run</dd>
-                <dt><kbd>A</kbd></dt><dd>hold to lift off, release to sink; the only way over liquid</dd>
-                <dt>mouse</dt><dd>look</dd>
-                <dt><kbd>Esc</kbd></dt><dd>release</dd>
-            </dl>
-            <nav id="levels"></nav>
-            <button id="enter">Descend</button>
+    <div id="heat"></div>
+    <main id="hud" hidden>
+        <div id="readout" class="glass">
+            <div class="line"><strong id="depth"></strong><span id="heading"></span></div>
+            <div class="line"><span id="flareCount"></span><span id="lamp"></span></div>
+            <div class="line"><span id="charge"></span><span>Click · Laser</span></div>
+            <div id="objective"></div>
+            <div id="debug" hidden></div>
         </div>
+        <div id="compass"></div>
+        <div id="dot"></div>
+        <div id="prompt"></div>
+        <div id="flight" class="glass" hidden></div>
+        <div id="warning" hidden></div>
+        <div id="tools">Q &nbsp; Flare　 B &nbsp; Mark　 G &nbsp; Ping　 M &nbsp; Map　 Esc &nbsp; Menu</div>
+        <section id="map" class="glass" hidden>
+            <div class="line"><b>Survey map</b><span id="layer"></span></div>
+            <svg id="plan" role="img" aria-label="Explored passages, north up"></svg>
+            <small>▲ You　◇ Beacon　+ Supply　◎ Entry<br>↑ ↓ Shafts　01 Markers　• Flares　× Cave-in</small>
+            <p>[ ] &nbsp; Change level　 M &nbsp; Close</p>
+        </section>
+    </main>
+    <div id="notice" role="status"></div>
+    <div id="overlay">
+        <section class="sheet">
+            <div class="brand">
+                <svg width="44" height="36" viewBox="0 0 44 36" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+                    <path d="M2 3h40L22 33z M10 3l12 18L34 3M18 3l4 6 4-6"/>
+                </svg> SUBSURFACE &nbsp; / &nbsp; SURVEY UNIT 07
+            </div>
+            <h1>Cave Game</h1>
+            <nav aria-label="Choose level">
+                <a href="?level=descent">Descent</a><a href="?level=sample">Training</a><a href="?level=gallery">Gallery</a>
+            </nav>
+            <p id="blurb">Preparing the cave…</p>
+            <div class="actions">
+                <button id="enter" disabled>Loading…</button>
+                <button id="restore" hidden>Recover</button>
+                <button id="help" aria-expanded="false">Controls +</button>
+            </div>
+            <div id="error" role="alert"></div>
+            <details id="journal" hidden>
+                <summary>Recovered field logs</summary>
+                <div id="records"></div>
+            </details>
+            <div id="basics"></div>
+            <div id="settings" hidden>
+                <div id="bindings"></div>
+                <div class="options">
+                    <label>Movement <select id="scheme"><option>ESDF</option><option>WASD</option></select></label>
+                    <label>Sound <input id="volume" type="range" min="0" max="100" value="65"></label>
+                    <label><input type="checkbox" id="reduced"> Reduced motion</label>
+                </div>
+            </div>
+        </section>
     </div>
-
+    <script>
+        window.addEventListener("error", () => {
+            if (document.getElementById("enter").disabled)
+                document.getElementById("error").textContent = "Cave unavailable. Check your connection and WebGL support, then reload.";
+        }, true);
+    </script>
     <script type="module" src="./src/main.js"></script>
 </body>
 </html>

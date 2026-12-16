@@ -1,6 +1,6 @@
 {
     "name": "gallery",
-    "blurb": "The whole kit on a 4\u00d73 grid with one-cell aisles, each section's vertical partner stacked above or sunk below wherever it opens up or down. The pool is lava; the channel shows a custom liquid colour. Rock faces inward, so look straight through from the aisle or walk in.",
+    "blurb": "Inspect all twelve cave sections from the aisles, or step inside to try your gear. The rock is transparent from outside.",
     "ground": true,
     "labels": true,
     "fog": 0.018,

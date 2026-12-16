@@ -3,7 +3,7 @@ import { CELL } from "./sections.js";
 import { glowSprite } from "./glow.js";
 
 // A cave lamp: a rod hung from the ceiling with a small warm glass body and a
-// dim point light. Static; the light has no flicker.
+// dim point light. Occasional dips in the supply.
 
 const rodMaterial = new THREE.MeshStandardMaterial( { color: 0x2a2622, metalness: 0.4, roughness: 0.7 } );
 const capMaterial = new THREE.MeshStandardMaterial( { color: 0x3b332c, metalness: 0.3, roughness: 0.8 } );
@@ -31,7 +31,7 @@ export function buildLamp( cell, root ) {
     cap.position.y = -drop + 0.22;
     group.add( cap );
 
-    const glass = new THREE.Mesh( new THREE.SphereGeometry( 0.15, 12, 8 ), glassMaterial );
+    const glass = new THREE.Mesh( new THREE.SphereGeometry( 0.15, 12, 8 ), glassMaterial.clone() );
     glass.position.y = -drop;
     group.add( glass );
 
@@ -42,5 +42,12 @@ export function buildLamp( cell, root ) {
     const light = new THREE.PointLight( 0xffc27a, 9, 11, 2 );
     light.position.set( cell.x * CELL, cell.y * CELL + ceiling - drop - 0.1, cell.z * CELL );
     root.add( light );
-    return light;
+    const phase = cell.x * 3.7 + cell.z * 5.3;
+    return { light, update( time, reduced ) {
+        const t = ( time + phase ) % 19;
+        const power = !reduced && t < 0.4 ? 1 - 0.62 * Math.sin( t * Math.PI / 0.4 ) ** 2 : 1;
+        light.intensity = 11 * power;
+        glass.material.emissiveIntensity = 6 * power;
+        halo.material.opacity = 0.6 * power;
+    } };
 }
