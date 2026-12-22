@@ -1,4 +1,5 @@
-import {angle,calibration,tracker,inspect,trackedShift,photoCue} from './tracker.js?v=4';
+import {captureStats,motionStats,rate,previewStats,photoStats,timer,release as version,environment} from './diagnostics.js';
+import {angle,calibration,tracker,inspect,trackedShift,photoCue} from './tracker.js?v=6';
 import * as store from './storage.js?v=5';
 const $=id=>document.getElementById(id);
 const video=$('camera'),marks=$('markers');
@@ -13,6 +14,21 @@ try{
     if(key.startsWith('parallax-depth-')) clearScratch(Number(sessionStorage.getItem(key)),key.slice('parallax-depth-'.length));
   }
 }catch{}
+export function captureSnapshot(){
+  const s=session;
+  if(!s) return;
+  const stats=s.captureStats?structuredClone(s.captureStats):{
+    release:version,environment:environment(),motionPermission:s.permission
+  };
+  stats.end=s.cameraFailure||'in-progress';
+  return {captureStats:stats,snapshot:true,frameCount:s.frameCount||0,
+    width:s.width,height:s.height,focal35:s.cal?.focal35,
+    duration:s.recording?(performance.now()-s.start)/1000:0};
+}
+function cameraFailure(s,code){
+  s.cameraFailure=code;
+  $('captureReport').hidden=false;
+}
 function guide(title,detail){
   $('prompt').textContent=title;
   $('instruction').textContent=detail;
@@ -36,6 +52,7 @@ function motion(e){
   }
   if(!s.recording) return;
   s.samples.push(sample);
+  motionStats(s.captureStats.motion,sample);
   if(sample.rotation?.every(Number.isFinite)) s.turn={t:sample.t,speed:Math.hypot(...sample.rotation)};
   s.tracker?.motion(sample);
 }
@@ -89,7 +106,7 @@ function begin(resolve){
   const s=session={resolve,frames:[],samples:[],poses:[],start:performance.now()};
   $('home').hidden=true;
   $('capture').hidden=false;
-  $('progress').hidden=$('start').hidden=$('fillChoice').hidden=$('finish').hidden=$('strip').hidden=true;
+  $('captureReport').hidden=$('progress').hidden=$('start').hidden=$('fillChoice').hidden=$('finish').hidden=$('strip').hidden=true;
   $('strip').replaceChildren();
   $('cancel').hidden=false;
   $('sensor').textContent='Camera only';
@@ -100,15 +117,19 @@ export function capture(){
     const s=begin(resolve);
     guide('Opening camera…','Allow camera and motion access when prompted.');
     if(!navigator.mediaDevices?.getUserMedia){
+      cameraFailure(s,'camera-unsupported');
       guide('Camera unavailable','Use HTTPS or localhost in a browser with camera access.');
       return;
     }
     try{
+      s.permission=window.DeviceMotionEvent?.requestPermission?'pending':window.DeviceMotionEvent?'no-prompt':'unsupported';
       const permission=window.DeviceMotionEvent?.requestPermission?.() ?? 'granted';
       Promise.resolve(permission).then(status=>{
+        if(s.permission==='pending') s.permission=status==='granted'?'granted':'denied';
+        if(s.captureStats) s.captureStats.motionPermission=s.permission;
         if(session===s && status==='granted') window.addEventListener('devicemotion',motion);
-      }).catch(()=>{});
-    }catch{}
+      }).catch(()=>{s.permission='error';if(s.captureStats) s.captureStats.motionPermission='error';});
+    }catch{s.permission='error';}
     openCamera(s);
   });
 }
@@ -129,6 +150,7 @@ async function openCamera(s){
   }catch(error){
     if(session!==s) return;
     release(s);
+    cameraFailure(s,error.name==='NotAllowedError'?'camera-denied':'camera-unavailable');
     guide('Camera unavailable',error.name==='NotAllowedError'?'Allow camera access for this site, then try again.':'Check that your camera is connected and available, then try again.');
   }
 }
@@ -143,6 +165,7 @@ function start(s){
   const W=video.videoWidth,H=video.videoHeight;
   if(!W||!H||!s.stream.active){
     release(s);$('start').hidden=true;
+    cameraFailure(s,'camera-interrupted');
     guide('Camera interrupted','Close this screen and try recording again.');
     return;
   }
@@ -159,7 +182,8 @@ function start(s){
   $('finish').disabled=true;
   $('finish').onclick=()=>finish(s);
   Object.assign(s,{id:Date.now(),writes:Promise.resolve(),frameCount:0,clipCount:0,sampleCount:0,clips:[]});
-  try{s.tracker=tracker(s,w,h);}catch{}
+  s.captureStats=captureStats(s.cal,video,s.permission,s.angle);
+  try{s.tracker=tracker(s,w,h);}catch{s.captureStats.tracking.workerFailed=true;}
   try{
 
     const recorder=s.recorder=new MediaRecorder(s.stream,{videoBitsPerSecond:2800000});
@@ -182,6 +206,7 @@ function start(s){
     else s.raf=requestAnimationFrame(tick);
     if(video.readyState<2||t<.1||t-(s.lastTick??0)<.027) return;
     s.lastTick=t;
+    rate(s.captureStats.preview,t);
     preview.drawImage(video,0,0,w,h);
     const rgba=preview.getImageData(0,0,w,h).data, gray=new Uint8Array(w*h);
     for(let i=0;i<gray.length;i++) gray[i]=.299*rgba[4*i]+.587*rgba[4*i+1]+.114*rgba[4*i+2];
@@ -194,6 +219,7 @@ function start(s){
       overlay.fillStyle='#81efced9';
       for(let i=0;i<dots.length;i+=2) overlay.fillRect(dots[i]-1,dots[i+1]-1,2,2);
       const n=s.frameCount;
+      $('captureReport').hidden=n>=6||t<10;
       $('sensor').textContent=(live?'Tracking':performance.now()-s.lastMotion<700?'Motion on':'Camera only')+' · '+clock(t);
       const blur=q.sharpness<.13 || q.sharpness<(s.peak||0)*.53;
       s.peak=Math.max(q.sharpness,(s.peak||0)*.97);
@@ -203,7 +229,9 @@ function start(s){
       const warning=turning?'Turn more slowly':n?photoCue(q,shift,elapsed,blur):q.detail<6?'Aim at more visible detail':blur?'Slow down for a sharper photo':null;
       const cue=t<1?'Hold still to start':q.detail<10?'Include trim or a floor edge':warning||(n<16?'Move in a slow arc':'Return a little higher or lower');
       const fast=(shift??q.shift*2)>16||q.overlap<.48;
-      if(t>=1&&!warning&&!s.encoding&&elapsed>(fast ? .36 : .76)){
+      const selected=t>=1&&!warning&&!s.encoding&&elapsed>(fast ? .36 : .76);
+      previewStats(s.captureStats,q,warning,t,selected,live);
+      if(selected){
         s.lastTracks=live?s.tracking:null;
         savePhoto(s,t,q);
       }
@@ -221,6 +249,7 @@ function savePhoto(s,t,q){
   s.encoding=new Promise(resolve=>ctx.canvas.toBlob(resolve,'image/jpeg',.95)).then(photo=>{
     s.encoding=null;
     if(!photo||session!==s) return;
+    photoStats(s.captureStats.photos,{t,sharpness:q.sharpness,overlap:q.overlap});
     s.previous=q.pixels;
     s.frameCount++;
     s.lastPhoto=t;
@@ -241,7 +270,7 @@ function flush(s,interruption){
   s.sampleCount+=samples.length;
   const {id,width,height,thumb,frameCount,clipCount,sampleCount}=s;
   const name='Scan '+new Date(id).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false});
-  const scan={id,source:id,name,width,height,thumb,frameCount,clipCount,sampleCount,
+  const scan={id,source:id,captureStats:structuredClone(s.captureStats),name,width,height,thumb,frameCount,clipCount,sampleCount,
     duration:((s.end??performance.now())-s.start)/1000,focal35:s.cal.focal35,
     version:2,fillMode:s.fillMode,error:interruption||'Processing was interrupted. Rebuild from the saved photos.'};
   s.writes=s.writes.then(async()=>{
@@ -257,8 +286,9 @@ async function finish(s,interruption){
   if(session!==s||s.finishing) return;
   s.finishing=true;
   s.end=performance.now();
+  s.captureStats.end=s.storageError?'storage':interruption?.includes('orientation')?'camera-change':interruption?'interrupted':'manual';
   release(s);
-  $('finish').hidden=$('strip').hidden=$('cancel').hidden=true;
+  $('captureReport').hidden=$('finish').hidden=$('strip').hidden=$('cancel').hidden=true;
   guide('Saving photos…','Keep this tab open.');
   await s.encoding;
   await Promise.race([s.clip,new Promise(r=>setTimeout(r,3000))]);
@@ -267,7 +297,8 @@ async function finish(s,interruption){
   await s.writes;
   if(session!==s) return;
   const scan=s.saved;
-  if(!scan) return close(s,{unsaved:true,error:s.storageError});
+  if(!scan) return close(s,{unsaved:true,captureStats:s.captureStats,duration:(s.end-s.start)/1000,error:s.storageError});
+  if(s.storageError) scan.captureStats.end='storage';
   if(s.storageError || scan.frameCount<6){
     scan.error=s.storageError?s.storageError+' '+scan.frameCount+' photos were saved before the interruption.':
       (interruption?interruption+' ':'')+'Only '+scan.frameCount+' usable photos. Move slowly sideways with more textured surfaces in view.';
@@ -280,6 +311,9 @@ export function rebuild(scan){
 }
 async function processScan(s,scan){
   const total=store.count(scan);
+  const buildStats={release:version,environment:environment(),fillMode:scan.fillMode||'wide'};
+  const stage=timer(buildStats);
+  stage('Preparing photos');
   $('cancel').hidden=false;
   $('sensor').textContent=total+' photos';
   $('capture').classList.add('processing');
@@ -288,7 +322,9 @@ async function processScan(s,scan){
   guide('Starting reconstruction','Keep this tab open. Processing runs on this device.');
   function complete(result){
     if(session!==s) return;
-    close(s,{...scan,scene:result.scene,error:result.error});
+    stage();
+    if(result.sections) buildStats.sections=result.sections;
+    close(s,{...scan,buildStats,scene:result.scene,error:result.error});
   }
   s.abort=()=>complete({error:'Processing stopped. You can rebuild from the saved photos.'});
   function watchdog(){
@@ -305,11 +341,21 @@ async function processScan(s,scan){
       img.src=URL.createObjectURL(frame.photo);
       $('previews').append(img);
     }
-    const worker=s.worker=new Worker(new URL('./worker.js?v=5',import.meta.url),{type:'module'});
+    const worker=s.worker=new Worker(new URL('./worker.js?v=6',import.meta.url),{type:'module'});
     worker.onerror=()=>complete({error:'The reconstruction worker stopped. Check available memory and retry.'});
     worker.onmessage=({data})=>{
       if(!data.label) return complete(data);
       watchdog();
+      const label=data.label.replace(/^\d+\/\d+ · /,'').replace(/ \d+\/\d+$/,'');
+      if(buildStats.lastStage!==label) stage(label);
+      buildStats.lastSection=data.label.match(/^(\d+\/\d+) · /)?.[1];
+      buildStats.lastProgress=[data.done,data.total];
+      // Preserve the last stage if the OS closes the tab. Never overwrite
+      // the original when rebuilding as a copy.
+      if(scan.source && scan.source===scan.id && performance.now()-(s.checkpoint??-Infinity)>4000){
+        s.checkpoint=performance.now();
+        store.save({...scan,buildStats:structuredClone(buildStats)}).catch(()=>{});
+      }
       $('progress').hidden=false;
       $('progress').max=Math.max(1,data.total);
       $('progress').value=data.done;

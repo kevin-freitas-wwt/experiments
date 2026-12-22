@@ -1,8 +1,9 @@
+import {diagnosticFile} from './diagnostics.js';
 import {modelFile,sources} from './export.js';
 import {createViewer} from './viewer.js?v=2';
 import {sample} from './sample.js';
 import {distance} from './geometry.js';
-import {capture,rebuild} from './capture.js?v=5';
+import {capture,rebuild,captureSnapshot} from './capture.js?v=6';
 import * as store from './storage.js?v=5';
 
 const $=id=>document.getElementById(id);
@@ -34,6 +35,7 @@ $('help').onclick=()=>modal('How to scan',`
   <p><strong>4 · Explore.</strong> Drag to orbit, pinch to zoom, or move two fingers together to pan. The ruler estimates the distance between two taps when photo and motion tracking agree.</p>
   <p>“Motion on” means the phone is sending sensor readings. “Tracking” means the camera and sensors are working together to estimate your position. “Camera only” can still produce a model without scale.</p>
   <p>Gap filling estimates missing areas between surfaces. Choose Balanced for smaller gaps or Off to keep only the original wall recovery. Export downloads the current model or source recording. Hidden surfaces and reflections may leave gaps. Verify important measurements independently.</p>
+  <p>To troubleshoot a scan, choose Export → Diagnostics. The JSON report includes device and scan statistics without photos, video, model geometry or raw sensor readings. Attach it to a chat to share it.</p>
   <p>Recordings and motion data stay in this browser. Clearing site data or running out of browser storage can remove scans.</p>`);
 function hint(marks=[]){
   $('hint').classList.toggle('active',measuring);
@@ -83,9 +85,10 @@ $('minus').onclick=()=>viewer.scale(.8);
 $('reset').onclick=()=>viewer.reset();
 function exportOptions(scan){
   const {scene}=scan;
-  modal('Export scan');
+  modal(scan.snapshot||scan.unsaved?'Export diagnostics':'Export scan');
   const note=document.createElement('p');
   note.textContent=scene?(scene.meters?(scan.id?'Estimated dimensions in meters.':'Sample dimensions in meters.'):'Unscaled model. Set the scale in your 3D editor.'):'Download the recording for processing elsewhere.';
+  if(scan.snapshot||scan.unsaved) note.textContent='Download a local report to attach to a chat. Nothing is sent automatically.';
   if(scene?.atlas) note.textContent+=' Textured files include the source views used for color.';
   body.append(note);
   const result=document.createElement('p');
@@ -110,11 +113,11 @@ function exportOptions(scan){
           result.textContent=i<n?'Packaging photo '+i+' of '+n+'…':'Packaging motion data…';
         });
         if(!result.isConnected) return;
-        const name=scan.name.replace(/[^a-z0-9]+/gi,'-').replace(/-$/,'')+(extension||(blob.type.includes('mp4')?'.mp4':'.webm'));
+        const name=extension==='.json'?'parallax-diagnostics.json':scan.name.replace(/[^a-z0-9]+/gi,'-').replace(/-$/,'')+(extension||(blob.type.includes('mp4')?'.mp4':'.webm'));
         const link=document.createElement('a');
         link.href=URL.createObjectURL(blob);
         link.download=name;
-        link.textContent='Download again · '+(blob.size/1048576).toFixed(1)+' MB';
+        link.textContent='Download again · '+(blob.size<1048576?Math.ceil(blob.size/1024)+' KB':(blob.size/1048576).toFixed(1)+' MB');
         releaseDownload();
         downloadURL=link.href;
         result.replaceChildren(link);
@@ -139,6 +142,9 @@ function exportOptions(scan){
     option('OBJ · Mesh','ZIP with geometry and '+appearance,'-obj.zip',()=>modelFile(scene,'obj'));
     option('PLY · Point cloud','Binary file with RGB color','.ply',()=>modelFile(scene,'ply'));
   }
+  if(scan.id||scan.captureStats){
+    option('Diagnostics · JSON','Device and scan stats only. No images, video or raw sensor data.','.json',()=>diagnosticFile(scan,store));
+  }
   if(scan.version===2 && store.count(scan)>0){
     option('Source photos · ZIP','JPEGs, timing and available motion data','-photos.zip',progress=>sources(scan,store,progress));
   }
@@ -156,6 +162,10 @@ function releaseDownload(){
   }
 }
 $('export').onclick=()=>exportOptions(current);
+$('captureReport').onclick=()=>{
+  const snapshot=captureSnapshot();
+  if(snapshot) exportOptions(snapshot);
+};
 
 function replay(scan){
   if(scan.clipCount){
@@ -230,6 +240,10 @@ async function details(id){
       if(result.error){
         modal('Original scan preserved','<p></p>');
         body.firstChild.textContent=result.error+' The original scan is still in Library.';
+        const download=document.createElement('button');
+        download.textContent='Export diagnostics';
+        download.onclick=()=>exportOptions(result);
+        body.append(download);
       }else await present(result);
     };
     row.append(button);
@@ -246,9 +260,9 @@ function failed(scan){
     button.onclick=async()=>{dialog.close();await present(await rebuild(scan));};
     $('retry').before(button);
   }
-  if(scan.version===2 && (store.count(scan)||scan.clip||scan.clipCount)){
+  if(scan.id||scan.captureStats){
     const download=document.createElement('button');
-    download.textContent='Export recording';
+    download.textContent='Export recording or diagnostics';
     download.onclick=()=>exportOptions(scan);
     body.append(download);
   }
@@ -319,7 +333,8 @@ async function present(scan){
   if(!scan) return;
 
   if(scan.unsaved) {
-    modal('Recording could not be saved','<p></p>');
+    modal('Recording could not be saved','<p></p><button id="unsavedStats">Export diagnostics</button>');
+    $('unsavedStats').onclick=()=>exportOptions(scan);
     body.firstChild.textContent=scan.error;
     return;
   }

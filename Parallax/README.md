@@ -35,6 +35,21 @@ Use **Export** (the download icon beside Library) to save files locally.
 
 Coordinates use meters when scale is available and relative units otherwise. The sample and older models without a texture use vertex colors. Textured models contain a sheet of source views which may show parts of the room outside the visible mesh. Check the contents before sharing. Exports need space on the device. ZIP files must be smaller than 4 GiB with fewer than 65,535 entries.
 
+## Diagnostics
+
+After a scan, tap **Export → Diagnostics · JSON**. Attach `parallax-diagnostics.json` to your message with a short description of what looked wrong, the phone model and roughly when you noticed the problem. For a failed build, open the recording in **Library** and choose **Export recording or diagnostics**. If the camera is unavailable, or after ten seconds with fewer than six accepted photos, the capture screen also offers **Diagnostics**.
+
+The app collects summary statistics locally and never sends a report automatically. The JSON contains the operating system family, browser family and major version, camera settings, relative timing, motion and tracking summaries, photo quality, processing times, matching and depth coverage, and model counts. It excludes scan names, calendar timestamps, device IDs, raw motion vectors, camera paths, images, video and mesh data. The separate source ZIP contains private photos and raw sensor data. A diagnostics report can be shared on its own.
+
+A new scan gives the most detail. Older scans show statistics derived from their saved records. Rebuilding an older scan adds current processing statistics, but missing live capture statistics cannot be recovered. A browser interruption can leave only the last saved checkpoint.
+
+### Reading a report
+
+* `capture.preview` measures the frames the app processed. Compare its `hz` with the camera's reported frame rate. The motion, photo and tracked position streams have separate rates and gap statistics. A gap above 100 ms is normal between selected photos.
+* `capture.checks` counts preview checks, including why a photo was skipped. `motion.usable` counts events with finite acceleration including gravity and rotation. `poses` describes successful tracking. Motion readings can arrive even if position tracking never starts.
+* `build.sections` uses one-based photo numbers. Adjacent sections overlap. Compare attempted pairs, verified pairs and registered photos before looking at depth coverage. The depth counts per photo separate stereo after initial cleanup, wall recovery, additional interpolation and remaining missing pixels. Background wall estimates are reported separately.
+* `model.beforeComponentFilter`, `model.beforeTexture` and `model.triangles` count triangles before removing disconnected pieces, before applying textures and in the finished model. Scale agreement measures consistency. Physical accuracy requires a separate check.
+
 ## How it works
 
 The camera stream supplies a series of JPEG photos up to 1,024 pixels on the long edge. Sharpness, visual motion and feature overlap determine when to keep a photo. A separate worker runs visloc-rs on grayscale frames, rotation rates and acceleration including gravity. Camera and motion timestamps share one clock. The tracker uses a phone profile when recognized and generic intrinsics otherwise. Fast turns pause photo selection. The scanner uses the original frame timestamps to match photos with motion tracking and interpolates positions and orientations across short intervals on the same track. Nearby positions and similar viewing directions suggest extra photo matches on a return pass. Those matches must pass visual checks.
@@ -81,3 +96,5 @@ Run `node Parallax/tests/sections.mjs` to check section coverage, rejection of i
 For a browser integration test, open Parallax on localhost and run `await import('./tests/walk.mjs').then(m=>m.walk())` in the console. This builds a 40-photo synthetic room in two sections, checks the merged model and the shared recording used by a copy, and removes its temporary scans.
 
 Run `node Parallax/tests/interpolate.mjs` to check a sloped surface, openings, unobserved regions and small cracks. Run `node Parallax/tests/export.mjs` to check geometry scale, textures, point colors and source records.
+
+Run `node Parallax/tests/diagnostics.mjs` to check report summaries, media exclusion and older scan support.

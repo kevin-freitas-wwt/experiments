@@ -131,7 +131,7 @@ function surface({field:f,weight,nx,ny,nz,step,origin}){
       connected.push(remap[v]);
     }
   }
-  return {xyz:pos,faces:connected};
+  return {xyz:pos,faces:connected,beforeComponentFilter:faces.length/3};
 }
 
 // Fit dominant planes robustly without imposing a Manhattan room layout.
@@ -255,7 +255,8 @@ export function mesher(grid,report,side,center,mode='wide'){
   const planes=flatten(mesh.xyz,grid.step);
   report('Joining surfaces',2,3);
   const painter=texture(mesh,grid.step,side,mode!=='off');
-  return {add:painter.add,finish:()=>({...normalize(painter.finish(),planes,center),filledVoxels})};
+  return {add:painter.add,finish:()=>({...normalize(painter.finish(),planes,center),filledVoxels,
+    beforeComponentFilter:mesh.beforeComponentFilter,beforeTexture:mesh.faces.length/3})};
 }
 function normalize(out,planes,center){
   const lo=[Infinity,Infinity,Infinity],hi=lo.map(v=>-v);

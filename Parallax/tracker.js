@@ -1,10 +1,11 @@
+import {rate,poseStats,observe} from './diagnostics.js';
 import {IMU_DEFAULT,defaultCalibration,detectDevice,intrinsics} from './vendor/profiles.js';
 
 const rad=Math.PI/180;
 export const angle=()=>screen.orientation?.angle ?? window.orientation ?? 0;
 export async function calibration(){
   const device=await detectDevice();
-  return defaultCalibration(device);
+  return {...defaultCalibration(device),matched:device.matched};
 }
 
 // The tracker consumes every available frame, independently of which
@@ -12,7 +13,8 @@ export async function calibration(){
 // relative to the same scan start, including pre-roll for gravity.
 export function tracker(s,w,h){
   const worker=new Worker(new URL('./vendor/tracking.worker.js',import.meta.url),{type:'module'});
-  const {cal}=s;
+  const {cal,captureStats:stats}=s;
+  const tracking=stats?.tracking;
   let ready=false,started=false,sign,offset=cal.timeOffsetMs;
   let lastFrame=-Infinity,lastMotion=-Infinity;
   const pending=[];
@@ -26,7 +28,7 @@ export function tracker(s,w,h){
     pending.length=0;
     worker.postMessage({type:'imu',samples:samples.buffer},[samples.buffer]);
   };
-  const disable=()=>{s.tracking=null;worker.terminate();s.tracker=null;};
+  const disable=()=>{if(tracking) tracking.workerFailed=true;s.tracking=null;worker.terminate();s.tracker=null;};
   worker.onerror=disable;
   worker.onmessage=({data:m})=>{
     if(m.type==='ready') ready=true;
@@ -35,8 +37,16 @@ export function tracker(s,w,h){
     if(m.type!=='result') return;
     const exposure=exposures.get(m.t)??(m.t/1e9-offset/1000);
     s.tracking=m;
+    if(tracking){
+      rate(tracking,exposure);
+      if(m.loopClosed) tracking.loopsClosed=(tracking.loopsClosed||0)+1;
+      observe(tracking,'processingMs',m.ms);
+      observe(tracking,'syncCorrelation',m.sync?.correlation);
+      tracking.offsetMs=offset;
+    }
     if(m.status==='track'){
       s.poses.push({t:exposure,orientation:Array.from(m.camera.slice(0,4)),position:Array.from(m.camera.slice(4,7)),connected:m.connected,reset:m.resets});
+      if(stats) poseStats(stats.poses,s.poses.at(-1));
     }
     if(m.sync?.correlation>.94 && m.sync.intervals>220 && m.sync.rateRadS>.15){
       offset=Math.max(-95,Math.min(30,offset+Math.max(-2,Math.min(2,m.sync.offsetMs))));
@@ -55,6 +65,7 @@ export function tracker(s,w,h){
         const rig={width:w,height:h,...intrinsics(w,h,cal.focal35),...IMU_DEFAULT,
           imuFromCamera:[0,Math.cos(a/2),-Math.sin(a/2),0,...cal.cameraOffset],
           distortion:[0,0,0,0],imuRateHz:Math.max(20,Math.round(1/(sample.interval||.01667))),frameRateHz:30};
+        if(tracking) Object.assign(tracking,{accelSign:sign,configuredImuHz:rig.imuRateHz});
         send({type:'start',rig,loops:true,watchdog:{enabled:true,stillStart:false,stillHold:true}});
       }
       lastMotion=t;
@@ -65,6 +76,7 @@ export function tracker(s,w,h){
     frame(seconds,gray){
       const t=Math.round((seconds+offset/1000)*1e9);
       if(!started||t<=lastFrame||seconds-lastMotion>.18) return;
+      if(tracking) tracking.framesSent=(tracking.framesSent||0)+1;
       lastFrame=t;
       exposures.set(t,seconds);
       if(exposures.size>120) exposures.delete(exposures.keys().next().value);

@@ -1,9 +1,10 @@
+import {problem,coverage,observe} from './diagnostics.js';
 import {interpolate} from './interpolate.js';
 import * as store from './storage.js?v=4';
-import {initialize,align} from './photogrammetry.js?v=4';
+import {initialize,align} from './photogrammetry.js?v=6';
 import {depthMaps} from './depth.js';
 import {recoverWalls,backgrounds} from './walls.js?v=5';
-import {bounds,volume,integrate,mesher,fuse} from './fusion.js?v=5';
+import {bounds,volume,integrate,mesher,fuse} from './fusion.js?v=6';
 import {scaleFromTrack} from './scale.js?v=4';
 import {poseAt} from './poses.js';
 import {sections,place} from './sections.js';
@@ -16,7 +17,7 @@ function raster(w,h){
 // A short scan can go straight to the mesh. For longer walks keep only one
 // section's depth maps live at a time. The whole walk shares one volume,
 // so overlapping surfaces contribute to the same mesh.
-export async function build(data,report){
+export async function build(data,report,stats=[]){
   const {width,height,source,run,fillMode='wide'}=data;
   const total=store.count(data);
   if(total<6) throw Error('Capture at least six different viewpoints. Aim for 20 or more.');
@@ -41,17 +42,34 @@ export async function build(data,report){
   let scene,lastError,landmarks=0,pairs=0,wallSamples=0,interpolated=0,usedFallback=false;
   const progress=i=>(label,done,n)=>report(long?(i+1)+'/'+chunks.length+' · '+label:label,done,n);
   for(const [i,[start,end]] of chunks.entries()){
-    const tick=progress(i);
+    const tick=progress(i),started=performance.now();
+    const section={firstPhoto:start+1,lastPhoto:end,attempts:[],joined:false};
     const frames=await store.photos(data,start,end),poses=await store.positions(data,frames);
+    section.photoQuality=frames.map(({t,sharpness,overlap})=>({
+      sec:t,sharpness,overlapFraction:overlap,tracked:!!poseAt(poses,t)
+    }));
+    stats.push(section);
     let result;
     try{
-      const primary=await align({...data,frames,poses},decode,tick);
+      const primary=await align({...data,frames,poses},decode,tick,section);
       for(const model of [primary,primary.backup]){
         if(!model) continue;
+        const attempt={method:model.tracked?'motion-fallback':'photo',
+          registeredPhotos:model.cameras.map(c=>start+c.index+1),landmarks:model.points.length};
+        section.attempts.push(attempt);
+        for(const c of model.cameras) observe(attempt,'focalPxAtDepthResolution',c.K.fx);
         try{
           const maps=await depthMaps(model,tick);
+          const stereo=coverage(maps);
+          tick('Checking flat surfaces',0,1);
           let added=recoverWalls(maps,tick);
+          const walls=coverage(maps);
+          if(fillMode!=='off') tick('Filling depth gaps',0,1);
           const filled=interpolate(maps,fillMode,tick);
+          const after=coverage(maps);
+          attempt.depth=maps.map((m,k)=>({photo:start+m.index+1,pixels:m.w*m.h,
+            stereo:stereo[k],wallFill:walls[k]-stereo[k],interpolation:after[k]-walls[k],
+            missing: m.w*m.h-after[k]}));
           if(long){
             bounds(maps); // reject empty geometry before changing the shared path
             if(!place(model,maps,known)) throw Error('Too few shared camera positions to join sections.');
@@ -59,7 +77,8 @@ export async function build(data,report){
           if(fillMode==='wide'){
             tick('Extending plain walls',0,1);
             const layers=backgrounds(maps);
-            for(const layer of layers) added+=layer.added;
+            attempt.hiddenWallSamples=layers.reduce((n,layer)=>n+layer.added,0);
+            added+=attempt.hiddenWallSamples;
             maps.push(...layers);
           }
           if(!long){
@@ -69,10 +88,12 @@ export async function build(data,report){
           interpolated+=filled;
           result={model,maps,added};
           break;
-        }catch(error){lastError=error;}
+        }catch(error){lastError=error;attempt.failure=problem(error.message);}
       }
-    }catch(error){lastError=error;}
+    }catch(error){lastError=error;section.failure=problem(error.message);}
+    section.solveMs=performance.now()-started;
     if(!result) continue;
+    section.joined=true;
     const {model,maps,added}=result;
     for(const c of model.cameras){
       const pose=poseAt(poses,c.tPhoto);

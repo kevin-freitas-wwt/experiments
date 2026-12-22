@@ -41,7 +41,7 @@ function match(a,b){
 
 // Decode one full-resolution photo at a time. Keep only a reduced color grid
 // for the dense stage and a small descriptor set for camera registration.
-export async function align(data,decode,report){
+export async function align(data,decode,report,stats={}){
   const {frames,width,height,focal35=26}=data;
   const images=[], pairs=[], views=new Map();
   for(let i=0;i<frames.length;i++){
@@ -68,6 +68,10 @@ export async function align(data,decode,report){
     const pair=match(images[i],images[j]);
     if(pair) pairs.push(pair);
   }
+  stats.keypointsByPhoto=images.map(image=>image.keypoints.length);
+  stats.attemptedPairs=jobs.length;
+  stats.verifiedPairs=pairs.length;
+  stats.matchInliers=pairs.reduce((sum,p)=>sum+p.inlierCount,0);
   for(const im of images) delete im.descriptors;
   const failure='Too few overlapping views. Move sideways around a textured corner, keep objects in view and avoid turning in place.';
   if(pairs.length<3) throw Error(failure);

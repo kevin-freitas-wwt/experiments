@@ -11,7 +11,7 @@ export async function walk(){
   canvas.width=width;canvas.height=height;
   const ctx=canvas.getContext('2d');
   const scan={id,source:id,width,height,focal35,version:2,name:'Test walk',sampleCount:0,clipCount:0,error:'Test in progress'};
-  const worker=new Worker(new URL('../worker.js?v=5',import.meta.url),{type:'module'});
+  const worker=new Worker(new URL('../worker.js?v=6',import.meta.url),{type:'module'});
   try{
     for(let i=0;i<frames.length;i+=5){
       const photos=[],poses=[];
@@ -24,14 +24,17 @@ export async function walk(){
       scan.frameCount=i+photos.length;
       await store.checkpoint(scan,photos,[],poses,[]);
     }
-    const scene=await new Promise((resolve,reject)=>{
+    const {scene,sections}=await new Promise((resolve,reject)=>{
       worker.onmessage=({data})=>{
         if(data.error) reject(Error(data.error));
-        if(data.scene) resolve(data.scene);
+        if(data.scene) resolve(data);
       };
       worker.onerror=e=>reject(Error(e.message));
       worker.postMessage({...scan,run});
     });
+    if(sections.length!==2 || !sections.every(s=>s.joined && s.verifiedPairs>0 &&
+      s.attempts.at(-1).depth.every(d=>d.stereo+d.wallFill+d.interpolation+d.missing===d.pixels)))
+      throw Error('Incomplete depth diagnostics');
     const {joined,registered,views,meters,trackedPhotos,faces,uv}=scene;
     if(joined!==2 || registered<=36 || trackedPhotos<=36 || !meters || views<=14 ||
       faces.length<30000 || !uv.every(v=>v>=0&&v<=1)) throw Error('Incomplete reconstruction');
