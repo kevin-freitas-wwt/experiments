@@ -20,12 +20,41 @@ async function transaction(mode, action){
   });
 }
 export const list=()=>transaction('readonly',index=>index.getAll());
-export const load=id=>transaction('readonly',(_,captures)=>captures.get(id));
+export async function load(id){
+  const scan=await transaction('readonly',(_,captures)=>captures.get(id));
+  if(!scan?.binary) return scan;
+  const blob=value=>value?new Blob([value.bytes],{type:value.type}):null;
+  scan.clip=blob(scan.clip);
+  if(scan.scene?.atlas) scan.scene.atlas=blob(scan.scene.atlas);
+  scan.frames=scan.frames.map(f=>({...f,photo:blob(f.photo)}));
+  delete scan.binary;
+  return scan;
+}
 export const remove=id=>transaction('readwrite',(index,captures)=>{
   index.delete(id); captures.delete(id);
 });
-export const save=scan=>transaction('readwrite',(index,captures)=>{
+const write=scan=>transaction('readwrite',(index,captures)=>{
   const {id,name,thumb,error}=scan;
   captures.put(scan,id);
   index.put({id,name,thumb,error},id);
 });
+
+// Some WebKit storage modes reject Blob values even when IndexedDB is
+// available. Prepare buffers outside the transaction so it stays atomic.
+let byteMode=false;
+async function bytes(blob){
+  return blob?{type:blob.type,bytes:await blob.arrayBuffer()}:null;
+}
+export async function save(scan){
+  if(!byteMode){
+    try{return await write(scan);}
+    catch(error){
+      if(!['UnknownError','DataCloneError','AbortError'].includes(error?.name)) throw error;
+      byteMode=true;
+    }
+  }
+  const frames=[];
+  for(const f of scan.frames) frames.push({...f,photo:await bytes(f.photo)});
+  const scene=scan.scene?{...scan.scene,atlas:await bytes(scan.scene.atlas)}:null;
+  return write({...scan,binary:true,frames,scene,clip:await bytes(scan.clip)});
+}

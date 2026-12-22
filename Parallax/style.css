@@ -99,3 +99,28 @@ dialog video{position:static;margin-top:14px;max-height:36vh}
 #body .row button[aria-label]{padding-inline:11px}
 @media(max-width:400px){.open img{width:42px;height:50px}#body .open{padding:8px;gap:8px}dialog{padding:16px}}
 @media(max-width:760px) and (min-height:601px){#toast{bottom:calc(246px + env(safe-area-inset-bottom))}}
+#markers{position:absolute;width:100%;height:100%;object-fit:contain;inset:0;pointer-events:none}
+#strip{display:flex;justify-content:center;gap:4px;margin:0 auto 12px;overflow:hidden}
+#strip canvas{width:40px;height:36px;object-fit:cover;border-radius:5px;opacity:.7}
+#strip canvas:last-child{opacity:1;border:2px solid var(--mint)}
+#finish{margin-top:12px;min-height:42px;height:44px;font-size:15px}
+.guide:has(#finish:not([hidden])){padding:14px 10px}
+.guide:has(#finish:not([hidden])) h2{font-size:18px}
+.guide:has(#finish:not([hidden])) p{font-size:13px;margin-top:3px}
+@media(max-height:520px) and (orientation:landscape){
+  #capture{padding:10px 14px;align-items:end}
+  #capture .guide{width:42%;font-size:13px;padding:10px}
+  #capture h2{font-size:17px}
+  #strip canvas{width:26px;height:24px}
+  #start{height:40px}
+}
+#capture.processing{background:radial-gradient(ellipse at center,#24363a,#0c1115 75%);gap:20px}
+.processing video{visibility:hidden}
+#previews{position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:min(82vw,44dvh,428px);aspect-ratio:1}
+#previews img{width:100%;height:100%;min-height:0;min-width:0;object-fit:cover;border-radius:10px;opacity:.58;transition:opacity .25s}
+#previews img.active{opacity:1;outline:2px solid var(--mint)}
+.processing .guide{margin-bottom:4dvh}
+@media(max-height:520px) and (orientation:landscape){
+  #previews{position:absolute;left:12vw;top:28%}
+  .processing .guide{margin-bottom:10dvh}
+}

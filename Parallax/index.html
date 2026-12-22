@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#101518">
 <title>Parallax · 3D room scanner</title>
 <link rel="icon" href="icon.svg">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -59,14 +59,18 @@
 </main>
 <section id="capture" hidden>
   <video id="camera" playsinline muted autoplay></video>
+  <canvas id="markers" hidden aria-hidden="true"></canvas>
   <div class="captureTop">
     <button id="cancel" aria-label="Cancel capture"><svg><use href="#i-close"/></svg></button>
     <span id="sensor" class="tag"></span>
   </div>
+  <div id="previews" hidden aria-hidden="true"></div>
   <div class="guide">
-    <h2 id="prompt">Opening camera…</h2>
+    <div id="strip" hidden></div>
+    <h2 id="prompt" aria-live="polite">Opening camera…</h2>
     <p id="instruction"></p>
-    <progress id="progress" max="4.8" value="0" hidden></progress>
+    <progress id="progress" max="1" value="0" hidden></progress>
+    <button id="finish" class="primary" hidden>Build 3D scan</button>
     <button id="start" class="primary" hidden><span class="dot"></span>Record</button>
   </div>
 </section>
@@ -75,6 +79,6 @@
   <div id="body"></div>
 </dialog>
 <div id="toast" role="status" hidden></div>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=2"></script>
 </body>
 </html>

@@ -1,8 +1,8 @@
-import {createViewer} from './viewer.js';
+import {createViewer} from './viewer.js?v=2';
 import {sample} from './sample.js';
 import {distance} from './geometry.js';
-import {capture} from './capture.js';
-import * as store from './storage.js';
+import {capture,rebuild} from './capture.js?v=2';
+import * as store from './storage.js?v=2';
 
 const $=id=>document.getElementById(id);
 const dialog=$('dialog'), body=$('body');
@@ -26,10 +26,11 @@ dialog.onclose=()=>{
   body.replaceChildren();
 };
 $('help').onclick=()=>modal('How to scan',`
-  <p><strong>1 · Frame the scene.</strong> Choose a well-lit corner with visible texture. Keep people and objects still. Allow the camera and motion prompts.</p>
-  <p><strong>2 · Make one short slide.</strong> Hold still, then move the phone 30–50 cm sideways when prompted. Keep facing straight ahead and pause at the end. Recording stops automatically.</p>
-  <p><strong>3 · Explore.</strong> Drag to orbit, pinch to zoom, or move two fingers together to pan. The ruler measures between two taps.</p>
-  <p>Each scan models the surfaces in view. Hidden areas, blank walls and reflections can produce gaps or distorted depth. Scale comes from phone motion and an assumed lens angle. Measurements are rough estimates only.</p>
+  <p><strong>1 · Choose a corner.</strong> Use a well-lit, still scene with detail at several distances. Allow camera and motion access and hold the phone upright.</p>
+  <p><strong>2 · Walk a shallow arc.</strong> Keep the same objects in view. Move slowly enough that the mint dots stay on visible details. The strip shows the most recent photos. Return at a slightly different height to fill gaps.</p>
+  <p><strong>3 · Build.</strong> Aim for 20–36 photos. Capture ends after 60 seconds or 36 photos. Leave this tab open during processing. Interrupted builds can be retried in Library.</p>
+  <p><strong>4 · Explore.</strong> Drag to orbit, pinch to zoom, or move two fingers together to pan. The ruler estimates the distance between two taps when photo and motion tracking agree.</p>
+  <p>Hidden surfaces, blank walls and reflections may leave gaps. Verify important measurements independently.</p>
   <p>Recordings and motion data stay in this browser. Clearing site data or running out of browser storage can remove scans.</p>`);
 function hint(marks=[]){
   $('hint').classList.toggle('active',measuring);
@@ -44,7 +45,7 @@ function hint(marks=[]){
 }
 function measure(active){
   if(active&&!current.scene.meters){
-    modal('Scale unavailable','<p></p><p>Repeat the scan with motion access enabled. Hold the phone still before and after moving it sideways without turning.</p>');
+    modal('Scale unavailable','<p></p><p>Allow motion access, start still, then move smoothly around the subject while keeping details in view.</p>');
     body.firstChild.textContent=current.scene.reason;
     return;
   }
@@ -93,7 +94,10 @@ async function details(id){
   const meta=document.createElement('p');
   meta.textContent=frames.length+' frames · '+samples.length+' motion readings';
   const note=document.createElement('p');
-  note.textContent=scene.baseline
+  if(scene.version===2){
+    meta.textContent=scene.registered+' of '+frames.length+' photos aligned · '+scene.views+' depth maps · '+scene.landmarks.toLocaleString()+' landmarks';
+    note.textContent=scene.meters?'Scale estimated from '+scene.scaleViews+' tracked camera positions. Verify distances independently.':'Unscaled scan. '+scene.reason;
+  }else note.textContent=scene.baseline
     ? 'Estimated camera travel was '+Math.round(scene.baseline*100)+' cm. The ruler uses this estimate. Small turns and sensor drift can change the result.'
     : 'Unscaled scan. '+scene.reason;
   body.append(meta,note);
@@ -102,6 +106,12 @@ function failed(scan){
   modal('Couldn’t build a surface','<p></p><div class="row"><button id="retry">New scan</button></div>');
   body.firstChild.textContent=scan.error;
   replay(scan);
+  if(scan.version===2 && scan.frames.length>=6){
+    const button=document.createElement('button');
+    button.textContent='Rebuild';
+    button.onclick=async()=>{dialog.close();await present(await rebuild(scan));};
+    $('retry').before(button);
+  }
   $('retry').onclick=()=>{dialog.close();$('record').click();};
 }
 async function openScan(id){
@@ -163,9 +173,11 @@ async function library(){
 $('library').onclick=library;
 $('record').onclick=async()=>{
   $('toast').hidden=true;
-  const scan=await capture();
+  await present(await capture());
+};
+async function present(scan){
   if(!scan) return;
-  scan.name='Scan '+new Date(scan.id).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false});
+
   let saved=false;
   try{await store.save(scan);saved=true;}catch{}
   if(scan.error){

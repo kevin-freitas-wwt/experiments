@@ -12,6 +12,8 @@ export function createViewer(canvas, compass, overlay, report) {
   }
   shader(gl.VERTEX_SHADER, `
     attribute vec3 position, color;
+    attribute vec2 uv;
+    varying highp vec2 coords;
     uniform vec4 angles;
     uniform vec2 scale, shift;
     uniform float size;
@@ -24,14 +26,16 @@ export function createViewer(canvas, compass, overlay, report) {
       float w = 1.0 - .16 * z;
       gl_Position = vec4(vec2(x,y)*scale+shift*w, -z*.29, w);
       gl_PointSize = max(1.,size/w);
-      tint = vec4(color,1.);
+      coords=uv; tint = vec4(color,1.);
     }`);
   shader(gl.FRAGMENT_SHADER, `
     precision mediump float;
-    uniform bool points;
+    uniform bool points, textured;
+    uniform sampler2D atlas;
+    varying highp vec2 coords;
     varying lowp vec4 tint;
     void main(){
-      if(!points){ gl_FragColor=tint; return; }
+      if(!points){ gl_FragColor=textured?texture2D(atlas,coords):tint; return; }
       float r = length(gl_PointCoord - .5);
       if(r > .5) discard;
       gl_FragColor = vec4(tint.rgb, 1.-smoothstep(.32,.53,r));
@@ -42,19 +46,41 @@ export function createViewer(canvas, compass, overlay, report) {
   gl.enable(gl.DEPTH_TEST);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-  const uniforms = Object.fromEntries(['angles','shift','scale','size','points'].map(k=>[k,gl.getUniformLocation(program,k)]));
-  function buffer(name, type) {
+  const uniforms = Object.fromEntries(['angles','shift','scale','size','points','textured'].map(k=>[k,gl.getUniformLocation(program,k)]));
+  function buffer(name, type, dimensions=3) {
     const loc = gl.getAttribLocation(program,name);
     const buf = gl.createBuffer();
     gl.enableVertexAttribArray(loc);
     gl.bindBuffer(gl.ARRAY_BUFFER,buf);
-    gl.vertexAttribPointer(loc,3,type,true,0,0);
+    gl.vertexAttribPointer(loc,dimensions,type,true,0,0);
     return data => {
       gl.bindBuffer(gl.ARRAY_BUFFER,buf);
       gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
     };
   }
   const vertices = buffer('position',gl.FLOAT), colors = buffer('color',gl.UNSIGNED_BYTE);
+  const coordinates=buffer('uv',gl.FLOAT,2);
+  const atlas=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,atlas);
+  for(const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D,axis,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  let textured=false;
+  function loadTexture(data){
+    textured=false;
+    coordinates(data.uv || new Float32Array(data.xyz.length/3*2));
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,1,1,0,gl.RGB,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0]));
+    if(!data.atlas) return;
+    const img=new Image(),url=URL.createObjectURL(data.atlas);
+    img.onerror=()=>URL.revokeObjectURL(url);
+    img.onload=()=>{
+      URL.revokeObjectURL(url);
+      if(cloud!==data || Math.max(img.width,img.height)>gl.getParameter(gl.MAX_TEXTURE_SIZE)) return;
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);
+      textured=true;
+      draw();
+    };
+    img.src=url;
+  }
   const ctx = compass.getContext('2d');
   let yaw, pitch, zoom, panX, panY, cloud, queued = false, points = false;
   const indices=gl.createBuffer();
@@ -111,6 +137,7 @@ export function createViewer(canvas, compass, overlay, report) {
     gl.uniform2f(uniforms.shift,panX,offsetY);
     gl.uniform1f(uniforms.size,Math.max(1.5,unit*cloud.dot));
     gl.uniform1i(uniforms.points,+points);
+    gl.uniform1i(uniforms.textured,+textured);
     if(points) gl.drawArrays(gl.POINTS,0,cloud.xyz.length/3);
     else gl.drawElements(gl.TRIANGLES,cloud.faces.length,gl.UNSIGNED_INT,0);
     project=(x,y,z)=>{
@@ -192,7 +219,7 @@ export function createViewer(canvas, compass, overlay, report) {
   };
   new ResizeObserver(draw).observe(canvas);
   return {
-    show(data) { cloud=data; vertices(data.xyz); colors(data.rgb); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,data.faces,gl.STATIC_DRAW); clear(); reset(); },
+    show(data) { cloud=data; loadTexture(data); vertices(data.xyz); colors(data.rgb); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,data.faces,gl.STATIC_DRAW); clear(); reset(); },
     measure(value){ measuring=value; clear(); },
     setPoints(value) { points=value; draw(); },
     scale,reset

@@ -1,0 +1,226 @@
+import {dot,subtract,rotate,quantile,unproject} from './depth.js';
+
+// A view contributes only within a narrow band of a surface corroborated
+// by another camera. Unobserved voxels stay unknown, including behind walls.
+function volume(maps,report){
+  const axes=[[],[],[]];
+  for(const c of maps) for(let p=0;p<c.valid.length;p+=31){
+    if(!c.valid[p]) continue;
+    const point=unproject(c,p%c.w,Math.floor(p/c.w),c.valid[p]);
+    for(let i=0;i<3;i++) axes[i].push(point[i]);
+  }
+  if(axes[0].length<220) throw Error('Depth disagreed across views. Try a brighter area with more texture and less motion blur.');
+  axes.forEach(row=>row.sort((a,b)=>a-b));
+  const low=axes.map(row=>quantile(row,.009)),high=axes.map(row=>quantile(row,.991));
+  const span=subtract(high,low);
+  const step=Math.max(Math.max(...span)/260,Math.cbrt(span[0]*span[1]*span[2]/5200000));
+  if(!(step>0)) throw Error('No usable depth range.');
+  const origin=low.map(v=>v-step*5);
+  const [nx,ny,nz]=span.map(s=>Math.ceil(s/step)+11);
+  const field=new Float32Array(nx*ny*nz),weight=new Uint8Array(field.length);
+  const band=step*3;
+  for(const [i,c] of maps.entries()){
+    report('Fusing views',i,maps.length);
+    const {R,K,w,h,valid}=c;
+    const start=rotate(R,subtract(origin,c.C));
+    let p=0;
+    for(let z=0;z<nz;z++) for(let y=0;y<ny;y++){
+      let X=start[0]+step*(y*R[0][1]+z*R[0][2]);
+      let Y=start[1]+step*(y*R[1][1]+z*R[1][2]);
+      let Z=start[2]+step*(y*R[2][1]+z*R[2][2]);
+      for(let x=0;x<nx;x++,p++,X+=step*R[0][0],Y+=step*R[1][0],Z+=step*R[2][0]){
+        if(Z<=0) continue;
+        const u=Math.round(X*K.fx/Z+K.cx),v=Math.round(Y*K.fy/Z+K.cy);
+        if(u<0||u>=w||v<0||v>=h) continue;
+        const d=valid[v*w+u];
+        if(!d||Math.abs(d-Z)>band) continue;
+        field[p]+=d-Z;
+        weight[p]++;
+      }
+    }
+  }
+  for(let p=0;p<field.length;p++) if(weight[p]) field[p]/=weight[p];
+  return {field,weight,nx,ny,nz,step,origin};
+}
+
+// Surface nets. Vertices are the mean of zero crossings in a cell. Each
+// crossed edge joins its four incident cells, independent of camera order.
+function surface({field:f,weight,nx,ny,nz,step,origin}){
+  const xyz=[],faces=[],ids=new Int32Array(f.length).fill(-1);
+  const strides=[1,nx,nx*ny];
+  const offsets=Array.from({length:8},(_,k)=>(k&1)+nx*((k>>1)&1)+nx*ny*(k>>2));
+  for(let z=0;z<nz-1;z++) for(let y=0;y<ny-1;y++) for(let x=0;x<nx-1;x++){
+    const p=x+nx*(y+ny*z);
+    let negative=false,positive=false;
+    for(let j=0;j<8;j++){
+      const q=p+offsets[j];
+      if(weight[q]) {if(f[q]<0) negative=true; else positive=true;}
+    }
+    if(!negative||!positive) continue;
+    let dx=0,dy=0,dz=0,count=0,edges=0;
+    for(let j=0;j<8;j++){
+      const a=p+offsets[j];
+      if(!weight[a]) continue;
+      for(let k=0;k<3;k++){
+        if(j&(1<<k)) continue;
+        const b=a+strides[k];
+        if(!weight[b]||weight[a]+weight[b]<3||(f[a]<0)===(f[b]<0)) continue;
+        const t=f[a]/(f[a]-f[b]);
+        dx+=(j&1)+(k===0?t:0);
+        dy+=((j>>1)&1)+(k===1?t:0);
+        dz+=(j>>2)+(k===2?t:0);
+        count++;
+        if(!j) edges|=1<<k;
+      }
+    }
+    if(!count) continue;
+    const a=ids[p]=xyz.length/3;
+    xyz.push(origin[0]+(x+dx/count)*step,origin[1]+(y+dy/count)*step,origin[2]+(z+dz/count)*step);
+    if(!x||!y||!z) continue;
+    for(let k=0;k<3;k++) if(edges&(1<<k)){
+      const u=strides[(k+1)%3],v=strides[(k+2)%3];
+      const b=ids[p-u],c=ids[p-u-v],d=ids[p-v];
+      if(b<0||c<0||d<0) continue;
+      if(f[p]<0) faces.push(a,b,c,a,c,d); else faces.push(a,d,c,a,c,b);
+    }
+  }
+  if(faces.length<1800) throw Error('The scan has too few connected surfaces. Move more slowly around a textured area.');
+  // Remove disconnected flecks before fitting planes or unwrapping UVs.
+  const parent=new Int32Array(xyz.length/3).fill(-1);
+  function root(i){
+    while(parent[i]>=0){
+      if(parent[parent[i]]>=0) parent[i]=parent[parent[i]];
+      i=parent[i];
+    }
+    return i;
+  }
+  for(let i=0;i<faces.length;i+=3) for(let j=1;j<3;j++){
+    let a=root(faces[i]),b=root(faces[i+j]);
+    if(a===b) continue;
+    if(parent[a]>parent[b]) [a,b]=[b,a];
+    parent[a]+=parent[b];parent[b]=a;
+  }
+  const remap=new Int32Array(parent.length).fill(-1),pos=[],connected=[];
+  const minSize=Math.max(24,Math.min(140,Math.floor(parent.length*.0008)));
+  for(let i=0;i<faces.length;i+=3){
+    if(-parent[root(faces[i])]<minSize) continue;
+    for(let j=0;j<3;j++){
+      const v=faces[i+j];
+      if(remap[v]<0){
+        remap[v]=pos.length/3;
+        pos.push(xyz[3*v],xyz[3*v+1],xyz[3*v+2]);
+      }
+      connected.push(remap[v]);
+    }
+  }
+  return {xyz:pos,faces:connected};
+}
+
+// Fit dominant planes robustly without imposing a Manhattan room layout.
+// Only points already close to a well-supported plane move towards it.
+function flatten(xyz,step){
+  let pts=[];
+  for(let j=0;j<xyz.length;j+=3) pts.push(j);
+  let seed=127,count=0;
+  const pick=()=>pts[Math.floor((seed=seed*16807%2147483647)/2147483647*pts.length)];
+  for(;count<5&&pts.length>500;count++){
+    let top=0,plane;
+    for(let trial=0;trial<160;trial++){
+      const p=pick(),a=pick(),b=pick();
+      const u=subtract(xyz.slice(a,a+3),xyz.slice(p,p+3)),v=subtract(xyz.slice(b,b+3),xyz.slice(p,p+3));
+      const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+      const l=Math.hypot(...n);
+      if(l<step*step*100) continue;
+      const [x,y,z]=n.map(q=>q/l),c=x*xyz[p]+y*xyz[p+1]+z*xyz[p+2];
+      let score=0;
+      for(let j=0;j<pts.length;j+=9){
+        const i=pts[j];
+        const err=Math.abs(x*xyz[i]+y*xyz[i+1]+z*xyz[i+2]-c);
+        if(err<step) score+=1-(err/step)**2;
+      }
+      if(score>top){top=score;plane=[x,y,z,c];}
+    }
+    if(top*9<xyz.length/3*.058) break;
+    const [x,y,z,c]=plane;
+    pts=pts.filter(i=>{
+      const error=x*xyz[i]+y*xyz[i+1]+z*xyz[i+2]-c;
+      if(Math.abs(error)>step*1.25) return true;
+      const move=error*.85*(1-(error/(step*1.25))**2);
+      xyz[i]-=x*move;xyz[i+1]-=y*move;xyz[i+2]-=z*move;
+      return false;
+    });
+  }
+  return count;
+}
+
+// Project each triangle into one source photo, sharing vertices inside a
+// texture patch. Avoid interpolation across photos at atlas boundaries.
+function texture(maps,mesh,step){
+  const {xyz,faces}=mesh;
+  const pos=[],rgb=[],uv=[],indices=[];
+  const lookups=maps.map(()=>new Int32Array(xyz.length/3).fill(-1));
+  const projections=maps.map(c=>{
+    const coord=new Float32Array(xyz.length);
+    for(let p=0;p<xyz.length;p+=3){
+      const {K,w,h,R,C}=c;
+      const x=xyz[p]-C[0],y=xyz[p+1]-C[1],z=xyz[p+2]-C[2];
+      const Z=R[2][0]*x+R[2][1]*y+R[2][2]*z;
+      if(Z<=0) continue;
+      const u=K.fx*(R[0][0]*x+R[0][1]*y+R[0][2]*z)/Z+K.cx;
+      const v=K.fy*(R[1][0]*x+R[1][1]*y+R[1][2]*z)/Z+K.cy;
+      if(u<1||v<1||u>=w-2||v>=h-2) continue;
+      const q=Math.round(v)*w+Math.round(u),dz=Math.abs((c.valid[q]||c.depth[q])-Z);
+      if(dz>Math.max(step*3,Z*.028)) continue;
+      coord[p]=u;coord[p+1]=v;
+      coord[p+2]=(c.valid[q]?1:.32)*(1-.4*Math.min(1,c.cost[q]))/
+        (Z*(1+dz/step*.15+Math.abs(u/w-.5)+Math.abs(v/h-.5)));
+    }
+    return coord;
+  });
+  for(let j=0;j<faces.length;j+=3){
+    let best=0,k=-1;
+    for(let i=0;i<maps.length;i++){
+      const P=projections[i];
+      const score=Math.min(P[faces[j]*3+2],P[faces[j+1]*3+2],P[faces[j+2]*3+2]);
+      if(score>best){best=score;k=i;}
+    }
+    if(k<0) continue;
+    const {w,h,color}=maps[k],P=projections[k],seen=lookups[k];
+    for(let i=0;i<3;i++){
+      const idx=faces[j+i],p=3*idx;
+      if(seen[idx]===-1){
+        seen[idx]=pos.length/3;
+        pos.push(xyz[p],xyz[p+1],xyz[p+2]);
+        const u=P[p],v=P[p+1],q=4*(Math.round(v)*w+Math.round(u));
+        rgb.push(color[q],color[q+1],color[q+2]);
+        uv.push(((k%4)+(u+.5)/w)/4,((k>>2)+(v+.5)/h)/4);
+      }
+      indices.push(seen[idx]);
+    }
+  }
+  if(indices.length<1500) throw Error('Insufficient consistent color coverage. Try a slower pass.');
+  return {xyz:new Float32Array(pos),rgb:new Uint8Array(rgb),faces:new Uint32Array(indices),uv:new Float32Array(uv)};
+}
+
+export function fuse(maps,report){
+  const grid=volume(maps,report);
+  report('Joining surfaces',0,3);
+  const mesh=surface(grid);
+  report('Joining surfaces',1,3);
+  const planes=flatten(mesh.xyz,grid.step);
+  report('Joining surfaces',2,3);
+  const out=texture(maps,mesh,grid.step);
+  const center=maps[maps.length>>1];
+  const lo=[Infinity,Infinity,Infinity],hi=lo.map(v=>-v);
+  for(let i=0;i<out.xyz.length;i+=3){
+    const v=out.xyz.subarray(i,i+3);
+    const p=center.R.map((r,j)=>dot(r,v)*(j===0?1:-1));
+    for(let k=0;k<3;k++){
+      v[k]=p[k];lo[k]=Math.min(lo[k],p[k]);hi[k]=Math.max(hi[k],p[k]);
+    }
+  }
+  const size=subtract(hi,lo),unit=Math.max(...size)/2;
+  for(let i=0;i<out.xyz.length;i++) out.xyz[i]=(out.xyz[i]-(hi[i%3]+lo[i%3])*.5)/unit;
+  return {...out,unit,planes,fit:[Math.min(1.22,1.54*unit/size[0]),Math.min(1.15,1.56*unit/size[1])],
+    dot:.0038,yaw:-.14,pitch:.1};
+}
