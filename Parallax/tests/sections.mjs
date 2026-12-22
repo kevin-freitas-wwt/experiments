@@ -39,3 +39,35 @@ assert.ok(distance(known.get(11).C,[.6,25,3])<1e-6);
 assert.deepEqual(map.valid,[2,0]);
 assert.deepEqual(map.depth,[1,2]);
 console.log('Section coverage, registration, motion interpolation and revisits passed');
+
+// A sparse opening section can lose every handoff photo. The subsequent
+// sections still share ten exposures each and should form the main model.
+const {rankGroups,newGroup,bridgeRange,bridgeRegistration}=await import('../sections.js');
+const {motionTimes}=await import('../tracker.js');
+assert.deepEqual(sections(86),[[0,29],[19,48],[38,67],[57,86]]);
+const shot=t=>({tPhoto:t,C:[t,t*.2,t%3],R});
+const span=(first,last)=>Array.from({length:last-first+1},(_,k)=>shot(first+k));
+const groups=[];
+for(const list of [span(5,12),span(24,48),span(39,67).filter(c=>c.tPhoto!==52),span(58,86)]){
+  const model={cameras:list};
+  if(!groups.length||!place(model,[],groups.at(-1).known)){
+    const group=newGroup();
+    place(model,[],group.known);
+    groups.push(group);
+  }
+}
+assert.deepEqual(rankGroups(groups).map(g=>g.known.size),[62,8]);
+assert.deepEqual(bridgeRange(11,23,86),[6,29]);
+assert.ok(bridgeRegistration({cameras:span(7,29)},groups[0].known,span(24,48)));
+assert.equal(bridgeRegistration({cameras:span(7,21)},groups[0].known,span(24,48)),undefined);
+assert.equal(bridgeRegistration({tracked:true,cameras:span(7,29)},groups[0].known,span(24,48)),undefined);
+const batch=Array.from({length:12},()=>({t:.4,interval:1/60}));
+const repaired=motionTimes(batch,.2);
+assert.equal(repaired.length,12);
+assert.ok(repaired.every((t,i)=>t>(i?repaired[i-1]:.2)&&t<=.4));
+assert.equal(repaired.at(-1),.4);
+assert.ok(batch.every(s=>s.t===.4));
+assert.deepEqual(motionTimes([{t:.3},{t:.33}],.25),[.3,.33]);
+assert.deepEqual(motionTimes(batch,.5),[]);
+assert.ok(motionTimes(batch.map(s=>({...s,t:4})),.2)[0]>3.79);
+console.log('Disconnected start, camera links and batched motion timing passed');

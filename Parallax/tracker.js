@@ -1,4 +1,4 @@
-import {rate,poseStats,observe} from './diagnostics.js';
+import {rate,poseStats,observe} from './diagnostics.js?v=7';
 import {IMU_DEFAULT,defaultCalibration,detectDevice,intrinsics} from './vendor/profiles.js';
 
 const rad=Math.PI/180;
@@ -6,6 +6,22 @@ export const angle=()=>screen.orientation?.angle ?? window.orientation ?? 0;
 export async function calibration(){
   const device=await detectDevice();
   return {...defaultCalibration(device),matched:device.matched};
+}
+
+// Some browsers dispatch a burst of IMU events with a single timestamp.
+// Keep distinct timestamps intact. For a burst, use the sensor cadence,
+// anchored at the newest event, without stretching across a long pause.
+// Never alter the raw samples saved to the recording.
+export function motionTimes(batch,previous){
+  const times=batch.map(s=>s.t);
+  if(times.every((t,i)=>t>(i?times[i-1]:previous))) return times;
+  const end=Math.max(...times);
+  if(end<=previous) return [];
+  const interval=batch.at(-1).interval;
+  const nominal=interval>=.002&&interval<=.1?interval:1/60;
+  const step=Math.min(nominal,(end-Math.max(0,previous))/batch.length);
+  if(!(step>1e-8)) return [];
+  return times.map((_,i)=>end-step*(times.length-1-i));
 }
 
 // The tracker consumes every available frame, independently of which
@@ -17,7 +33,7 @@ export function tracker(s,w,h){
   const tracking=stats?.tracking;
   let ready=false,started=false,sign,offset=cal.timeOffsetMs;
   let lastFrame=-Infinity,lastMotion=-Infinity;
-  const pending=[];
+  const pending=[],batch=[];
   // The estimator timestamps frames on the IMU clock. Remember each
   // exposure on the original video clock even as the offset adapts.
   const exposures=new Map();
@@ -53,34 +69,44 @@ export function tracker(s,w,h){
     }
   };
   send({type:'init',threads:false});
+  function accept(sample,t){
+    const {rotation:r,gravityIncluded:g}=sample;
+    const a=s.angle*rad;
+    if(sign===undefined){
+      if(!ready||Math.abs(Math.hypot(...g)-9.81)>2) return;
+      const up=g[0]*Math.sin(a)+g[1]*Math.cos(a);
+      sign=Math.sign(Math.abs(up)>2?up:g[2])||1;
+      const rig={width:w,height:h,...intrinsics(w,h,cal.focal35),...IMU_DEFAULT,
+        imuFromCamera:[0,Math.cos(a/2),-Math.sin(a/2),0,...cal.cameraOffset],
+        distortion:[0,0,0,0],imuRateHz:Math.max(20,Math.round(1/(sample.interval||.01667))),frameRateHz:30};
+      if(tracking) Object.assign(tracking,{accelSign:sign,configuredImuHz:rig.imuRateHz});
+      send({type:'start',rig,loops:true,watchdog:{enabled:true,stillStart:false,stillHold:true}});
+    }
+    lastMotion=t;
+    const gyro=cal.gyroAxes==='w3c'?[r[1],r[2],r[0]]:r;
+    pending.push(Math.round(t*1e9),...gyro.map(v=>v*rad),...g.map(v=>v*sign));
+    if(tracking) tracking.imuQueued=(tracking.imuQueued||0)+1;
+  }
   return {
     motion(sample){
-      const {rotation:r,gravityIncluded:g,t}=sample;
-      if(!g?.every(Number.isFinite)||!r?.every(Number.isFinite)||t<=lastMotion) return;
-      const a=s.angle*rad;
-      if(sign===undefined){
-        if(!ready||Math.abs(Math.hypot(...g)-9.81)>2) return;
-        const up=g[0]*Math.sin(a)+g[1]*Math.cos(a);
-        sign=Math.sign(Math.abs(up)>2?up:g[2])||1;
-        const rig={width:w,height:h,...intrinsics(w,h,cal.focal35),...IMU_DEFAULT,
-          imuFromCamera:[0,Math.cos(a/2),-Math.sin(a/2),0,...cal.cameraOffset],
-          distortion:[0,0,0,0],imuRateHz:Math.max(20,Math.round(1/(sample.interval||.01667))),frameRateHz:30};
-        if(tracking) Object.assign(tracking,{accelSign:sign,configuredImuHz:rig.imuRateHz});
-        send({type:'start',rig,loops:true,watchdog:{enabled:true,stillStart:false,stillHold:true}});
-      }
-      lastMotion=t;
-      const gyro=cal.gyroAxes==='w3c'?[r[1],r[2],r[0]]:r;
-      pending.push(Math.round(t*1e9),...gyro.map(v=>v*rad),...g.map(v=>v*sign));
-      if(pending.length>=14) flush();
+      if(!sample.gravityIncluded?.every(Number.isFinite)||!sample.rotation?.every(Number.isFinite)) return;
+      if(batch.length>=256) batch.shift();
+      batch.push(sample);
     },
     frame(seconds,gray){
+      const times=motionTimes(batch,lastMotion);
+      for(let i=0;i<times.length;i++){
+        if(tracking&&times[i]!==batch[i].t) tracking.retimed=(tracking.retimed||0)+1;
+        accept(batch[i],times[i]);
+      }
+      if(times.length) batch.length=0;
+      flush();
       const t=Math.round((seconds+offset/1000)*1e9);
       if(!started||t<=lastFrame||seconds-lastMotion>.18) return;
       if(tracking) tracking.framesSent=(tracking.framesSent||0)+1;
       lastFrame=t;
       exposures.set(t,seconds);
       if(exposures.size>120) exposures.delete(exposures.keys().next().value);
-      flush();
       worker.postMessage({type:'frame',t,gray:gray.buffer,width:w,height:h},[gray.buffer]);
     },
     stop:()=>worker.terminate()

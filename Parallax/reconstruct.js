@@ -1,13 +1,13 @@
-import {problem,coverage,observe} from './diagnostics.js';
+import {problem,coverage,observe} from './diagnostics.js?v=7';
 import {interpolate} from './interpolate.js';
-import * as store from './storage.js?v=4';
+import * as store from './storage.js?v=7';
 import {initialize,align} from './photogrammetry.js?v=6';
 import {depthMaps} from './depth.js';
 import {recoverWalls,backgrounds} from './walls.js?v=5';
 import {bounds,volume,integrate,mesher,fuse} from './fusion.js?v=6';
 import {scaleFromTrack} from './scale.js?v=4';
 import {poseAt} from './poses.js';
-import {sections,place} from './sections.js';
+import {sections,place,newGroup,rankGroups,bridgeRange,bridgeRegistration} from './sections.js?v=7';
 
 function raster(w,h){
   const canvas=new OffscreenCanvas(w,h);
@@ -15,7 +15,7 @@ function raster(w,h){
 }
 
 // A short scan can go straight to the mesh. For longer walks keep only one
-// section's depth maps live at a time. The whole walk shares one volume,
+// section's depth maps live at a time. Each connected part shares one volume,
 // so overlapping surfaces contribute to the same mesh.
 export async function build(data,report,stats=[]){
   const {width,height,source,run,fillMode='wide'}=data;
@@ -38,8 +38,23 @@ export async function build(data,report,stats=[]){
   }
   // Original recordings fit a single solve and have no chunk store.
   const chunks=source?sections(total):[[0,total]],long=chunks.length>1;
-  const known=new Map(),tracked=new Map(),boxes=[],textureFrames=[];
-  let scene,lastError,landmarks=0,pairs=0,wallSamples=0,interpolated=0,usedFallback=false;
+  const groups=[];
+  let lastError;
+  async function connect(group,model,maps,start,section,tick){
+    if(place(model,maps,group.known)) return true;
+    if(model.tracked||group.usedFallback) return false;
+    const range=bridgeRange(group.lastIndex,start+model.cameras[0].index,total);
+    if(!range) return false;
+    const [a,b]=range;
+    const retry=section.bridge={firstPhoto:a+1,lastPhoto:b,accepted:false};
+    try{
+      const frames=await store.photos(data,a,b);
+      const bridge=await align({...data,frames,poses:[]},decode,tick,retry);
+      const link=bridgeRegistration(bridge,group.known,model.cameras);
+      if(link) retry.accepted=place(model,maps,group.known,link);
+    }catch(error){retry.failure=problem(error.message);}
+    return retry.accepted;
+  }
   const progress=i=>(label,done,n)=>report(long?(i+1)+'/'+chunks.length+' · '+label:label,done,n);
   for(const [i,[start,end]] of chunks.entries()){
     const tick=progress(i),started=performance.now();
@@ -70,9 +85,13 @@ export async function build(data,report,stats=[]){
           attempt.depth=maps.map((m,k)=>({photo:start+m.index+1,pixels:m.w*m.h,
             stereo:stereo[k],wallFill:walls[k]-stereo[k],interpolation:after[k]-walls[k],
             missing: m.w*m.h-after[k]}));
+          let group=groups.at(-1);
           if(long){
-            bounds(maps); // reject empty geometry before changing the shared path
-            if(!place(model,maps,known)) throw Error('Too few shared camera positions to join sections.');
+            bounds(maps);
+            if(!group||!await connect(group,model,maps,start,section,tick)){
+              group=newGroup();
+              place(model,maps,group.known);
+            }
           }
           if(fillMode==='wide'){
             tick('Extending plain walls',0,1);
@@ -82,72 +101,104 @@ export async function build(data,report,stats=[]){
             maps.push(...layers);
           }
           if(!long){
-            scene=fuse(maps,tick,fillMode);
-            for(const c of model.cameras) known.set(c.tPhoto,{C:c.C,tPhoto:c.tPhoto});
+            group=newGroup();
+            group.scene=fuse(maps,tick,fillMode);
+            for(const c of model.cameras) group.known.set(c.tPhoto,{C:c.C,tPhoto:c.tPhoto});
           }
-          interpolated+=filled;
-          result={model,maps,added};
+          if(group!==groups.at(-1)) groups.push(group);
+          group.interpolated+=filled;
+          result={model,maps,added,group};
           break;
         }catch(error){lastError=error;attempt.failure=problem(error.message);}
       }
     }catch(error){lastError=error;section.failure=problem(error.message);}
     section.solveMs=performance.now()-started;
     if(!result) continue;
-    section.joined=true;
-    const {model,maps,added}=result;
+    const {model,maps,added,group}=result;
     for(const c of model.cameras){
       const pose=poseAt(poses,c.tPhoto);
-      if(pose) tracked.set(c.tPhoto,pose);
+      if(pose) group.tracked.set(c.tPhoto,pose);
     }
-    landmarks+=model.points.length;
-    pairs+=model.pairCount;
-    wallSamples+=added;
-    usedFallback ||= !!model.tracked;
-    textureFrames.push(...maps.map(c=>c.tint??(start+c.index)));
+    group.lastIndex=start+model.cameras.at(-1).index;
+    group.landmarks+=model.points.length;
+    group.pairs+=model.pairCount;
+    group.wallSamples+=added;
+    group.usedFallback ||= !!model.tracked;
+    group.textures.push(...maps.map(c=>c.tint??(start+c.index)));
+    group.chunks.push({i,section,box:long?bounds(maps):null});
     if(long){
       const compact=maps.map(({R,C,K,w,h,color,depth,cost,valid,tint})=>({R,C,K,w,h,color,depth,cost,valid,tint}));
-      await store.cacheMaps(source,run,boxes.length,compact);
-      boxes.push(bounds(maps));
+      await store.cacheMaps(source,run,i,compact);
     }
   }
-  if(!known.size) throw lastError||Error('No connected views. Try walking more slowly.');
-  const views=textureFrames.length,side=Math.max(4,Math.ceil(Math.sqrt(views)));
-  const tw=Math.min(w*2,Math.floor(3072/side)),th=Math.min(h*2,Math.floor(3072/side));
-  if(long){
-    let grid=volume(boxes);
-    for(let i=0;i<boxes.length;i++){
-      const maps=await store.readMaps(source,run,i);
-      integrate(grid,maps,(label,k,n)=>report(label+' '+(i+1)+'/'+boxes.length,k,n));
+  if(!groups.length) throw lastError||Error('No connected views. Try walking more slowly.');
+  // A weak first fragment must never prevent two later sections from
+  // merging. Render the largest connected reconstruction first.
+  const parts=[];
+  let primary;
+  for(const group of rankGroups(groups)){
+    const part=parts.length;
+    try{
+      const scene=await renderGroup(group);
+      if(!primary) primary=scene;
+      else await store.savePart(run,part,scene);
+      for(const {section} of group.chunks){
+        section.part=part+1;
+        section.joined=part===0;
+      }
+      parts.push({registered:scene.registered,joined:scene.joined,firstPhoto:group.chunks[0].section.firstPhoto,
+        lastPhoto:group.chunks.at(-1).section.lastPhoto});
+    }catch(error){
+      lastError=error;
+      for(const {section} of group.chunks) section.failure=problem(error.message);
     }
-    const center=[...known.values()][known.size>>1];
-    const builder=mesher(grid,report,side,center,fillMode);
-    grid=null;
-    for(let i=0;i<boxes.length;i++){
-      report('Choosing textures',i,boxes.length);
-      for(const c of await store.readMaps(source,run,i)) builder.add(c);
-    }
-    scene=builder.finish();
-    await store.clearMaps(source,run);
   }
-  const metric=usedFallback?{meters:null,reason:'Used the tracked path to recover the model. No independent scale check was possible.'}
-    :scaleFromTrack([...known.values()].sort((a,b)=>a.tPhoto-b.tPhoto),[...tracked.values()],scene.unit);
-  Object.assign(scene,metric,{
-    registered:known.size,trackedPhotos:tracked.size,landmarks,views,pairs,wallSamples,interpolated,fillMode,version:2,
-    sections:chunks.length,joined:long?boxes.length:1
-  });
-  const atlas=raster(tw*side,th*side);
-  for(const [i,index] of textureFrames.entries()){
-    report('Applying photo textures',i,views);
-    if(Array.isArray(index)){
-      atlas.fillStyle='rgb('+index.join(',')+')';
-      atlas.fillRect((i%side)*tw,Math.floor(i/side)*th,tw,th);
-      continue;
+  if(long) await store.clearMaps(source,run);
+  if(!primary) throw lastError;
+  if(parts.length>1) Object.assign(primary,{parts,partRun:run});
+  return primary;
+
+  async function renderGroup(group){
+    const {known,tracked,landmarks,pairs,wallSamples,interpolated,usedFallback,textures:textureFrames}=group;
+    const boxes=group.chunks.map(c=>c.box);
+    let scene=group.scene;
+    const views=textureFrames.length,side=Math.max(4,Math.ceil(Math.sqrt(views)));
+    const tw=Math.min(w*2,Math.floor(3072/side)),th=Math.min(h*2,Math.floor(3072/side));
+    if(long){
+      let grid=volume(boxes);
+      for(let i=0;i<boxes.length;i++){
+        const maps=await store.readMaps(source,run,group.chunks[i].i);
+        integrate(grid,maps,(label,k,n)=>report(label+' '+(i+1)+'/'+boxes.length,k,n));
+      }
+      const center=[...known.values()][known.size>>1];
+      const builder=mesher(grid,report,side,center,fillMode);
+      grid=null;
+      for(let i=0;i<boxes.length;i++){
+        report('Choosing textures',i,boxes.length);
+        for(const c of await store.readMaps(source,run,group.chunks[i].i)) builder.add(c);
+      }
+      scene=builder.finish();
     }
-    const [frame]=await store.photos(data,index,index+1);
-    const photo=await createImageBitmap(frame.photo);
-    atlas.drawImage(photo,(i%side)*tw,Math.floor(i/side)*th,tw,th);
-    photo.close();
+    const metric=usedFallback?{meters:null,reason:'Used the tracked path to recover the model. No independent scale check was possible.'}
+      :scaleFromTrack([...known.values()].sort((a,b)=>a.tPhoto-b.tPhoto),[...tracked.values()],scene.unit);
+    Object.assign(scene,metric,{
+      registered:known.size,trackedPhotos:tracked.size,landmarks,views,pairs,wallSamples,interpolated,fillMode,version:2,
+      sections:chunks.length,joined:long?boxes.length:1
+    });
+    const atlas=raster(tw*side,th*side);
+    for(const [i,index] of textureFrames.entries()){
+      report('Applying photo textures',i,views);
+      if(Array.isArray(index)){
+        atlas.fillStyle='rgb('+index.join(',')+')';
+        atlas.fillRect((i%side)*tw,Math.floor(i/side)*th,tw,th);
+        continue;
+      }
+      const [frame]=await store.photos(data,index,index+1);
+      const photo=await createImageBitmap(frame.photo);
+      atlas.drawImage(photo,(i%side)*tw,Math.floor(i/side)*th,tw,th);
+      photo.close();
+    }
+    scene.atlas=await atlas.canvas.convertToBlob({type:'image/jpeg',quality:.94});
+    return scene;
   }
-  scene.atlas=await atlas.canvas.convertToBlob({type:'image/jpeg',quality:.94});
-  return scene;
 }

@@ -145,3 +145,4 @@ dialog video{position:static;margin-top:14px;max-height:36vh}
   .fillChoice{margin-top:6px;font-size:12px}
   .fillChoice select{padding:5px;min-height:34px}
 }
+#parts{pointer-events:auto;margin-top:12px;min-height:40px;padding:7px 10px;border:1px solid #81efce55;border-radius:12px;font:inherit;font-size:13px;font-weight:600;color:var(--mint);background:#173531;max-width:70vw}

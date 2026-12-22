@@ -1,13 +1,15 @@
-import {captureStats,motionStats,rate,previewStats,photoStats,timer,release as version,environment} from './diagnostics.js';
-import {angle,calibration,tracker,inspect,trackedShift,photoCue} from './tracker.js?v=6';
-import * as store from './storage.js?v=5';
+import {captureStats,motionStats,rate,previewStats,photoStats,timer,release as version,environment} from './diagnostics.js?v=7';
+import {angle,calibration,tracker,inspect,trackedShift,photoCue} from './tracker.js?v=7';
+import * as store from './storage.js?v=7';
 const $=id=>document.getElementById(id);
 const video=$('camera'),marks=$('markers');
 let session;
 // A tab may close before a cancelled worker's temporary depth maps are
 // cleared. Keep a tab-local marker so reload can reclaim the space.
-function clearScratch(source,run){
-  store.clearMaps(source,run).then(()=>sessionStorage.removeItem('parallax-depth-'+run)).catch(()=>{});
+function clearScratch(source,run,keepParts=false){
+  const cleanup=[store.clearMaps(source,run)];
+  if(!keepParts) cleanup.push(store.clearParts(run));
+  Promise.all(cleanup).then(()=>sessionStorage.removeItem('parallax-depth-'+run)).catch(()=>{});
 }
 try{
   for(const key of Object.keys(sessionStorage)){
@@ -75,7 +77,7 @@ function close(s,result){
   $('previews').hidden=true;
   $('capture').classList.remove('processing');
   s.worker?.terminate();
-  if(s.run) clearScratch(s.source,s.run);
+  if(s.run) clearScratch(s.source,s.run,!!result?.scene?.partRun);
   clearTimeout(s.timeout);
   $('capture').hidden=true;
   $('home').hidden=false;
@@ -341,7 +343,7 @@ async function processScan(s,scan){
       img.src=URL.createObjectURL(frame.photo);
       $('previews').append(img);
     }
-    const worker=s.worker=new Worker(new URL('./worker.js?v=6',import.meta.url),{type:'module'});
+    const worker=s.worker=new Worker(new URL('./worker.js?v=7',import.meta.url),{type:'module'});
     worker.onerror=()=>complete({error:'The reconstruction worker stopped. Check available memory and retry.'});
     worker.onmessage=({data})=>{
       if(!data.label) return complete(data);

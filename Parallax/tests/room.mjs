@@ -1,9 +1,9 @@
 // Render a textured wall, side wall, floor and two closer panels from a
 // moving pinhole camera. No original image or depth goes into the solver.
-export function room(n=9,width=640,height=480,paint=false){
+export function room(n=9,width=640,height=480,paint=false,seed=0){
   const focal=.75*width,frames=[];
   function color(x,y,s){
-    let t=(Math.imul(x,123457)^Math.imul(y,703031)^s);
+    let t=(Math.imul(x,123457)^Math.imul(y,703031)^s^seed);
     t=Math.imul(t^(t>>>15),0x45d9f3b);
     return ((t^(t>>>16))&255);
   }

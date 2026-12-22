@@ -46,8 +46,8 @@ export function registration(cameras,known){
   return {scale,transform};
 }
 
-export function place(model,maps,known){
-  const alignment=known.size?registration(model.cameras,known):{scale:1,transform:({C,R})=>({C,R})};
+export function place(model,maps,known,link){
+  const alignment=link??(known.size?registration(model.cameras,known):{scale:1,transform:({C,R})=>({C,R})});
   if(!alignment) return false;
   for(const c of model.cameras){
     Object.assign(c,alignment.transform(c));
@@ -61,4 +61,32 @@ export function place(model,maps,known){
     }
   }
   return true;
+}
+
+// Keep successful sections even when an earlier solve lost the overlap.
+// Timestamps identify exact shared exposures, not merely nearby poses.
+export function newGroup(){
+  return {known:new Map(),tracked:new Map(),chunks:[],textures:[],landmarks:0,
+    pairs:0,wallSamples:0,interpolated:0,usedFallback:false};
+}
+export function rankGroups(groups){
+  return [...groups].sort((a,b)=>b.known.size-a.known.size || b.landmarks-a.landmarks);
+}
+
+// Retry a broken handoff with a window centred on the missing views.
+// The extra solve is only a coordinate link. It must independently agree
+// with at least three cameras on each side before moving the new section.
+export function bridgeRange(previous,next,total){
+  if(previous==null||next==null||next<=previous||next-previous>21) return;
+  return [Math.max(0,previous-5),Math.min(total,next+6)];
+}
+export function bridgeRegistration(bridge,known,cameras){
+  if(bridge.tracked) return;
+  const left=registration(bridge.cameras,known);
+  if(!left) return;
+  const right=new Map();
+  for(const c of bridge.cameras){
+    if(!known.has(c.tPhoto)) right.set(c.tPhoto,left.transform(c));
+  }
+  return registration(cameras,right);
 }

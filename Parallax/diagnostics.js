@@ -1,7 +1,7 @@
 // Only store measurements and fixed categories here. Never include device
 // IDs, user agent strings, absolute timestamps, sensor vectors, camera
 // poses, pixels, model arrays or raw exception text in the report.
-export const release='Parallax 6';
+export const release='Parallax 7';
 export function environment(nav=navigator){
   const ua=nav.userAgent||'';
   const os=/Android/.test(ua)?'Android':/iPhone|iPad|iPod/.test(ua)||
@@ -136,7 +136,7 @@ export async function diagnosticFile(scan,store){
     capture:{...capture,durationSec:scan.duration,photoWidth:scan.width,photoHeight:scan.height,
       focal35mm:scan.focal35,photoCount:scan.frameCount??store.count(scan),motionEvents:scan.sampleCount??scan.samples?.length},
     build:scan.buildStats??null,
-    model:s?{registered:s.registered,trackedPhotos:s.trackedPhotos,sections:s.sections,joined:s.joined,
+    model:s?{parts:s.parts,registered:s.registered,trackedPhotos:s.trackedPhotos,sections:s.sections,joined:s.joined,
       pairs:s.pairs,landmarks:s.landmarks,depthMaps:s.views,fillMode:s.fillMode,wallSamples:s.wallSamples,
       interpolated:s.interpolated,filledVoxels:s.filledVoxels,planes:s.planes,
       vertices:s.xyz.length/3,triangles:s.faces.length/3,

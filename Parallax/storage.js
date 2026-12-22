@@ -34,7 +34,8 @@ export const remove=id=>transaction('readwrite',(index,captures)=>{
   // Rebuilds share their recording. Only the last reference owns deletion.
   const entries=index.getAll();
   entries.onsuccess=()=>{
-    const source=entries.result.find(s=>s.id===id)?.source;
+    const {source,partRun}=entries.result.find(s=>s.id===id)||{};
+    if(partRun && !entries.result.some(s=>s.id!==id&&s.partRun===partRun)) captures.delete(partKeys(partRun));
     if(source && !entries.result.some(s=>s.id!==id&&s.source===source)){
       captures.delete(IDBKeyRange.bound([source],[source,[]]));
       captures.delete(IDBKeyRange.bound(['depth',source],['depth',source,[]]));
@@ -45,7 +46,7 @@ export const remove=id=>transaction('readwrite',(index,captures)=>{
 function put(index,captures,scan){
   const {id,name,thumb,error}=scan;
   captures.put(scan,id);
-  index.put({id,name,thumb,error,source:scan.source},id);
+  index.put({id,name,thumb,error,source:scan.source,partRun:scan.scene?.partRun},id);
 }
 const write=scan=>transaction('readwrite',(index,captures)=>put(index,captures,scan));
 
@@ -127,3 +128,23 @@ export async function* readings(scan,kind){
   const keys=await transaction('readonly',(_,s)=>s.getAllKeys(range(scan.source,kind,-Infinity,Infinity)));
   for(const key of keys) yield await transaction('readonly',(_,s)=>s.get(key));
 }
+
+// Extra disconnected meshes are fetched one at a time. They belong to
+// a particular reconstruction, even when two scans share source photos.
+const partKeys=run=>IDBKeyRange.bound(['part',run],['part',run,[]]);
+export async function savePart(run,number,scene){
+  const value={...scene,atlas:await bytes(scene.atlas)};
+  return transaction('readwrite',(_,s)=>s.put(value,['part',run,number]));
+}
+export async function loadPart(run,number){
+  const scene=await transaction('readonly',(_,s)=>s.get(['part',run,number]));
+  if(!scene) throw Error('Part unavailable');
+  scene.atlas=asBlob(scene.atlas);
+  return scene;
+}
+export const clearParts=run=>transaction('readwrite',(index,captures)=>{
+  const entries=index.getAll();
+  entries.onsuccess=()=>{
+    if(!entries.result.some(s=>s.partRun===run)) captures.delete(partKeys(run));
+  };
+});

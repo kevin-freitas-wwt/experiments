@@ -45,9 +45,9 @@ A new scan gives the most detail. Older scans show statistics derived from their
 
 ### Reading a report
 
-* `capture.preview` measures the frames the app processed. Compare its `hz` with the camera's reported frame rate. The motion, photo and tracked position streams have separate rates and gap statistics. A gap above 100 ms is normal between selected photos.
+* `capture.preview` measures the frames the app processed. Compare its `hz` with the camera's reported frame rate. The motion, photo and tracked position streams have separate rates and gap statistics. When a browser delivers multiple motion readings with duplicate timestamps, the tracker uses the sensor interval to estimate their spacing. The original timestamps stay in the recording. The tracking summary counts retimed samples and queued IMU readings. This timing change applies to new recordings. A gap above 100 ms is normal between selected photos.
 * `capture.checks` counts preview checks, including why a photo was skipped. `motion.usable` counts events with finite acceleration including gravity and rotation. `poses` describes successful tracking. Motion readings can arrive even if position tracking never starts.
-* `build.sections` uses one-based photo numbers. Adjacent sections overlap. Compare attempted pairs, verified pairs and registered photos before looking at depth coverage. The depth counts per photo separate stereo after initial cleanup, wall recovery, additional interpolation and remaining missing pixels. Background wall estimates are reported separately.
+* `build.sections` uses one-based photo numbers. Adjacent sections overlap. Compare attempted pairs, verified pairs and registered photos before looking at depth coverage. The part number identifies each connected model, with part 1 displayed first. The depth counts per photo separate stereo after initial cleanup, wall recovery, additional interpolation and remaining missing pixels. Background wall estimates are reported separately.
 * `model.beforeComponentFilter`, `model.beforeTexture` and `model.triangles` count triangles before removing disconnected pieces, before applying textures and in the finished model. Scale agreement measures consistency. Physical accuracy requires a separate check.
 
 ## How it works
@@ -62,7 +62,7 @@ WebSfM detects SIFT features, verifies matches between nearby and returning view
 
 Photos, video fragments when available, motion samples and tracked positions are saved in local batches about every four seconds. An interrupted scan can be rebuilt from the last saved batch if it contains at least six photos. Copies share the original source records until the last copy is deleted. Opening a scan loads its model without reading the entire video.
 
-For long recordings the scanner solves sections of up to 34 photos with ten shared views between adjacent sections. The positions and rotations of shared cameras determine how to align each section. Inconsistent joins are rejected. Each accepted section contributes depth to one shared volume. Intermediate depth maps are stored in the browser during processing and the texture resolution per view decreases as the number of views grows. Check the information panel for the number of sections joined. A gap in overlap can prevent later sections from joining. The saved photos remain available for rebuilding.
+For long recordings the scanner solves sections of up to 34 photos with ten shared views between adjacent sections. The positions and rotations of shared cameras determine how to align each section. When there is a gap, a second photo solve around the break can connect the sections if shared camera positions and orientations agree on both sides. Each connected set of sections contributes depth to its own volume. Intermediate depth maps are stored in the browser during processing and the texture resolution per view decreases as the number of views grows. If sections cannot be connected reliably, the model with the most aligned photos opens first. Use the part selector below the scan name to view separate pieces. Each part has its own scale check. Mesh and point cloud exports use the selected part. For older scans, use **Library → ⓘ → Rebuild as copy** to reprocess the saved photos.
 
 Longer recordings require more storage and processing time. Keep space free for the recording, temporary depth maps, and the finished model. Device memory, browser storage, camera interruptions, tab suspension and screen rotation can still interrupt capture or processing.
 
@@ -98,3 +98,5 @@ For a browser integration test, open Parallax on localhost and run `await import
 Run `node Parallax/tests/interpolate.mjs` to check a sloped surface, openings, unobserved regions and small cracks. Run `node Parallax/tests/export.mjs` to check geometry scale, textures, point colors and source records.
 
 Run `node Parallax/tests/diagnostics.mjs` to check report summaries, media exclusion and older scan support.
+
+Run `await import('./tests/walk.mjs').then(m=>m.walk(true))` to simulate an isolated opening fragment followed by three connected sections. This also checks that the separate model can be reopened and removed.

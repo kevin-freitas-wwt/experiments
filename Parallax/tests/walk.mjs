@@ -1,25 +1,38 @@
 // Browser integration test. Call walk() from a local Parallax tab.
 // Exercise the IndexedDB and worker paths with an isolated recording.
-import * as store from '../storage.js?v=4';
-import {room} from './room.mjs';
+import * as store from '../storage.js?v=7';
+import {room} from './room.mjs?v=7';
 
-export async function walk(){
+// Isolate the first eight usable photos, leave a gap, then traverse
+// three overlapping sections. The later group should win regardless of
+// which direction the user walked. No inertial positions are supplied.
+function interruptedWalk(){
+  const first=room(8,384,288,false,9007),last=room(63,384,288,'trim');
+  const frames=Array.from({length:86},(_,k)=>{
+    const f=k>=4&&k<12?first.frames[k-4]:k===51?null:last.frames[k-23];
+    return {pixels:f?.pixels,t:k*.52};
+  });
+  return {...last,frames};
+}
+
+export async function walk(split=false){
   const id=crypto.randomUUID(),copy=crypto.randomUUID(),run=crypto.randomUUID();
-  const data=room(40,480,360,'trim');
+  const data=split?interruptedWalk():room(40,480,360,'trim');
   const {width,height,focal35,frames}=data;
   const canvas=document.createElement('canvas');
   canvas.width=width;canvas.height=height;
   const ctx=canvas.getContext('2d');
   const scan={id,source:id,width,height,focal35,version:2,name:'Test walk',sampleCount:0,clipCount:0,error:'Test in progress'};
-  const worker=new Worker(new URL('../worker.js?v=6',import.meta.url),{type:'module'});
+  const worker=new Worker(new URL('../worker.js?v=7',import.meta.url),{type:'module'});
   try{
     for(let i=0;i<frames.length;i+=5){
       const photos=[],poses=[];
       for(const {pixels,t,truth} of frames.slice(i,i+5)){
-        ctx.putImageData(new ImageData(pixels,width,height),0,0);
+        if(pixels) ctx.putImageData(new ImageData(pixels,width,height),0,0);
+        else{ctx.fillStyle='#333';ctx.fillRect(0,0,width,height);}
         const photo=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.95));
         photos.push({photo,t});
-        poses.push({position:truth,t,connected:100,reset:0});
+        if(truth) poses.push({position:truth,t,connected:100,reset:0});
       }
       scan.frameCount=i+photos.length;
       await store.checkpoint(scan,photos,[],poses,[]);
@@ -32,6 +45,17 @@ export async function walk(){
       worker.onerror=e=>reject(Error(e.message));
       worker.postMessage({...scan,run});
     });
+    if(split){
+      if(scene.registered!==62||scene.joined!==3||scene.parts?.length!==2||
+        sections.map(s=>s.part).join()!=='2,1,1,1') throw Error('Lost the later connected sections');
+      await store.save({...scan,scene,error:null});
+      const saved=await store.load(id);
+      const other=await store.loadPart(saved.scene.partRun,1);
+      if(other.registered!==8||!other.atlas.size||!other.faces.length) throw Error('Missing isolated section');
+      await store.remove(id);
+      if(await store.loadPart(run,1).catch(()=>null)) throw Error('Extra mesh survived deletion');
+      return {main:scene.registered,other:other.registered};
+    }
     if(sections.length!==2 || !sections.every(s=>s.joined && s.verifiedPairs>0 &&
       s.attempts.at(-1).depth.every(d=>d.stereo+d.wallFill+d.interpolation+d.missing===d.pixels)))
       throw Error('Incomplete depth diagnostics');
@@ -46,6 +70,7 @@ export async function walk(){
   }finally{
     worker.terminate();
     await store.clearMaps(id,run);
+    await store.clearParts(run);
     await store.remove(id);
     await store.remove(copy);
   }

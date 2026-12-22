@@ -1,10 +1,10 @@
-import {diagnosticFile} from './diagnostics.js';
+import {diagnosticFile} from './diagnostics.js?v=7';
 import {modelFile,sources} from './export.js';
 import {createViewer} from './viewer.js?v=2';
 import {sample} from './sample.js';
 import {distance} from './geometry.js';
-import {capture,rebuild,captureSnapshot} from './capture.js?v=6';
-import * as store from './storage.js?v=5';
+import {capture,rebuild,captureSnapshot} from './capture.js?v=7';
+import * as store from './storage.js?v=7';
 
 const $=id=>document.getElementById(id);
 const dialog=$('dialog'), body=$('body');
@@ -69,14 +69,35 @@ function mode(value){
   $('stats').textContent=count.toLocaleString()+(points?' points':' triangles')+
     (id?' · '+(scene.meters?'Estimated scale':'Unscaled'):'');
 }
-function show(scan){
+let rootScan;
+function show(scan,part=0){
+  if(!part) rootScan=scan;
   current=scan;
+  const menu=$('parts'),parts=rootScan.scene.parts;
+  menu.hidden=!parts;
+  menu.replaceChildren();
+  if(parts) parts.forEach(({registered},i)=>{
+    menu.add(new Option('Part '+(i+1)+' of '+parts.length+' · '+registered+' photos',i));
+  });
+  menu.value=part;
+  menu.disabled=false;
   $('title').textContent=scan.name;
   $('sampleTag').hidden=!!scan.id;
   measure(false);
   mode(points);
   viewer.show(scan.scene);
 }
+$('parts').onchange=async()=>{
+  const menu=$('parts'),index=Number(menu.value),scan=rootScan;
+  if(!index) return show(scan);
+  menu.disabled=true;
+  try{
+    const scene=await store.loadPart(scan.scene.partRun,index);
+    if(rootScan===scan) show({...scan,name:scan.name+' · Part '+(index+1),scene},index);
+  }catch{
+    if(rootScan===scan){show(scan);notify('That part could not be opened.');}
+  }
+};
 $('measure').onclick=()=>measure(!measuring);
 $('surface').onclick=()=>mode(false);
 $('points').onclick=()=>mode(true);
@@ -89,6 +110,7 @@ function exportOptions(scan){
   const note=document.createElement('p');
   note.textContent=scene?(scene.meters?(scan.id?'Estimated dimensions in meters.':'Sample dimensions in meters.'):'Unscaled model. Set the scale in your 3D editor.'):'Download the recording for processing elsewhere.';
   if(scan.snapshot||scan.unsaved) note.textContent='Download a local report to attach to a chat. Nothing is sent automatically.';
+  if(scene&&rootScan?.id===scan.id&&rootScan?.scene.parts) note.textContent+=' Model exports include the selected part.';
   if(scene?.atlas) note.textContent+=' Textured files include the source views used for color.';
   body.append(note);
   const result=document.createElement('p');
@@ -211,7 +233,8 @@ async function details(id){
     const tracking=document.createElement('p');
     tracking.textContent=readings.toLocaleString()+' motion readings';
     if(scene.trackedPhotos!=null) tracking.textContent+=' · '+scene.trackedPhotos+' photos with motion tracking';
-    if(scene.sections>1) tracking.textContent+=' · '+scene.joined+' of '+scene.sections+' sections joined';
+    if(scene.parts) tracking.textContent+=' · '+scene.parts.length+' separate parts. The largest opens first.';
+    else if(scene.sections>1) tracking.textContent+=' · '+scene.joined+' of '+scene.sections+' sections joined';
     body.append(tracking);
   }
   if(scan.version===2 && count>=6 && (scan.source||frames.every(f=>f.photo))){
@@ -348,7 +371,8 @@ async function present(scan){
     body.children[1].textContent=saved?'Recording saved in Library.':'Recording could not be saved. Check browser storage.';
   }else{
     show(scan);
-    if(scan.scene.joined<scan.scene.sections) notify('Partial model · '+scan.scene.joined+' of '+scan.scene.sections+' sections joined'+(saved?'':' · Not saved'));
+    if(scan.scene.parts) notify(scan.scene.parts.length+' separate parts · Switch parts under the scan name'+(saved?'':' · Not saved'));
+    else if(scan.scene.joined<scan.scene.sections) notify('Partial model · '+scan.scene.joined+' of '+scan.scene.sections+' sections joined'+(saved?'':' · Not saved'));
     else notify(saved?((scan.scene.wallSamples||scan.scene.interpolated)?'Saved · Includes inferred surfaces':'Saved to Library'):'Storage unavailable. This scan is only open temporarily.');
   }
 };
