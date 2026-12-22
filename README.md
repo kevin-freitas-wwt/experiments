@@ -7,6 +7,7 @@ locally, or visit the live site at
 
 ## Projects
 
+- **[Parallax](https://kevin-freitas-wwt.github.io/experiments/Parallax/)** — scan a room corner using video and phone motion. Orbit a color mesh or point cloud, estimate distances, and keep recordings in local browser storage.
 - **[Rivian R1S Explorer](https://kevin-freitas-wwt.github.io/experiments/Rivian%20R1S%20Explorer/)** — interactive WebGL 2 model of the Gen 2 Quad-Motor R1S with 89 selectable parts, an exploded view, cabin tours and photo mode. Runs offline.
 - **[Platemap](https://kevin-freitas-wwt.github.io/experiments/Platemap/)** — 1.45 million US restaurants on one map: counts, heat (rescaled to the screen), per capita by ZIP (restaurants per 10k residents, or a cuisine's share vs. national), food deserts, chains vs. independents, two-cuisine and two-ZIP compare, a radius report for any pin (nearest of every cuisine, what's absent), the words over-represented in local restaurant names, and a PNG share card. Foursquare OS Places + Census ZCTA + CDC PLACES tiled with tippecanoe into static PMTiles. MapLibre, no build step, no API keys
 - **[Base36](https://kevin-freitas-wwt.github.io/experiments/Base36/)** — ten digits and twenty-six letters as one number system: two-way converter (BigInt-exact, fractions), a place-value breakdown, length comparison against binary/decimal/hex, and a dependency-free `base36.js` to drop into any page
