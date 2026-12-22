@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#101518">
 <title>Parallax · 3D room scanner</title>
 <link rel="icon" href="icon.svg">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 <svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -46,16 +46,23 @@
       <button id="minus" aria-label="Zoom out" title="Zoom out"><svg><use href="#i-minus"/></svg></button>
     </div>
     <button id="reset" aria-label="Reset view" title="Reset view"><svg><use href="#i-fit"/></svg></button>
+    <button id="tools" aria-label="Scene tools" title="Scene tools"><svg viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h5m4 0h9"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg></button>
     <button id="measure" aria-pressed="false" aria-label="Measure distance" title="Measure distance"><svg><use href="#i-rule"/></svg></button>
   </div>
   <canvas id="axes" width="180" height="180" aria-hidden="true"></canvas>
   <div id="hint" role="status"></div>
+</section>
+<section id="toolPanel" hidden>
+  <div class="toolTitle"><strong id="toolTitle"></strong><button id="done">Done</button></div>
+  <div id="toolContent"></div>
+  <div id="toolHint" role="status"></div>
 </section>
 <section id="photoPanel" aria-label="Source photos" hidden>
   <button id="preview" aria-label="Enlarge original photo"><img alt=""><svg><use href="#i-fit"/></svg></button>
   <div class="photoDetails">
     <div class="photoHeading">
       <strong id="photoNumber"></strong>
+      <button id="fly" aria-label="Go to camera viewpoint" title="Go to camera viewpoint"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg></button>
       <button id="previous" aria-label="Previous photo"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
       <button id="next" aria-label="Next photo"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
     </div>
@@ -81,6 +88,11 @@
     <button id="cancel" aria-label="Cancel capture"><svg><use href="#i-close"/></svg></button>
     <span id="sensor" class="tag"></span>
   </div>
+  <div id="coverageBox" hidden>
+    <div><span id="trackingLevel"></span><span id="frameScore"></span></div>
+    <canvas id="directionMap" width="360" height="70" aria-label="Approximate viewing directions"></canvas>
+    <small id="mapKey"></small>
+  </div>
   <div id="previews" hidden aria-hidden="true"></div>
   <div class="guide">
     <div id="strip" hidden></div>
@@ -91,6 +103,10 @@
     <label id="fillChoice" class="fillChoice" hidden>Gap filling
       <select id="fillMode"><option value="wide">More coverage</option><option value="balanced">Balanced</option><option value="off">Off</option></select>
     </label>
+    <div id="options" class="options" hidden>
+      <label><input type="checkbox" name="high"> High quality <small>Slower · more memory</small></label>
+      <label><input type="checkbox" name="ai"> AI depth <small>Estimates gaps · 38 MB</small></label>
+    </div>
     <button id="captureReport" hidden>Diagnostics</button>
     <button id="start" class="primary" hidden><span class="dot"></span>Record</button>
   </div>
@@ -100,6 +116,6 @@
   <div id="body"></div>
 </dialog>
 <div id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=8"></script>
+<script type="module" src="app.js?v=9"></script>
 </body>
 </html>

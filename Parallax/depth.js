@@ -35,7 +35,7 @@ function seed(ref,points){
 
 // Use cameras separated enough to resolve depth but still looking at many
 // of the same landmarks. A number of nearby video frames may share one pose.
-export async function depthMaps({cameras,points},report){
+export async function depthMaps({cameras,points},report,high=false){
   const counts=new Map(cameras.map(c=>[c.uuid,new Map()]));
   for(let p=0;p<points.length;p++){
     for(let k=points.vstart[p];k<points.vstart[p+1];k++){
@@ -59,7 +59,7 @@ export async function depthMaps({cameras,points},report){
   }
   const usable=cameras.filter(c=>c.links.length>=2 && c.range.count>=20);
   if(usable.length<3) throw Error('Need more views with depth. Move around a corner with objects at different distances.');
-  const maps=[],count=Math.min(14,usable.length);
+  const maps=[],count=Math.min(high?22:14,usable.length);
   for(let i=0;i<count;i++){
     const c=usable[Math.round(i*(usable.length-1)/(count-1))];
     report('Estimating depth',i,count);
@@ -68,7 +68,7 @@ export async function depthMaps({cameras,points},report){
       return relative(c,other);
     });
     const {depth,cost}=await computeDepthMap(c.gray,c.w,c.h,c.K,sources,
-      {...c.range,window:3,windowStep:2,iterations:3,bestK:2,seed:37+i});
+      {...c.range,window:3,windowStep:2,iterations:high?5:3,bestK:2,seed:37+i});
     c.depth=depth;c.cost=cost;
     maps.push(c);
   }

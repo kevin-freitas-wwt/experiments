@@ -149,10 +149,10 @@ export async function sources(scan,store,progress){
   const archive=zip(),frames=[],total=store.count(scan);
   for(let i=0;i<total;i+=8){
     const batch=await store.photos(scan,i,Math.min(total,i+8));
-    for(const {photo,t,sharpness,overlap} of batch){
+    for(const {photo,t,sharpness,overlap,quality} of batch){
       const path='photos/'+String(frames.length+1).padStart(6,'0')+'.jpg';
       await archive.add(path,photo);
-      frames.push({path,t,sharpness,overlap});
+      frames.push({path,t,sharpness,overlap,quality});
     }
     progress(frames.length,total);
   }

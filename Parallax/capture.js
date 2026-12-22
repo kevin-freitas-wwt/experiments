@@ -1,6 +1,7 @@
-import {captureStats,motionStats,rate,previewStats,photoStats,timer,release as version,environment} from './diagnostics.js?v=8';
-import {angle,calibration,tracker,inspect,trackedShift,photoCue} from './tracker.js?v=8';
-import * as store from './storage.js?v=7';
+import {assess,coverageMap} from './guidance.js?v=9';
+import {captureStats,motionStats,rate,previewStats,photoStats,timer,release as version,environment} from './diagnostics.js?v=9';
+import {angle,calibration,tracker,inspect,trackedShift,photoCue} from './tracker.js?v=9';
+import * as store from './storage.js?v=9';
 const $=id=>document.getElementById(id);
 const video=$('camera'),marks=$('markers');
 let session;
@@ -53,6 +54,7 @@ function motion(e){
     if(!s.recording) $('sensor').textContent='Motion on';
   }
   if(!s.recording) return;
+  s.map.motion(sample);
   s.samples.push(sample);
   motionStats(s.captureStats.motion,sample);
   if(sample.rotation?.every(Number.isFinite)) s.turn={t:sample.t,speed:Math.hypot(...sample.rotation)};
@@ -67,7 +69,7 @@ function release(s){
   if(s.recorder?.state==='recording') s.recorder.stop();
   s.stream?.getTracks().forEach(track=>track.stop());
   video.srcObject=null;
-  marks.hidden=true;
+  marks.hidden=$('coverageBox').hidden=true;
 }
 function close(s,result){
   if(session!==s) return;
@@ -110,13 +112,15 @@ function begin(resolve){
   $('capture').hidden=false;
   $('captureReport').hidden=$('progress').hidden=$('start').hidden=$('fillChoice').hidden=$('finish').hidden=$('strip').hidden=true;
   $('strip').replaceChildren();
+  $('options').hidden=$('coverageBox').hidden=true;
   $('cancel').hidden=false;
   $('sensor').textContent='Camera only';
   return s;
 }
-export function capture(){
+export function capture(base){
   return new Promise(resolve=>{
     const s=begin(resolve);
+    s.base=base;
     guide('Opening camera…','Allow camera and motion access when prompted.');
     if(!navigator.mediaDevices?.getUserMedia){
       cameraFailure(s,'camera-unsupported');
@@ -147,7 +151,12 @@ async function openCamera(s){
     s.cal=cal;
     guide('Scan a room corner','Include where the wall meets the floor or ceiling. Walk a slow arc and return at a different height. Tap Build when you’re done.');
     if(!s.motion) $('sensor').textContent='Camera only · No scale';
-    $('start').hidden=$('fillChoice').hidden=false;
+    if(s.base){
+      guide('Extend this scan','Begin at a previously scanned corner. Repeat several views before moving into the new area. A copy will be saved.');
+      $('fillMode').value=s.base.fillMode||'wide';
+      for(const key of ['high','ai']) $('options').querySelector('[name='+key+']').checked=!!s.base[key];
+    }
+    $('options').hidden=$('start').hidden=$('fillChoice').hidden=false;
     $('start').onclick=()=>start(s);
   }catch(error){
     if(session!==s) return;
@@ -161,7 +170,9 @@ function canvas(w,h){
   c.width=w;c.height=h;
   return c.getContext('2d',{willReadFrequently:true,alpha:false});
 }
-function start(s){
+async function start(s){
+  for(const key of ['high','ai']) s[key]=$('options').querySelector('[name='+key+']').checked;
+  $('options').hidden=true;
   s.fillMode=$('fillMode').value;
   $('fillChoice').hidden=true;
   const W=video.videoWidth,H=video.videoHeight;
@@ -172,8 +183,35 @@ function start(s){
     return;
   }
   s.angle=angle();
-  const scale=Math.min(1,1024/Math.max(W,H)),small=360/Math.max(W,H);
+  const scale=Math.min(1,(s.high?1440:1024)/Math.max(W,H)),small=360/Math.max(W,H);
   s.width=Math.round(W*scale);s.height=Math.round(H*scale);
+  Object.assign(s,{id:Date.now(),writes:Promise.resolve(),frameCount:0,clipCount:0,sampleCount:0,clips:[],offset:0,initial:0});
+  if(s.base){
+    const base=s.base;
+    if(Math.abs((W/H)/(base.width/base.height)-1)>.035){
+      release(s);$('start').hidden=true;
+      guide('Match the original camera orientation','Use the same aspect ratio and lens as the earlier scan. Close and try again.');
+      return;
+    }
+    $('start').hidden=true;guide('Preparing a copy','The original stays in Library.');
+    try{
+      const [last]=await store.photos(base,store.count(base)-1,store.count(base));
+      if(session!==s) return;
+      const copy=await (s.writes=store.forkRecording(base,s.id));
+      if(session!==s) return;
+      s.saved=copy;
+      s.initial=s.frameCount=copy.frameCount;
+      s.width=copy.width;s.height=copy.height;s.thumb=copy.thumb;
+      s.clipCount=copy.clipCount;s.sampleCount=copy.sampleCount;
+      s.offset=Math.max(last.t,copy.duration||0)+2;
+      s.breaks=[...(copy.breaks||[]),copy.frameCount];
+      s.clipStarts=[...(copy.clipStarts||[0]),copy.clipCount];
+    }catch{
+      release(s);guide('Could not copy this scan','Check available storage. The original is unchanged.');return;
+    }
+  }
+  s.map=coverageMap($('directionMap'));
+  $('coverageBox').hidden=false;
   s.full=canvas(s.width,s.height);
   const w=marks.width=Math.round(W*small/2)*2,h=marks.height=Math.round(H*small/2)*2;
   const preview=canvas(w,h),overlay=marks.getContext('2d');
@@ -183,7 +221,7 @@ function start(s){
   $('finish').hidden=$('strip').hidden=false;
   $('finish').disabled=true;
   $('finish').onclick=()=>finish(s);
-  Object.assign(s,{id:Date.now(),writes:Promise.resolve(),frameCount:0,clipCount:0,sampleCount:0,clips:[]});
+
   s.captureStats=captureStats(s.cal,video,s.permission,s.angle);
   try{s.tracker=tracker(s,w,h);}catch{s.captureStats.tracking.workerFailed=true;}
   try{
@@ -220,7 +258,7 @@ function start(s){
       overlay.clearRect(0,0,w,h);
       overlay.fillStyle='#81efced9';
       for(let i=0;i<dots.length;i+=2) overlay.fillRect(dots[i]-1,dots[i+1]-1,2,2);
-      const n=s.frameCount;
+      const n=s.frameCount-s.initial;
       $('captureReport').hidden=n>=6||t<10;
       $('sensor').textContent=(live?'Tracking':performance.now()-s.lastMotion<700?'Motion on':'Camera only')+' · '+clock(t);
       const blur=q.sharpness<.13 || q.sharpness<(s.peak||0)*.53;
@@ -228,10 +266,17 @@ function start(s){
       const elapsed=n?t-s.lastPhoto:Infinity;
       const shift=live?trackedShift(s.tracking,s.lastTracks):null;
       const turning=s.turn && Math.abs(t-s.turn.t)<.15 && s.turn.speed>45;
-      const warning=turning?'Turn more slowly':n?photoCue(q,shift,elapsed,blur):q.detail<6?'Aim at more visible detail':blur?'Slow down for a sharper photo':null;
-      const cue=t<1?'Hold still to start':q.detail<10?'Include trim or a floor edge':warning||(n<16?'Move in a slow arc':'Return a little higher or lower');
+      const rating=assess(q,live?s.tracking:null,blur,turning,!n);
+      q.quality=rating.quality;
+      q.direction=s.map.show(t,q,w);
+      $('trackingLevel').textContent=(live?'Tracking':'Visual match')+' · '+rating.confidence;
+      $('trackingLevel').dataset.level=rating.confidence;
+      $('frameScore').textContent='Quality '+Math.round(100*q.quality)+'%';
+      $('mapKey').textContent=(q.direction.visual?'Image shift':'Viewing direction')+' · Mint = repeated views';
+      const warning=rating.exposure<.15?'Check lighting and exposure':turning?'Turn more slowly':n?photoCue(q,shift,elapsed,blur):q.detail<6?'Aim at more visible detail':blur?'Slow down for a sharper photo':null;
+      const cue=t<1?'Hold still to start':q.detail<10?'Include trim or a floor edge':warning||(rating.confidence==='Low'?'Return to the last clear view':q.direction.repeated&&n>12?'Move higher or lower':n<16?'Move in a slow arc':'Return a little higher or lower');
       const fast=(shift??q.shift*2)>16||q.overlap<.48;
-      const selected=t>=1&&!warning&&!s.encoding&&elapsed>(fast ? .36 : .76);
+      const selected=t>=1&&!warning&&!s.encoding&&elapsed>(fast ? .36 : .76)&&(q.quality>=.48||elapsed>1.4);
       previewStats(s.captureStats,q,warning,t,selected,live);
       if(selected){
         s.lastTracks=live?s.tracking:null;
@@ -251,15 +296,16 @@ function savePhoto(s,t,q){
   s.encoding=new Promise(resolve=>ctx.canvas.toBlob(resolve,'image/jpeg',.95)).then(photo=>{
     s.encoding=null;
     if(!photo||session!==s) return;
-    photoStats(s.captureStats.photos,{t,sharpness:q.sharpness,overlap:q.overlap});
+    photoStats(s.captureStats.photos,{t,quality:q.quality,sharpness:q.sharpness,overlap:q.overlap});
+    s.map.accept(q.direction);
     s.previous=q.pixels;
     s.frameCount++;
     s.lastPhoto=t;
-    s.frames.push({photo,t,sharpness:q.sharpness,overlap:q.overlap});
+    s.frames.push({photo,t,quality:q.quality,sharpness:q.sharpness,overlap:q.overlap});
     if(!s.thumb) s.thumb=thumb.canvas.toDataURL();
     $('strip').append(thumb.canvas);
     if($('strip').children.length>6) $('strip').firstChild.remove();
-    $('finish').disabled=s.frameCount<6;
+    $('finish').disabled=s.frameCount-s.initial<6;
   });
 }
 function clock(t){
@@ -268,12 +314,17 @@ function clock(t){
 function flush(s,interruption){
   if(s.discard||s.storageError) return;
   const frames=s.frames.splice(0),samples=s.samples.splice(0),poses=s.poses.splice(0),clips=s.clips.splice(0);
+  if(s.offset){
+    for(const batch of [frames,samples,poses]) for(const r of batch) r.t+=s.offset;
+    for(const pose of poses) pose.reset+=s.breaks.length*1000000;
+  }
   s.clipCount+=clips.length;
   s.sampleCount+=samples.length;
   const {id,width,height,thumb,frameCount,clipCount,sampleCount}=s;
-  const name='Scan '+new Date(id).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false});
+  const name=s.base?s.base.name+' · Extended':'Scan '+new Date(id).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false});
   const scan={id,source:id,captureStats:structuredClone(s.captureStats),name,width,height,thumb,frameCount,clipCount,sampleCount,
-    duration:((s.end??performance.now())-s.start)/1000,focal35:s.cal.focal35,
+    breaks:s.breaks,clipStarts:s.clipStarts,high:s.high,ai:s.ai,
+    duration:s.offset+((s.end??performance.now())-s.start)/1000,focal35:s.cal.focal35,
     version:2,fillMode:s.fillMode,error:interruption||'Processing was interrupted. Rebuild from the saved photos.'};
   s.writes=s.writes.then(async()=>{
     if(s.discard||s.storageError) return;
@@ -300,7 +351,7 @@ async function finish(s,interruption){
   if(session!==s) return;
   const scan=s.saved;
   if(!scan) return close(s,{unsaved:true,captureStats:s.captureStats,duration:(s.end-s.start)/1000,error:s.storageError});
-  if(s.storageError) scan.captureStats.end='storage';
+  if(s.storageError&&scan.captureStats) scan.captureStats.end='storage';
   if(s.storageError || scan.frameCount<6){
     scan.error=s.storageError?s.storageError+' '+scan.frameCount+' photos were saved before the interruption.':
       (interruption?interruption+' ':'')+'Only '+scan.frameCount+' usable photos. Move slowly sideways with more textured surfaces in view.';
@@ -313,7 +364,7 @@ export function rebuild(scan){
 }
 async function processScan(s,scan){
   const total=store.count(scan);
-  const buildStats={release:version,environment:environment(),fillMode:scan.fillMode||'wide'};
+  const buildStats={high:!!scan.high,ai:!!scan.ai,release:version,environment:environment(),fillMode:scan.fillMode||'wide'};
   const stage=timer(buildStats);
   stage('Preparing photos');
   $('cancel').hidden=false;
@@ -343,7 +394,7 @@ async function processScan(s,scan){
       img.src=URL.createObjectURL(frame.photo);
       $('previews').append(img);
     }
-    const worker=s.worker=new Worker(new URL('./worker.js?v=8',import.meta.url),{type:'module'});
+    const worker=s.worker=new Worker(new URL('./worker.js?v=9',import.meta.url),{type:'module'});
     worker.onerror=()=>complete({error:'The reconstruction worker stopped. Check available memory and retry.'});
     worker.onmessage=({data})=>{
       if(!data.label) return complete(data);
@@ -370,6 +421,6 @@ async function processScan(s,scan){
     s.run=crypto.randomUUID();
     s.source=source||scan.id;
     try{sessionStorage.setItem('parallax-depth-'+s.run,s.source);}catch{}
-    worker.postMessage({frames,poses,width,height,focal35,source,frameCount,run:s.run,fillMode:scan.fillMode});
+    worker.postMessage({frames,poses,width,height,focal35,source,frameCount,run:s.run,fillMode:scan.fillMode,high:scan.high,ai:scan.ai,breaks:scan.breaks});
   }catch{complete({error:'Reconstruction is unavailable. Reload and retry from the library.'});}
 }

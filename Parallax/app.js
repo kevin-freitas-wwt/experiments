@@ -1,15 +1,17 @@
-import {contributions,photoInfo} from './photos.js?v=8';
-import {diagnosticFile} from './diagnostics.js?v=8';
-import {modelFile,sources} from './export.js';
-import {createViewer} from './viewer.js?v=8';
+import {drawPlan,limits} from './room.js?v=9';
+import {contributions,photoInfo} from './photos.js?v=9';
+import {diagnosticFile} from './diagnostics.js?v=9';
+import {modelFile,sources} from './export.js?v=9';
+import {createViewer} from './viewer.js?v=9';
 import {sample} from './sample.js';
 import {distance} from './geometry.js';
-import {capture,rebuild,captureSnapshot} from './capture.js?v=8';
-import * as store from './storage.js?v=7';
+import {capture,rebuild,captureSnapshot} from './capture.js?v=9';
+import * as store from './storage.js?v=9';
 
 const $=id=>document.getElementById(id);
 const dialog=$('dialog'), body=$('body');
-let current,viewer,measuring=false,points=false,timer,videoURL;
+let current,viewer,measuring=false,points=false,timer;
+const videoURLs=[];
 const demo={name:'Living room',scene:sample()};
 function notify(text){
   clearTimeout(timer);
@@ -25,8 +27,7 @@ function modal(title,html=''){
 $('close').onclick=()=>dialog.close();
 dialog.onclose=()=>{
   releaseDownload();
-  if(videoURL) URL.revokeObjectURL(videoURL);
-  videoURL=null;
+  for(const url of videoURLs.splice(0)) URL.revokeObjectURL(url);
   body.replaceChildren();
 };
 $('help').onclick=()=>modal('How to scan',`
@@ -35,6 +36,9 @@ $('help').onclick=()=>modal('How to scan',`
   <p><strong>3 · Build.</strong> Aim for at least 20 photos. Continue as long as you need, then tap Build 3D scan. Keep this tab visible and leave room in browser storage. Interrupted builds can be retried in Library.</p>
   <p><strong>4 · Explore.</strong> Drag to orbit, pinch to zoom, twist two fingers to roll, or move them together to pan. On a computer, hold Shift and drag sideways to roll. Reset restores the starting angle. The ruler estimates the distance between two taps when photo and motion tracking agree.</p>
   <p><strong>5 · Inspect photos.</strong> In Photos, tap a camera dot or move the slider. The mint outline shows where the camera looked. The triangle marks the top of the photo. Mint surfaces got their color from this photo. Depth means the app estimated distances for this view. Stereo means it helped estimate distances in other views. Tap the thumbnail to enlarge it.</p>
+  <p>Tap the camera icon in Photos to move into that view. Reset returns to the path. Use Scene tools beside the ruler to walk through a model, inspect confidence, slice the scene, trim a copy or view a floor plan.</p>
+  <p>During capture the grid estimates viewing directions. White marks the current view and mint marks repeat coverage. Quality considers exposure, sharpness, detail and overlap. A low match calls for a slower return to visible detail.</p>
+  <p>High quality increases detail and memory use. Optional AI depth downloads a model and runs locally. Inferred surfaces may be wrong. To add photos open Library → ⓘ → Resume scanning, then revisit a previously captured corner.</p>
   <p>“Motion on” means the phone is sending sensor readings. “Tracking” means the camera and sensors are working together to estimate your position. “Camera only” can still produce a model without scale.</p>
   <p>Gap filling estimates missing areas between surfaces. Choose Balanced for smaller gaps or Off to keep only the original wall recovery. Export downloads the current model or source recording. Hidden surfaces and reflections may leave gaps. Verify important measurements independently.</p>
   <p>To troubleshoot a scan, choose Export → Diagnostics. The JSON report includes device and scan statistics without photos, video, model geometry or raw sensor readings. Attach it to a chat to share it.</p>
@@ -73,6 +77,9 @@ function clearPreview(){
 function selectPhoto(index){
   const {texture,describe,total}=review;
   review.index=index;
+  const camera=current.scene.alignment?.cameras.find(c=>c.index===index);
+  $('fly').hidden=!camera;
+  $('fly').onclick=()=>viewer.enter(camera);
   $('photoNumber').textContent='Photo '+(index+1)+' of '+total;
   $('photoIndex').value=index+1;
   $('previous').disabled=index===0;
@@ -141,6 +148,7 @@ function mode(value,photos=false){
 }
 let rootScan,currentPart;
 function show(scan,part=0){
+  if(tool) exitTool();
   const keepPhotos=!!review&&scan.id===rootScan?.id;
   if(!part) rootScan=scan;
   current=scan;
@@ -177,6 +185,125 @@ $('photos').onclick=()=>{if(!review) mode(false,true);};
 $('plus').onclick=()=>viewer.scale(1.25);
 $('minus').onclick=()=>viewer.scale(.8);
 $('reset').onclick=()=>viewer.reset();
+let tool,working;
+const toolNames={walk:'Walkthrough',heat:'Confidence',slice:'Clipping plane',erase:'Clean up',plan:'Floor plan'};
+const panel=$('toolContent');
+function exitTool(){
+  const previous=tool;
+  $('reset').onclick=()=>viewer.reset();
+  tool=null;
+  $('home').classList.remove('usingTool');
+  $('toolPanel').hidden=true;
+  panel.replaceChildren();
+  viewer.heat(false);viewer.clip([0,0,0,1]);viewer.erase(null);
+  if(previous==='walk') viewer.reset();
+  if(previous==='erase') viewer.show(current.scene);
+  working=null;
+}
+$('done').onclick=exitTool;
+$('tools').onclick=()=>{
+  modal('Scene tools','<div class="toolMenu"></div>');
+  for(const [key,label] of Object.entries(toolNames)){
+    const button=document.createElement('button');
+    button.id='use-'+key;
+    button.textContent=label;
+    button.onclick=()=>{
+      if(key==='plan'){
+        modal(label,'<canvas id="plan"></canvas><p>Top view of the captured area. Mint shows vertical surfaces. Dark gaps are unknown. Dimensions show the extent of the scan.</p><p></p>');
+        drawPlan($('plan'),current.scene);
+        body.lastChild.textContent=current.scene.meters?'Distances are approximate.':'Scale unavailable. Percentages are relative to the longest side.';
+        return;
+      }
+      if(key==='heat'&&!current.scene.confidence){
+        modal(label,'<p>Confidence needs a new scan or a rebuilt copy from saved photos. The sample has no depth readings.</p>');
+        return;
+      }
+      dialog.close();
+      openTool(key);
+    };
+    body.firstChild.append(button);
+  }
+};
+function openTool(key){
+  tool=key;
+  measure(false);mode(false);
+  $('home').classList.add('usingTool');
+  $('toolPanel').hidden=false;
+  $('toolTitle').textContent=toolNames[key];
+  const guide=$('toolHint');
+  $('done').textContent=key==='erase'?'Cancel':'Done';
+  if(key==='heat'){
+    panel.innerHTML='<span class="stereo">● Stereo</span><span class="filled">● Interpolated</span><span class="inferred">● Inferred</span>';
+    guide.textContent='Best available depth source per surface. Mixed colors mark boundaries.';
+    viewer.heat(true);
+  }else if(key==='slice'){
+    panel.innerHTML='<select id="axis" aria-label="Clip direction"><option value="1">Height</option><option value="2">Depth</option><option value="0">Width</option></select><input id="cut" aria-label="Cut position" type="range" value="70"><button id="flip">Flip</button>';
+    guide.textContent='Drag to slice the view. Exports keep the full model.';
+    const {min,max}=limits(current.scene.xyz);
+    let sign=-1;
+    function clip(){
+      const k=Number($('axis').value);
+      const d=min[k]+(max[k]-min[k])*$('cut').valueAsNumber/100;
+      const plane=[0,0,0,-sign*d];plane[k]=sign;
+      viewer.clip(plane);
+    }
+    $('flip').onclick=()=>{sign*=-1;clip();};
+    $('cut').oninput=$('axis').onchange=clip;
+    clip();
+  }else if(key==='walk'){
+    const start=()=>viewer.enter(current.scene.alignment?.cameras[0]);
+    start();
+    guide.textContent='Drag to look around. Hold arrows to move or use WASD.';
+    for(const [name,label,...delta] of [['Left','←',-1,0],['Forward','↑',0,1],['Back','↓',0,-1],['Right','→',1,0],['Rise','＋',0,0,1],['Lower','−',0,0,-1]]){
+      const b=document.createElement('button');
+      b.setAttribute('aria-label',name);b.textContent=label;
+      let timer;
+      const stop=()=>clearInterval(timer);
+      b.onpointerdown=e=>{
+        stop();b.setPointerCapture(e.pointerId);viewer.walk(...delta);
+        timer=setInterval(()=>{if(!b.isConnected) stop();else viewer.walk(...delta);},85);
+      };
+      b.onpointerup=b.onpointercancel=b.onlostpointercapture=stop;
+      b.onclick=e=>{if(!e.detail) viewer.walk(...delta);};
+      panel.append(b);
+    }
+    $('reset').onclick=start;
+  }else if(key==='erase'){
+    panel.innerHTML='<button id="boxMode" aria-pressed="true">Erase</button><button id="undo" disabled>Undo</button><button id="saveEdit" disabled>Save copy</button>';
+    working=current.scene;
+    let previous;
+    function update(scene){
+      working=scene;
+      viewer.show(scene,true);
+      $('undo').disabled=!previous;
+      $('saveEdit').disabled=working===current.scene;
+      guide.textContent='Drag a box to remove everything through the model. Tap Erase to switch to orbit.';
+    }
+    function remove(scene){
+      if(!scene){guide.textContent='Select a smaller area containing some of the model.';return;}
+      previous=working;
+      update(scene);
+      guide.textContent=((previous.faces.length-working.faces.length)/3).toLocaleString()+' triangles removed. Save a copy to keep changes.';
+    }
+    $('undo').onclick=()=>{const scene=previous;previous=null;update(scene);};
+    $('boxMode').onclick=()=>{
+      const active=$('boxMode').getAttribute('aria-pressed')!=='true';
+      $('boxMode').setAttribute('aria-pressed',active);
+      viewer.erase(active?remove:null);
+      guide.textContent=active?'Drag a box to remove everything through the model.':'Drag to orbit. Tap Erase to select again.';
+    };
+    $('saveEdit').onclick=async()=>{
+      const copy={...current,id:Date.now(),name:current.name+' · Trimmed',scene:working};
+      $('saveEdit').disabled=true;
+      try{
+        await store.save(copy);
+        if(tool==='erase'&&working===copy.scene){show(copy);notify('Trimmed copy saved. The original is unchanged.');}
+      }catch{if($('saveEdit')) $('saveEdit').disabled=false;notify('Copy could not be saved. Check available storage.');}
+    };
+    update(working);viewer.erase(remove);
+  }
+}
+
 function exportOptions(scan){
   const {scene}=scan;
   modal(scan.snapshot||scan.unsaved?'Export diagnostics':'Export scan');
@@ -243,9 +370,9 @@ function exportOptions(scan){
   if(scan.version===2 && store.count(scan)>0){
     option('Source photos · ZIP','JPEGs, timing and available motion data','-photos.zip',progress=>sources(scan,store,progress));
   }
-  if(scan.clip || scan.clipCount){
-    option('Video','Original camera recording','',()=>store.replay(scan));
-  }
+  store.videos(scan).forEach((video,i,all)=>{
+    option('Video'+(all.length>1?' '+(i+1):''),'Original camera recording','',()=>store.replay(video));
+  });
   body.append(result);
 }
 let downloadURL;
@@ -262,10 +389,10 @@ $('captureReport').onclick=()=>{
   if(snapshot) exportOptions(snapshot);
 };
 
-function replay(scan){
+function replay(scan,suffix=''){
   if(scan.clipCount){
     const play=document.createElement('button');
-    play.textContent='Load recording';
+    play.textContent='Load recording'+suffix;
     play.onclick=async()=>{
       play.disabled=true;
       try{
@@ -281,7 +408,8 @@ function replay(scan){
   }
   if(!scan.clip) return;
   const clip=document.createElement('video');
-  clip.src=videoURL=URL.createObjectURL(scan.clip);
+  clip.src=URL.createObjectURL(scan.clip);
+  videoURLs.push(clip.src);
   clip.controls=clip.playsInline=true;
   body.append(clip);
 }
@@ -290,7 +418,7 @@ async function details(id){
   if(!scan) return modal('Scan unavailable','<p>Check browser storage and try again.</p>');
   const {scene,frames,samples}=scan;
   modal(scan.name);
-  replay(scan);
+  store.videos(scan).forEach((v,i,all)=>replay(v,all.length>1?' '+(i+1):''));
   const meta=document.createElement('p');
   const count=store.count(scan),readings=scan.sampleCount??samples?.length??0;
   meta.textContent=count+' frames · '+readings+' motion readings';
@@ -308,6 +436,8 @@ async function details(id){
     if(scene.trackedPhotos!=null) tracking.textContent+=' · '+scene.trackedPhotos+' photos with motion tracking';
     if(scene.parts) tracking.textContent+=' · '+scene.parts.length+' separate parts. The largest opens first.';
     else if(scene.sections>1) tracking.textContent+=' · '+scene.joined+' of '+scene.sections+' sections joined';
+    if(scene.high) tracking.textContent+=' · High quality';
+    if(scene.ai) tracking.textContent+=scene.aiFailed?' · AI depth unavailable or incomplete':' · '+scene.aiSamples.toLocaleString()+' AI depth samples';
     body.append(tracking);
   }
   if(scan.version===2 && count>=6 && (scan.source||frames.every(f=>f.photo))){
@@ -323,7 +453,14 @@ async function details(id){
     select.value=scene.fillMode||'wide';
     const explanation=document.createElement('small');
     explanation.textContent='More coverage fills larger gaps and may bridge real openings. Off keeps the original wall recovery only.';
-    body.append(caption,choice,explanation);
+    const options=$('options').cloneNode(true);
+    options.removeAttribute('id');options.hidden=false;
+    const high=options.querySelector('[name=high]'),ai=options.querySelector('[name=ai]');
+    high.checked=!!scan.high;ai.checked=!!scan.ai;
+    const resume=document.createElement('button');
+    resume.textContent='Resume scanning';
+    resume.onclick=async()=>{dialog.close();await present(await capture(scan));};
+    body.append(caption,choice,options,explanation);
     const row=document.createElement('div');
     row.className='row';
     const button=document.createElement('button');
@@ -331,7 +468,7 @@ async function details(id){
     button.onclick=async()=>{
       dialog.close();
       const id=Date.now();
-      const result=await rebuild({...scan,id,fillMode:select.value,name:scan.name.replace(/ · Rebuilt$/,'')+' · Rebuilt'});
+      const result=await rebuild({...scan,id,high:high.checked,ai:ai.checked,fillMode:select.value,name:scan.name.replace(/ · Rebuilt$/,'')+' · Rebuilt'});
       if(!result) return;
       if(result.error){
         modal('Original scan preserved','<p></p>');
@@ -342,14 +479,14 @@ async function details(id){
         body.append(download);
       }else await present(result);
     };
-    row.append(button);
+    row.append(button,resume);
     body.append(row);
   }
 }
 function failed(scan){
   modal('Couldn’t build a surface','<p></p><div class="row"><button id="retry">New scan</button></div>');
   body.firstChild.textContent=scan.error;
-  replay(scan);
+  store.videos(scan).forEach((v,i,all)=>replay(v,all.length>1?' '+(i+1):''));
   if(scan.version===2 && store.count(scan)>=6){
     const button=document.createElement('button');
     button.textContent='Rebuild';
@@ -444,6 +581,7 @@ async function present(scan){
     body.children[1].textContent=saved?'Recording saved in Library.':'Recording could not be saved. Check browser storage.';
   }else{
     show(scan);
+    if(scan.scene.aiFailed) return notify("AI depth could not finish. The available reconstruction is shown.");
     if(scan.scene.parts) notify(scan.scene.parts.length+' separate parts · Switch parts under the scan name'+(saved?'':' · Not saved'));
     else if(scan.scene.joined<scan.scene.sections) notify('Partial model · '+scan.scene.joined+' of '+scan.scene.sections+' sections joined'+(saved?'':' · Not saved'));
     else notify(saved?((scan.scene.wallSamples||scan.scene.interpolated)?'Saved · Includes inferred surfaces':'Saved to Library'):'Storage unavailable. This scan is only open temporarily.');

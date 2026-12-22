@@ -101,10 +101,16 @@ export async function positions(scan,frames){
   const previous=await transaction('readonly',(_,s)=>s.openKeyCursor(range(scan.source,'poses',-Infinity,from),'prev'));
   return (await parts(scan.source,'poses',previous?.key[2]??from,to)).flat();
 }
+export function videos(scan){
+  if(!scan.clipCount) return scan.clip?[scan]:[];
+  const starts=scan.clipStarts||[0];
+  return starts.map((start,i)=>({...scan,clipStart:start,clipCount:starts[i+1]??scan.clipCount}))
+    .filter(s=>s.clipStart<s.clipCount);
+}
 export async function replay(scan){
   if(!scan.source) return scan.clip;
   const clips=[];
-  for(let i=0;i<scan.clipCount;i+=8){
+  for(let i=scan.clipStart||0;i<scan.clipCount;i+=8){
     for(const part of await parts(scan.source,'video',i,i+7)) clips.push(asBlob(part));
   }
   return clips.length?new Blob(clips,{type:clips[0].type}):null;
@@ -148,3 +154,26 @@ export const clearParts=run=>transaction('readwrite',(index,captures)=>{
     if(!entries.result.some(s=>s.partRun===run)) captures.delete(partKeys(run));
   };
 });
+
+// A continuation owns a fresh source, including the original exposures.
+// Copy one record per cursor step inside a single atomic transaction.
+export async function forkRecording(base,id){
+  const total=count(base);
+  const scan={...base,id,source:id,name:base.name+' · Extended',scene:null,buildStats:null,
+    frameCount:total,clipCount:base.clipCount??Number(!!base.clip),sampleCount:base.sampleCount??base.samples?.length??0,
+    error:'Extension interrupted. Rebuild the saved photos.'};
+  for(const k of ['frames','poses','samples','clip']) delete scan[k];
+  if(!base.source){
+    await checkpoint(scan,base.frames,base.samples||[],base.poses||[],base.clip?[base.clip]:[]);
+  }else await transaction('readwrite',(index,store)=>{
+    const cursor=store.openCursor(IDBKeyRange.bound([base.source],[base.source,[]]));
+    cursor.onsuccess=()=>{
+      const entry=cursor.result;
+      if(!entry){put(index,store,scan);return;}
+      const [,kind,k]=entry.key;
+      store.put(entry.value,[id,kind,k]);
+      entry.continue();
+    };
+  });
+  return scan;
+}

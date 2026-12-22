@@ -1,4 +1,5 @@
-import {cameraBounds,drawCameras} from './photos.js?v=8';
+import {crop,eyePose} from './edit.js?v=9';
+import {cameraBounds,drawCameras} from './photos.js?v=9';
 
 // Points use a right-handed frame, with Y up and the camera on +Z.
 export function createViewer(canvas, compass, overlay, report) {
@@ -20,7 +21,11 @@ export function createViewer(canvas, compass, overlay, report) {
     uniform vec2 scale, shift, roll;
     uniform vec3 pivot;
     uniform float perspective, depthScale;
-    attribute float selected;
+    uniform vec4 cut;
+    uniform float inside;
+    attribute float selected, confidence;
+    varying lowp float level;
+    varying mediump float clipDistance;
     varying lowp float highlight;
     uniform float size;
     varying lowp vec4 tint;
@@ -32,19 +37,29 @@ export function createViewer(canvas, compass, overlay, report) {
       z = angles.w * p.y + angles.z * z;
       float w = 1.0 - perspective * z;
       vec2 rotated=vec2(roll.x*x+roll.y*y, roll.x*y-roll.y*x);
-      gl_Position = vec4(rotated*scale+shift*w, -z*depthScale, w);
+      clipDistance=dot(position,cut.xyz)+cut.w;
+      level=confidence*255.;
+      w=mix(w,-z,inside);
+      gl_Position = vec4(rotated*scale+shift*w,mix(-z*depthScale,-1.0002*z-.008,inside),w);
       highlight=selected;
       gl_PointSize = max(1.,size/w);
       coords=uv; tint = vec4(color,1.);
     }`);
   shader(gl.FRAGMENT_SHADER, `
     precision mediump float;
-    uniform bool points, textured, inspecting;
+    uniform bool points, textured, inspecting, heat;
+    varying lowp float level;
+    varying mediump float clipDistance;
     varying lowp float highlight;
     uniform sampler2D atlas;
     varying highp vec2 coords;
     varying lowp vec4 tint;
     void main(){
+      if(clipDistance<0.) discard;
+      if(heat){
+        vec3 shade=level>2.5?vec3(.31,.92,.75):level>1.5?vec3(1.,.76,.31):vec3(.95,.43,.63);
+        gl_FragColor=vec4(shade*(.7+.3*tint.g),1.);return;
+      }
       if(!points){
         vec4 base=textured?texture2D(atlas,coords):tint;
         if(inspecting) base.rgb=mix(base.rgb*.43,base.rgb*.68+vec3(.14,.43,.34),highlight);
@@ -61,7 +76,7 @@ export function createViewer(canvas, compass, overlay, report) {
   gl.enable(gl.DEPTH_TEST);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-  const uniforms = Object.fromEntries(['angles','roll','pivot','depthScale','perspective','inspecting','shift','scale','size','points','textured'].map(k=>[k,gl.getUniformLocation(program,k)]));
+  const uniforms = Object.fromEntries(['cut','heat','inside','angles','roll','pivot','depthScale','perspective','inspecting','shift','scale','size','points','textured'].map(k=>[k,gl.getUniformLocation(program,k)]));
   function buffer(name, type, dimensions=3) {
     const loc = gl.getAttribLocation(program,name);
     const buf = gl.createBuffer();
@@ -75,6 +90,8 @@ export function createViewer(canvas, compass, overlay, report) {
   }
   const vertices = buffer('position',gl.FLOAT), colors = buffer('color',gl.UNSIGNED_BYTE);
   const coordinates=buffer('uv',gl.FLOAT,2);
+  const evidence=buffer('confidence',gl.UNSIGNED_BYTE,1);
+  let heat=false,cut=[0,0,0,1],eye,flight,erase,startBox,box;
   const selection=buffer('selected',gl.UNSIGNED_BYTE,1);
   let roll=0,inspection,targets=[],mask,highlight=false;
   const atlas=gl.createTexture();
@@ -154,10 +171,22 @@ export function createViewer(canvas, compass, overlay, report) {
     const c=Math.cos(yaw), s=Math.sin(yaw), a=Math.cos(pitch), b=Math.sin(pitch);
     const {offset,reserve}=layout(),offsetY=panY+offset;
     const usableHeight=Math.max(h*.5,h-reserve*ratio);
-    const {pivot,radius}=inspection??{pivot:[0,0,0]};
-    const unit=zoom*(inspection ? .87*Math.min(w,usableHeight)/radius :
+    let {pivot,radius}=inspection??{pivot:[0,0,0]};
+    gl.uniform4fv(uniforms.cut,cut);
+    gl.uniform1i(uniforms.heat,+heat);
+    gl.uniform1f(uniforms.inside,eye?.progress??0);
+    let unit=zoom*(inspection ? .87*Math.min(w,usableHeight)/radius :
       Math.min(w*cloud.fit[0],usableHeight*cloud.fit[1]));
     const cr=Math.cos(roll),sr=Math.sin(roll),perspective=inspection?0:.16;
+    let shiftX=panX,shiftY=offsetY;
+    if(eye){
+      const {span,center,offset,progress:t}=eye;
+      const focal=zoom*2*Math.min(w/span[0],h/span[1]);
+      unit=unit*(1-t)+focal*t;
+      pivot=center.map(v=>v*t);
+      shiftX=panX*(1-t)+offset[0]*focal/w*t;
+      shiftY=offsetY*(1-t)+offset[1]*focal/h*t;
+    }
     gl.uniform1f(uniforms.depthScale,.29/(radius??1));
     gl.uniform1f(uniforms.perspective,perspective);
     gl.uniform3fv(uniforms.pivot,pivot);
@@ -166,7 +195,7 @@ export function createViewer(canvas, compass, overlay, report) {
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     gl.uniform4f(uniforms.angles,c,s,a,b);
     gl.uniform2f(uniforms.scale,unit/w,unit/h);
-    gl.uniform2f(uniforms.shift,panX,offsetY);
+    gl.uniform2f(uniforms.shift,shiftX,shiftY);
     gl.uniform1f(uniforms.size,Math.max(1.5,unit*cloud.dot));
     gl.uniform1i(uniforms.points,+points);
     gl.uniform1i(uniforms.textured,+textured);
@@ -185,7 +214,9 @@ export function createViewer(canvas, compass, overlay, report) {
       for(const [name,value] of Object.entries(values)) item.setAttribute(name,value);
       overlay.append(item);
     }
-    targets=inspection?drawCameras(shape,project,inspection.cameras,inspection.index,radius):[];
+    if(box) shape('rect',{x:box.left,y:box.top,width:box.right-box.left,height:box.bottom-box.top,
+      fill:'#ff6c6c44',stroke:'#ff9087','stroke-width':2});
+    targets=inspection&&!eye?drawCameras(shape,project,inspection.cameras,inspection.index,radius):[];
     if(anchors.length===2){
       const [[x1,y1],[x2,y2]]=anchors;
       shape('line',{x1,y1,x2,y2});
@@ -207,7 +238,39 @@ export function createViewer(canvas, compass, overlay, report) {
   function draw(){
     if(!queued) { queued=true; requestAnimationFrame(render); }
   }
+  function exitEye(){
+    cancelAnimationFrame(flight);
+    eye=null;
+  }
+  function enter(camera){
+    exitEye();
+    const target=camera?eyePose(camera):{center:[0,0,.74],yaw:0,pitch:.05,roll:0,span:[1.35,1.35],offset:[0,0]};
+    eye={...target,progress:0};
+    const start=performance.now(),from={yaw,pitch,roll,zoom};
+    const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?0:680;
+    const delta=x=>Math.atan2(Math.sin(x),Math.cos(x));
+    function frame(now){
+      if(!eye) return;
+      const f=duration?clamp((now-start)/duration,0,1):1,t=f*f*(3-2*f);
+      eye.progress=t;
+      yaw=from.yaw+delta(target.yaw-from.yaw)*t;
+      roll=from.roll+delta(target.roll-from.roll)*t;
+      pitch=from.pitch+(target.pitch-from.pitch)*t;
+      zoom=from.zoom*(1-t)+t;
+      draw();
+      if(f<1) flight=requestAnimationFrame(frame);
+    }
+    frame(start);
+  }
+  function walk(right,forward,vertical=0){
+    if(!eye) return;
+    eye.center[0]+=(right*Math.cos(yaw)-forward*Math.sin(yaw))*.055;
+    eye.center[1]+=vertical*.055;
+    eye.center[2]+=(-right*Math.sin(yaw)-forward*Math.cos(yaw))*.055;
+    draw();
+  }
   function reset(){
+    exitEye();box=null;startBox=null;
     yaw=cloud?.yaw ?? -.2; pitch=cloud?.pitch ?? .12;
     if(inspection){yaw=-.55; pitch=.34;}
     roll=0; zoom=1; panX=panY=0; draw();
@@ -236,9 +299,18 @@ export function createViewer(canvas, compass, overlay, report) {
     if (touches.size>=2 || e.button!==0) return;
     canvas.setPointerCapture(e.pointerId);
     touches.set(e.pointerId,e);
-    tap=(measuring||inspection) && touches.size===1?e:null;
+    if(erase){
+      startBox=touches.size===1?e:null;
+      box=null;draw();return;
+    }
+    tap=(measuring||inspection&&!eye) && touches.size===1?e:null;
   };
   canvas.onpointerup=e=>{
+    if(startBox?.pointerId===e.pointerId){
+      startBox=null;
+      if(box&&box.right-box.left>=4&&box.bottom-box.top>=4) erase(crop(cloud,project,box));
+      box=null;draw();
+    }
     if(tap && tap.pointerId===e.pointerId && project){
       if(measuring) pick(e.offsetX,e.offsetY);
       else if(inspection){
@@ -253,7 +325,11 @@ export function createViewer(canvas, compass, overlay, report) {
     tap=null;
     touches.delete(e.pointerId);
   };
-  canvas.onlostpointercapture=canvas.onpointercancel=e=>{touches.delete(e.pointerId);if(tap?.pointerId===e.pointerId) tap=null;};
+  canvas.onlostpointercapture=canvas.onpointercancel=e=>{
+    touches.delete(e.pointerId);
+    if(tap?.pointerId===e.pointerId) tap=null;
+    if(startBox?.pointerId===e.pointerId){startBox=box=null;draw();}
+  };
   canvas.onpointermove=e=>{
     const old=touches.get(e.pointerId);
     if (!old) return;
@@ -262,7 +338,11 @@ export function createViewer(canvas, compass, overlay, report) {
     const dx=e.clientX-old.clientX, dy=e.clientY-old.clientY;
     const before=touches.size===2?pair():null;
     touches.set(e.pointerId,e);
-    if(before) twist(before,pair());
+    if(startBox){
+      const x=startBox.offsetX,y=startBox.offsetY;
+      box={left:Math.min(x,e.offsetX),right:Math.max(x,e.offsetX),top:Math.min(y,e.offsetY),bottom:Math.max(y,e.offsetY)};
+      draw();
+    }else if(before) twist(before,pair());
     else if(e.shiftKey){roll+=dx*.01;draw();}
     else {
       const c=Math.cos(roll),s=Math.sin(roll);
@@ -274,6 +354,10 @@ export function createViewer(canvas, compass, overlay, report) {
   }, {passive:false});
   canvas.ondblclick=()=>{if(!measuring&&!inspection) reset();};
   canvas.onkeydown=e=>{
+    if(eye){
+      const key=e.key.toLowerCase();
+      if(['a','d','w','s'].includes(key)) walk((key==='d')-(key==='a'),(key==='w')-(key==='s'));
+    }
     const moves={ArrowUp:[0,-.1],ArrowDown:[0,.1],ArrowLeft:[.1,0],ArrowRight:[-.1,0]};
     if (moves[e.key]) { e.preventDefault(); orbit(...moves[e.key]); }
     if (e.key==='Home') reset();
@@ -283,6 +367,10 @@ export function createViewer(canvas, compass, overlay, report) {
   };
   new ResizeObserver(draw).observe(canvas);
   return {
+    enter,walk,
+    erase(callback){erase=callback;startBox=box=null;draw();},
+    heat(value){heat=value;draw();},
+    clip(plane){cut=plane;draw();},
     inspect(select){
       if(!select&&!inspection) return;
       const cameras=cloud.alignment?.cameras??[];
@@ -291,6 +379,7 @@ export function createViewer(canvas, compass, overlay, report) {
       reset();
     },
     photo(index,texture){
+      if(eye) reset();
       inspection.index=index;
       highlight=!!texture?.counts.has(index);
       if(highlight){
@@ -299,12 +388,13 @@ export function createViewer(canvas, compass, overlay, report) {
       }
       draw();
     },
-    show(data) {
+    show(data,keepView=false) {
       inspection=null; highlight=false;
+      evidence(data.confidence||new Uint8Array(data.xyz.length/3));
       mask=new Uint8Array(data.xyz.length/3); selection(mask);
       cloud=data; loadTexture(data); vertices(data.xyz); colors(data.rgb);
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,data.faces,gl.STATIC_DRAW);
-      clear(); reset();
+      clear(); if(!keepView) reset();
     },
     measure(value){ measuring=value; clear(); },
     setPoints(value) { points=value; draw(); },

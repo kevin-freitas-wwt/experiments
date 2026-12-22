@@ -1,8 +1,8 @@
 // Browser integration test. Call walk() from a local Parallax tab.
 // Exercise the IndexedDB and worker paths with an isolated recording.
-import * as store from '../storage.js?v=7';
-import {contributions} from '../photos.js?v=8';
-import {room} from './room.mjs?v=7';
+import * as store from '../storage.js?v=9';
+import {contributions} from '../photos.js?v=9';
+import {room} from './room.mjs?v=9';
 
 // Isolate the first eight usable photos, leave a gap, then traverse
 // three overlapping sections. The later group should win regardless of
@@ -17,6 +17,8 @@ function interruptedWalk(){
 }
 
 function checkAlignment(scene,total){
+  if(scene.confidence?.length!==scene.xyz.length/3||!scene.confidence.every(v=>v>=1&&v<=3))
+    throw Error('Missing surface evidence');
   const {cameras,tiles}=scene.alignment;
   const ids=new Set(cameras.map(c=>c.index));
   if(ids.size!==scene.registered||cameras.length!==ids.size||tiles.length!==scene.views||
@@ -34,7 +36,7 @@ export async function walk(split=false){
   canvas.width=width;canvas.height=height;
   const ctx=canvas.getContext('2d');
   const scan={id,source:id,width,height,focal35,version:2,name:'Test walk',sampleCount:0,clipCount:0,error:'Test in progress'};
-  const worker=new Worker(new URL('../worker.js?v=8',import.meta.url),{type:'module'});
+  const worker=new Worker(new URL('../worker.js?v=9',import.meta.url),{type:'module'});
   try{
     for(let i=0;i<frames.length;i+=5){
       const photos=[],poses=[];

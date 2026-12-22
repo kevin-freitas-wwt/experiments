@@ -1,4 +1,4 @@
-import {rate,poseStats,observe} from './diagnostics.js?v=8';
+import {rate,poseStats,observe} from './diagnostics.js?v=9';
 import {IMU_DEFAULT,defaultCalibration,detectDevice,intrinsics} from './vendor/profiles.js';
 
 const rad=Math.PI/180;
@@ -126,7 +126,7 @@ export function inspect(gray,w,h,previous){
       contrast+=Math.abs(gray[p]-gray[p-2])+Math.abs(gray[p]-gray[p-w*2]);
     }
   }
-  const points=[],motion=[],offsets=[];
+  const points=[],motion=[],horizontal=[],offsets=[];
   for(let j=-2;j<=2;j++) for(let i=-2;i<=2;i++) offsets.push(j*W+i);
   let tried=0;
   for(let y=6;y<H-6;y+=11) for(let x=6;x<W-6;x+=11){
@@ -150,10 +150,10 @@ export function inspect(gray,w,h,previous){
       if(best>Math.min(480,variance*.75)) continue;
     }
     points.push(2*x,2*y);
-    motion.push(Math.hypot(dx,dy));
+    motion.push(Math.hypot(dx,dy));horizontal.push(dx);
   }
   motion.sort((a,b)=>a-b);
-  return {pixels,points,shift:motion[motion.length>>1]||0,overlap:motion.length/Math.max(1,tried),
+  return {pixels,points,dx:horizontal.sort((a,b)=>a-b)[horizontal.length>>1]||0,shift:motion[motion.length>>1]||0,overlap:motion.length/Math.max(1,tried),
     detail:tried,sharpness:energy/Math.max(1,contrast)};
 }
 
