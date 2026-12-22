@@ -1,4 +1,4 @@
-import {build} from './reconstruct.js?v=2';
+import {build} from './reconstruct.js?v=3';
 
 function report(label,done,total){
   self.postMessage({label,done,total});

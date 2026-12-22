@@ -1,5 +1,6 @@
 import {initialize,align} from './photogrammetry.js';
 import {depthMaps} from './depth.js';
+import {recoverWalls} from './walls.js';
 import {fuse} from './fusion.js';
 import {scaleFromTrack} from './scale.js';
 
@@ -26,21 +27,23 @@ export async function build(data,report){
     return {pixels,w,h,color,gray};
   }
   let model=await align(data,decode,report);
-  let maps,scene;
+  let maps,scene,wallSamples;
   try{
     maps=await depthMaps(model,report);
+    wallSamples=recoverWalls(maps,report);
     scene=fuse(maps,report);
   }catch(error){
     if(!model.backup) throw error;
     model=model.backup;
     maps=await depthMaps(model,report);
+    wallSamples=recoverWalls(maps,report);
     scene=fuse(maps,report);
   }
   const metric=model.tracked ? {meters:null,reason:'Used the tracked path to recover the model. No independent scale check was possible.'}
     : scaleFromTrack(model.cameras,poses,scene.unit);
   Object.assign(scene,metric,{
     registered:model.cameras.length,landmarks:model.points.length,views:maps.length,
-    pairs:model.pairCount,version:2
+    pairs:model.pairCount,wallSamples,version:2
   });
   const tw=w*2,th=h*2,atlas=raster(tw*4,th*4);
   for(const [i,c] of maps.entries()){

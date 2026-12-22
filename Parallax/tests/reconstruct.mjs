@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import {room} from './room.mjs';
 import {initialize,align} from '../photogrammetry.js';
 import {depthMaps} from '../depth.js';
+import {recoverWalls} from '../walls.js';
 import {fuse} from '../fusion.js';
 import {scaleFromTrack} from '../scale.js';
 import {photoCue,trackedShift} from '../tracker.js';
@@ -43,6 +44,7 @@ const errors=cameras.slice(1).map((c,i)=>Math.abs(distance(cameras[0].C,c.C)*met
   distance(frames[0].truth,frames[i+1].truth)));
 assert.ok(Math.max(...errors)<.035);
 const maps=await depthMaps(model,noop);
+recoverWalls(maps);
 const mid=maps[4];
 // The centre camera faces straight down +Z. Two foreground panels at 2.6
 // and 3.1 m and the back wall at 4 m all need to survive the density checks.
@@ -67,3 +69,40 @@ assert.ok(scene.uv.every(v=>v>=0&&v<=1));
 assert.equal(scene.uv.length*3,scene.xyz.length*2);
 assert.ok(scene.faces.every(i=>i*3<scene.xyz.length));
 console.log(cameras.length,'views,',points.length,'landmarks,',scene.faces.length/3,'triangles');
+
+// A second pass over a room with blank paint. Use actual stereo output,
+// including holes, and compare the exact same pixels before and after.
+for(const paint of ['bare','trim']){
+  const blank=room(9,width,height,paint);
+  const block=await align(blank,decode,noop);
+  const metric=scaleFromTrack(block.cameras,poses,1);
+  const views=await depthMaps(block,noop);
+  const middle=views.find(v=>v.index===4);
+  const original=views.map(c=>c.valid.slice());
+  const region=[];
+  for(let y=43;y<90;y++) for(let x=78;x<260;x++) region.push(y*middle.w+x);
+  const close=p=>Math.abs(middle.valid[p]*metric.meters+frames[4].truth[2]-4)<.16;
+  const before=region.filter(close).length;
+  const added=recoverWalls(views);
+  const after=region.filter(close).length;
+  console.log(paint,'wall samples at expected depth',before,'→',after,'of',region.length);
+  assert.ok(added>10000);
+  assert.ok(after>region.length*.9);
+  assert.ok(after>before);
+  for(const [i,c] of views.entries()){
+    assert.ok(original[i].every((d,p)=>!d||c.valid[p]===d),'preserve every measured sample');
+  }
+  const wall=fuse(views,noop);
+  // Check that the wall survived voxel fusion, meshing and UV selection.
+  const painted=i=>wall.rgb[3*i]>=175&&wall.rgb[3*i]<=188&&wall.rgb[3*i+1]===wall.rgb[3*i];
+  let wallFaces=0;
+  for(let j=0;j<wall.faces.length;j+=3){
+    if(painted(wall.faces[j])&&painted(wall.faces[j+1])&&painted(wall.faces[j+2])) wallFaces++;
+  }
+  assert.ok(wallFaces>12000);
+  for(const [i,c] of views.entries()){
+    c.valid=original[i];
+    c.valid.fill(0);
+  }
+  assert.equal(recoverWalls(views),0,'no wall without geometric evidence');
+}

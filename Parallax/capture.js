@@ -103,7 +103,7 @@ async function openCamera(s){
     const [cal]=await Promise.all([calibration(),video.play()]);
     if(session!==s) return;
     s.cal=cal;
-    guide('Scan a room corner','Walk a slow arc, then return at a different height. Keep the same objects in sight. Aim for 20–36 photos in a minute.');
+    guide('Scan a room corner','Include where the wall meets the floor or ceiling. Walk a slow arc and return at a different height. Aim for 20–36 photos.');
     if(!s.motion) $('sensor').textContent='Camera only · No scale';
     $('start').hidden=false;
     $('start').onclick=()=>start(s);
@@ -178,7 +178,7 @@ function start(s){
       const elapsed=n?t-s.frames.at(-1).t:Infinity;
       const shift=live?trackedShift(s.tracking,s.lastTracks):null;
       const warning=n?photoCue(q,shift,elapsed,blur):q.detail<6?'Aim at more visible detail':blur?'Slow down for a sharper photo':null;
-      const cue=t<1?'Hold still to start':warning||(n<16?'Move in a slow arc':'Return a little higher or lower');
+      const cue=t<1?'Hold still to start':q.detail<10?'Include trim or a floor edge':warning||(n<16?'Move in a slow arc':'Return a little higher or lower');
       const fast=(shift??q.shift*2)>16||q.overlap<.48;
       if(t>=1&&!warning&&!s.encoding&&elapsed>(fast ? .36 : .76)){
         s.lastTracks=live?s.tracking:null;
@@ -256,7 +256,7 @@ function processScan(s,scan){
   }
   watchdog();
   try{
-    const worker=s.worker=new Worker(new URL('./worker.js?v=2',import.meta.url),{type:'module'});
+    const worker=s.worker=new Worker(new URL('./worker.js?v=3',import.meta.url),{type:'module'});
     worker.onerror=()=>complete({error:'The reconstruction worker stopped. Check available memory and retry.'});
     worker.onmessage=({data})=>{
       if(!data.label) return complete(data);

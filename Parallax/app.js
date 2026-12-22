@@ -1,7 +1,7 @@
 import {createViewer} from './viewer.js?v=2';
 import {sample} from './sample.js';
 import {distance} from './geometry.js';
-import {capture,rebuild} from './capture.js?v=2';
+import {capture,rebuild} from './capture.js?v=3';
 import * as store from './storage.js?v=2';
 
 const $=id=>document.getElementById(id);
@@ -27,10 +27,10 @@ dialog.onclose=()=>{
 };
 $('help').onclick=()=>modal('How to scan',`
   <p><strong>1 · Choose a corner.</strong> Use a well-lit, still scene with detail at several distances. Allow camera and motion access and hold the phone upright.</p>
-  <p><strong>2 · Walk a shallow arc.</strong> Keep the same objects in view. Move slowly enough that the mint dots stay on visible details. The strip shows the most recent photos. Return at a slightly different height to fill gaps.</p>
+  <p><strong>2 · Walk a shallow arc.</strong> Keep floor seams, trim or corners in view to locate plain walls. Move slowly enough that the mint dots stay on visible details. The strip shows the most recent photos. Return at a slightly different height to fill gaps.</p>
   <p><strong>3 · Build.</strong> Aim for 20–36 photos. Capture ends after 60 seconds or 36 photos. Leave this tab open during processing. Interrupted builds can be retried in Library.</p>
   <p><strong>4 · Explore.</strong> Drag to orbit, pinch to zoom, or move two fingers together to pan. The ruler estimates the distance between two taps when photo and motion tracking agree.</p>
-  <p>Hidden surfaces, blank walls and reflections may leave gaps. Verify important measurements independently.</p>
+  <p>The scanner estimates blank wall areas from visible edges. Hidden surfaces and reflections may leave gaps. Verify important measurements independently.</p>
   <p>Recordings and motion data stay in this browser. Clearing site data or running out of browser storage can remove scans.</p>`);
 function hint(marks=[]){
   $('hint').classList.toggle('active',measuring);
@@ -101,6 +101,29 @@ async function details(id){
     ? 'Estimated camera travel was '+Math.round(scene.baseline*100)+' cm. The ruler uses this estimate. Small turns and sensor drift can change the result.'
     : 'Unscaled scan. '+scene.reason;
   body.append(meta,note);
+  if(scan.version===2 && frames.length>=6 && frames.every(f=>f.photo)){
+    const caption=document.createElement('p');
+    caption.textContent=scene.wallSamples
+      ? 'Includes flat areas inferred from nearby surfaces. Their positions are approximate.'
+      : 'Rebuild with wall recovery from the saved photos. The original scan stays in your library.';
+    body.append(caption);
+    const row=document.createElement('div');
+    row.className='row';
+    const button=document.createElement('button');
+    button.textContent='Rebuild as copy';
+    button.onclick=async()=>{
+      dialog.close();
+      const id=Date.now();
+      const result=await rebuild({...scan,id,name:scan.name.replace(/ · Rebuilt$/,'')+' · Rebuilt'});
+      if(!result) return;
+      if(result.error){
+        modal('Original scan preserved','<p></p>');
+        body.firstChild.textContent=result.error+' The original scan is still in Library.';
+      }else await present(result);
+    };
+    row.append(button);
+    body.append(row);
+  }
 }
 function failed(scan){
   modal('Couldn’t build a surface','<p></p><div class="row"><button id="retry">New scan</button></div>');
@@ -186,7 +209,7 @@ async function present(scan){
     body.children[1].textContent=saved?'Recording saved in Library.':'Recording could not be saved. Check browser storage.';
   }else{
     show(scan);
-    notify(saved?'Saved to Library':'Storage unavailable. This scan is only open temporarily.');
+    notify(saved?(scan.scene.wallSamples?'Saved · Includes inferred surfaces':'Saved to Library'):'Storage unavailable. This scan is only open temporarily.');
   }
 };
 try{

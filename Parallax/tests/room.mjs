@@ -1,6 +1,6 @@
 // Render a textured wall, side wall, floor and two closer panels from a
 // moving pinhole camera. No original image or depth goes into the solver.
-export function room(n=9,width=640,height=480){
+export function room(n=9,width=640,height=480,paint=false){
   const focal=.75*width,frames=[];
   function color(x,y,s){
     let t=(Math.imul(x,123457)^Math.imul(y,703031)^s);
@@ -28,7 +28,14 @@ export function room(n=9,width=640,height=480){
         const f=(depth-z)/d;
         if(f<t&&x+a*f>left&&x+a*f<right&&y+b*f>top){t=f;wall=3;}
       }
-      const v=texture(wall===2?z+t*d:x+t*a,wall===1?z+t*d:y+t*b,wall*4973);
+      let v=texture(wall===2?z+t*d:x+t*a,wall===1?z+t*d:y+t*b,wall*4973);
+      // Bare paint, with a little shading and optional texture along the
+      // perimeter. Leave the floor and foreground panels textured.
+      if(paint && wall===0){
+        const X=x+t*a,Y=y+t*b;
+        const trim=paint==='trim' && (Y>1.09||Y< -1.17||X< -1.6||X>2.05);
+        if(!trim) v=180+Math.round(2*Math.sin(i))+(paint==="bare"?0:color(k,j,i)%4);
+      }
       const p=(j*width+k)*4;
       pixels[p]=v;pixels[p+1]=wall===3?v*.55:v;pixels[p+2]=wall===3?v*.3:v;pixels[p+3]=255;
     }
