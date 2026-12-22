@@ -1,4 +1,5 @@
-import {trackedModel} from './inertial.js';
+import {revisits} from './poses.js';
+import {trackedModel} from './inertial.js?v=4';
 import {init, initMatch, initSift, detect_sift, match_descriptors, verify_matches_hf,
         reconstruct, cameraCenter} from './vendor/websfm.js';
 
@@ -59,6 +60,8 @@ export async function align(data,decode,report){
         (i<2 && j>=images.length-3)) jobs.push([i,j]);
     }
   }
+  const scheduled=new Set(jobs.map(pair=>pair.join()));
+  for(const pair of revisits(data.poses||[],frames)) if(!scheduled.has(pair.join())) jobs.push(pair);
   for(let k=0;k<jobs.length;k++){
     const [i,j]=jobs[k];
     report('Matching photos',k,jobs.length);

@@ -1,8 +1,8 @@
 import {createViewer} from './viewer.js?v=2';
 import {sample} from './sample.js';
 import {distance} from './geometry.js';
-import {capture,rebuild} from './capture.js?v=3';
-import * as store from './storage.js?v=2';
+import {capture,rebuild} from './capture.js?v=4';
+import * as store from './storage.js?v=4';
 
 const $=id=>document.getElementById(id);
 const dialog=$('dialog'), body=$('body');
@@ -28,8 +28,9 @@ dialog.onclose=()=>{
 $('help').onclick=()=>modal('How to scan',`
   <p><strong>1 · Choose a corner.</strong> Use a well-lit, still scene with detail at several distances. Allow camera and motion access and hold the phone upright.</p>
   <p><strong>2 · Walk a shallow arc.</strong> Keep floor seams, trim or corners in view to locate plain walls. Move slowly enough that the mint dots stay on visible details. The strip shows the most recent photos. Return at a slightly different height to fill gaps.</p>
-  <p><strong>3 · Build.</strong> Aim for 20–36 photos. Capture ends after 60 seconds or 36 photos. Leave this tab open during processing. Interrupted builds can be retried in Library.</p>
+  <p><strong>3 · Build.</strong> Aim for at least 20 photos. Continue as long as you need, then tap Build 3D scan. Keep this tab visible and leave room in browser storage. Interrupted builds can be retried in Library.</p>
   <p><strong>4 · Explore.</strong> Drag to orbit, pinch to zoom, or move two fingers together to pan. The ruler estimates the distance between two taps when photo and motion tracking agree.</p>
+  <p>“Motion on” means the phone is sending sensor readings. “Tracking” means the camera and sensors are working together to estimate your position. “Camera only” can still produce a model without scale.</p>
   <p>The scanner estimates blank wall areas from visible edges. Hidden surfaces and reflections may leave gaps. Verify important measurements independently.</p>
   <p>Recordings and motion data stay in this browser. Clearing site data or running out of browser storage can remove scans.</p>`);
 function hint(marks=[]){
@@ -79,6 +80,22 @@ $('plus').onclick=()=>viewer.scale(1.25);
 $('minus').onclick=()=>viewer.scale(.8);
 $('reset').onclick=()=>viewer.reset();
 function replay(scan){
+  if(scan.clipCount){
+    const play=document.createElement('button');
+    play.textContent='Load recording';
+    play.onclick=async()=>{
+      play.disabled=true;
+      try{
+        const clip=await store.replay(scan);
+        if(!clip) throw Error();
+        if(!play.isConnected) return;
+        play.remove();
+        replay({clip});
+      }catch{play.textContent='Video unavailable';}
+    };
+    body.append(play);
+    return;
+  }
   if(!scan.clip) return;
   const clip=document.createElement('video');
   clip.src=videoURL=URL.createObjectURL(scan.clip);
@@ -92,16 +109,24 @@ async function details(id){
   modal(scan.name);
   replay(scan);
   const meta=document.createElement('p');
-  meta.textContent=frames.length+' frames · '+samples.length+' motion readings';
+  const count=store.count(scan),readings=scan.sampleCount??samples?.length??0;
+  meta.textContent=count+' frames · '+readings+' motion readings';
   const note=document.createElement('p');
   if(scene.version===2){
-    meta.textContent=scene.registered+' of '+frames.length+' photos aligned · '+scene.views+' depth maps · '+scene.landmarks.toLocaleString()+' landmarks';
+    meta.textContent=scene.registered+' of '+count+' photos aligned · '+scene.views+' depth maps · '+scene.landmarks.toLocaleString()+' landmarks';
     note.textContent=scene.meters?'Scale estimated from '+scene.scaleViews+' tracked camera positions. Verify distances independently.':'Unscaled scan. '+scene.reason;
   }else note.textContent=scene.baseline
     ? 'Estimated camera travel was '+Math.round(scene.baseline*100)+' cm. The ruler uses this estimate. Small turns and sensor drift can change the result.'
     : 'Unscaled scan. '+scene.reason;
   body.append(meta,note);
-  if(scan.version===2 && frames.length>=6 && frames.every(f=>f.photo)){
+  if(scan.version===2){
+    const tracking=document.createElement('p');
+    tracking.textContent=readings.toLocaleString()+' motion readings';
+    if(scene.trackedPhotos!=null) tracking.textContent+=' · '+scene.trackedPhotos+' photos with motion tracking';
+    if(scene.sections>1) tracking.textContent+=' · '+scene.joined+' of '+scene.sections+' sections joined';
+    body.append(tracking);
+  }
+  if(scan.version===2 && count>=6 && (scan.source||frames.every(f=>f.photo))){
     const caption=document.createElement('p');
     caption.textContent=scene.wallSamples
       ? 'Includes flat areas inferred from nearby surfaces. Their positions are approximate.'
@@ -129,7 +154,7 @@ function failed(scan){
   modal('Couldn’t build a surface','<p></p><div class="row"><button id="retry">New scan</button></div>');
   body.firstChild.textContent=scan.error;
   replay(scan);
-  if(scan.version===2 && scan.frames.length>=6){
+  if(scan.version===2 && store.count(scan)>=6){
     const button=document.createElement('button');
     button.textContent='Rebuild';
     button.onclick=async()=>{dialog.close();await present(await rebuild(scan));};
@@ -147,7 +172,7 @@ async function openScan(id){
 }
 function confirmDelete(scan){
   modal('Delete scan?','<p></p><div class="row"><button id="back">Cancel</button><button id="delete" class="danger">Delete scan</button></div>');
-  body.firstChild.textContent='This removes '+scan.name+' and all its recording and motion data from this browser.';
+  body.firstChild.textContent='This removes '+scan.name+' from this browser. Recording and motion data are removed when the last copy is deleted.';
   $('back').onclick=library;
   $('delete').onclick=async()=>{
     try{
@@ -201,15 +226,23 @@ $('record').onclick=async()=>{
 async function present(scan){
   if(!scan) return;
 
+  if(scan.unsaved) {
+    modal('Recording could not be saved','<p></p>');
+    body.firstChild.textContent=scan.error;
+    return;
+  }
   let saved=false;
-  try{await store.save(scan);saved=true;}catch{}
+  try{await store.save(scan);saved=true;}catch{
+    if(scan.error && scan.source) saved=!!(await store.load(scan.id).catch(()=>null));
+  }
   if(scan.error){
     failed(scan);
     body.firstChild.after(document.createElement('p'));
     body.children[1].textContent=saved?'Recording saved in Library.':'Recording could not be saved. Check browser storage.';
   }else{
     show(scan);
-    notify(saved?(scan.scene.wallSamples?'Saved · Includes inferred surfaces':'Saved to Library'):'Storage unavailable. This scan is only open temporarily.');
+    if(scan.scene.joined<scan.scene.sections) notify('Partial model · '+scan.scene.joined+' of '+scan.scene.sections+' sections joined'+(saved?'':' · Not saved'));
+    else notify(saved?(scan.scene.wallSamples?'Saved · Includes inferred surfaces':'Saved to Library'):'Storage unavailable. This scan is only open temporarily.');
   }
 };
 try{

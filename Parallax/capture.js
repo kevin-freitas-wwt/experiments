@@ -1,8 +1,18 @@
-import {angle,calibration,tracker,inspect,trackedShift,photoCue} from './tracker.js';
-import * as store from './storage.js?v=2';
+import {angle,calibration,tracker,inspect,trackedShift,photoCue} from './tracker.js?v=4';
+import * as store from './storage.js?v=4';
 const $=id=>document.getElementById(id);
-const video=$('camera'),marks=$('markers'),limit=36,seconds=60;
+const video=$('camera'),marks=$('markers');
 let session;
+// A tab may close before a cancelled worker's temporary depth maps are
+// cleared. Keep a tab-local marker so reload can reclaim the space.
+function clearScratch(source,run){
+  store.clearMaps(source,run).then(()=>sessionStorage.removeItem('parallax-depth-'+run)).catch(()=>{});
+}
+try{
+  for(const key of Object.keys(sessionStorage)){
+    if(key.startsWith('parallax-depth-')) clearScratch(Number(sessionStorage.getItem(key)),key.slice('parallax-depth-'.length));
+  }
+}catch{}
 function guide(title,detail){
   $('prompt').textContent=title;
   $('instruction').textContent=detail;
@@ -21,16 +31,18 @@ function motion(e){
     interval:e.interval>1?e.interval/1000:e.interval};
   if(sample.gravityIncluded?.every(Number.isFinite)&&sample.rotation?.every(Number.isFinite)){
     s.motion=true;
+    s.lastMotion=performance.now();
     if(!s.recording) $('sensor').textContent='Motion on';
   }
   if(!s.recording) return;
   s.samples.push(sample);
+  if(sample.rotation?.every(Number.isFinite)) s.turn={t:sample.t,speed:Math.hypot(...sample.rotation)};
   s.tracker?.motion(sample);
 }
 function release(s){
   if(s.callback!=null) video.cancelVideoFrameCallback?.(s.callback);
   cancelAnimationFrame(s.raf);
-  clearTimeout(s.timer);
+  clearInterval(s.timer);
   s.tracker?.stop();
   window.removeEventListener('devicemotion',motion);
   if(s.recorder?.state==='recording') s.recorder.stop();
@@ -46,6 +58,7 @@ function close(s,result){
   $('previews').hidden=true;
   $('capture').classList.remove('processing');
   s.worker?.terminate();
+  if(s.run) clearScratch(s.source,s.run);
   clearTimeout(s.timeout);
   $('capture').hidden=true;
   $('home').hidden=false;
@@ -55,14 +68,20 @@ function cancel(){
   const s=session;
   if(!s) return;
   if(s.abort){s.abort();return;}
+  if(s.recording && s.frameCount && !document.hidden && !confirm('Discard this recording and its saved photos?')) return;
+  s.discard=true;
   release(s);
+  if(s.id) s.writes.then(()=>store.remove(s.id)).catch(()=>{});
   close(s,null);
 }
 $('cancel').onclick=cancel;
-window.addEventListener('pagehide',cancel);
+window.addEventListener('pagehide',()=>{
+  if(session?.recording) finish(session,'Recording interrupted.');
+  else cancel();
+});
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden && session?.stream?.active){
-    if(session.recording && session.frames.length) finish(session,'Recording interrupted.');
+    if(session.recording && session.frameCount) finish(session,'Recording interrupted.');
     else cancel();
   }
 });
@@ -103,7 +122,7 @@ async function openCamera(s){
     const [cal]=await Promise.all([calibration(),video.play()]);
     if(session!==s) return;
     s.cal=cal;
-    guide('Scan a room corner','Include where the wall meets the floor or ceiling. Walk a slow arc and return at a different height. Aim for 20–36 photos.');
+    guide('Scan a room corner','Include where the wall meets the floor or ceiling. Walk a slow arc and return at a different height. Tap Build when you’re done.');
     if(!s.motion) $('sensor').textContent='Camera only · No scale';
     $('start').hidden=false;
     $('start').onclick=()=>start(s);
@@ -137,19 +156,20 @@ function start(s){
   $('finish').hidden=$('strip').hidden=false;
   $('finish').disabled=true;
   $('finish').onclick=()=>finish(s);
+  Object.assign(s,{id:Date.now(),writes:Promise.resolve(),frameCount:0,clipCount:0,sampleCount:0,clips:[]});
   try{s.tracker=tracker(s,w,h);}catch{}
   try{
-    const chunks=[];
+
     const recorder=s.recorder=new MediaRecorder(s.stream,{videoBitsPerSecond:2800000});
     s.clip=new Promise(resolve=>{
-      recorder.ondataavailable=e=>{if(e.data.size) chunks.push(e.data);};
-      recorder.onstop=()=>resolve(chunks.length?new Blob(chunks,{type:chunks[0].type}):null);
+      recorder.ondataavailable=e=>{if(e.data.size) s.clips.push(e.data);};
+      recorder.onstop=()=>resolve();
       recorder.onerror=()=>resolve(null);
     });
-    recorder.start();
+    recorder.start(4000);
   }catch{s.clip=null;}
   s.start=performance.now();s.recording=true;
-  s.timer=setTimeout(()=>finish(s),seconds*1000);
+  s.timer=setInterval(()=>flush(s),4000);
   function tick(now,meta){
     if(session!==s||s.finishing) return;
     const t=(time(meta?.captureTime??meta?.presentationTime??now)-s.start)/1000;
@@ -171,20 +191,21 @@ function start(s){
       overlay.clearRect(0,0,w,h);
       overlay.fillStyle='#81efced9';
       for(let i=0;i<dots.length;i+=2) overlay.fillRect(dots[i]-1,dots[i+1]-1,2,2);
-      const n=s.frames.length;
-      $('sensor').textContent=(live?'Tracking':s.motion?'Motion on':'Camera only')+' · '+Math.ceil(seconds-t)+'s';
+      const n=s.frameCount;
+      $('sensor').textContent=(live?'Tracking':performance.now()-s.lastMotion<700?'Motion on':'Camera only')+' · '+clock(t);
       const blur=q.sharpness<.13 || q.sharpness<(s.peak||0)*.53;
       s.peak=Math.max(q.sharpness,(s.peak||0)*.97);
-      const elapsed=n?t-s.frames.at(-1).t:Infinity;
+      const elapsed=n?t-s.lastPhoto:Infinity;
       const shift=live?trackedShift(s.tracking,s.lastTracks):null;
-      const warning=n?photoCue(q,shift,elapsed,blur):q.detail<6?'Aim at more visible detail':blur?'Slow down for a sharper photo':null;
+      const turning=s.turn && Math.abs(t-s.turn.t)<.15 && s.turn.speed>45;
+      const warning=turning?'Turn more slowly':n?photoCue(q,shift,elapsed,blur):q.detail<6?'Aim at more visible detail':blur?'Slow down for a sharper photo':null;
       const cue=t<1?'Hold still to start':q.detail<10?'Include trim or a floor edge':warning||(n<16?'Move in a slow arc':'Return a little higher or lower');
       const fast=(shift??q.shift*2)>16||q.overlap<.48;
       if(t>=1&&!warning&&!s.encoding&&elapsed>(fast ? .36 : .76)){
         s.lastTracks=live?s.tracking:null;
         savePhoto(s,t,q);
       }
-      guide(cue,n+' / '+limit+' photos · '+(n<20?'Aim for 20 or more':'Ready to build'));
+      guide(cue,n+' photos · '+(n<6?'Capture at least 6':n<20?'Aim for 20 or more':'Build when ready'));
     }
     s.tracker?.frame(t,gray);
   }
@@ -199,33 +220,55 @@ function savePhoto(s,t,q){
     s.encoding=null;
     if(!photo||session!==s) return;
     s.previous=q.pixels;
+    s.frameCount++;
+    s.lastPhoto=t;
     s.frames.push({photo,t,sharpness:q.sharpness,overlap:q.overlap});
     if(!s.thumb) s.thumb=thumb.canvas.toDataURL();
     $('strip').append(thumb.canvas);
     if($('strip').children.length>6) $('strip').firstChild.remove();
-    $('finish').disabled=s.frames.length<6;
-    if(s.frames.length>=limit) finish(s);
+    $('finish').disabled=s.frameCount<6;
+  });
+}
+function clock(t){
+  return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+}
+function flush(s,interruption){
+  if(s.discard||s.storageError) return;
+  const frames=s.frames.splice(0),samples=s.samples.splice(0),poses=s.poses.splice(0),clips=s.clips.splice(0);
+  s.clipCount+=clips.length;
+  s.sampleCount+=samples.length;
+  const {id,width,height,thumb,frameCount,clipCount,sampleCount}=s;
+  const name='Scan '+new Date(id).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false});
+  const scan={id,source:id,name,width,height,thumb,frameCount,clipCount,sampleCount,
+    duration:((s.end??performance.now())-s.start)/1000,focal35:s.cal.focal35,
+    version:2,error:interruption||'Processing was interrupted. Rebuild from the saved photos.'};
+  s.writes=s.writes.then(async()=>{
+    if(s.discard||s.storageError) return;
+    await store.checkpoint(scan,frames,samples,poses,clips);
+    s.saved=scan;
+  }).catch(()=>{
+    s.storageError='Recording stopped because browser storage is full or unavailable.';
+    if(!s.finishing&&!s.discard) finish(s);
   });
 }
 async function finish(s,interruption){
   if(session!==s||s.finishing) return;
   s.finishing=true;
-  clearTimeout(s.timer);
-  const duration=(performance.now()-s.start)/1000;
+  s.end=performance.now();
   release(s);
   $('finish').hidden=$('strip').hidden=$('cancel').hidden=true;
   guide('Saving photos…','Keep this tab open.');
   await s.encoding;
-  const clip=await Promise.race([s.clip,new Promise(r=>setTimeout(()=>r(null),3000))]);
+  await Promise.race([s.clip,new Promise(r=>setTimeout(r,3000))]);
   if(session!==s) return;
-  const {frames,width,height,thumb,samples,poses}=s,id=Date.now();
-  const name='Scan '+new Date(id).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false});
-  const scan={id,name,width,height,frames,samples,poses,thumb,clip,duration,focal35:s.cal.focal35,
-    version:2,error:interruption||'Processing was interrupted. Rebuild from the saved photos.'};
-  try{await store.save(scan);}catch{}
+  flush(s,interruption);
+  await s.writes;
   if(session!==s) return;
-  if(frames.length<6){
-    scan.error=(interruption?interruption+' ':'')+'Only '+frames.length+' usable photos. Move slowly sideways with more textured surfaces in view.';
+  const scan=s.saved;
+  if(!scan) return close(s,{unsaved:true,error:s.storageError});
+  if(s.storageError || scan.frameCount<6){
+    scan.error=s.storageError?s.storageError+' '+scan.frameCount+' photos were saved before the interruption.':
+      (interruption?interruption+' ':'')+'Only '+scan.frameCount+' usable photos. Move slowly sideways with more textured surfaces in view.';
     return close(s,scan);
   }
   processScan(s,scan);
@@ -233,17 +276,13 @@ async function finish(s,interruption){
 export function rebuild(scan){
   return new Promise(resolve=>processScan(begin(resolve),scan));
 }
-function processScan(s,scan){
+async function processScan(s,scan){
+  const total=store.count(scan);
   $('cancel').hidden=false;
-  $('sensor').textContent=scan.frames.length+' photos';
+  $('sensor').textContent=total+' photos';
   $('capture').classList.add('processing');
   $('previews').hidden=false;
-  const count=Math.min(9,scan.frames.length);
-  for(let i=0;i<count;i++){
-    const img=new Image();
-    img.src=URL.createObjectURL(scan.frames[Math.round(i*(scan.frames.length-1)/(count-1))].photo);
-    $('previews').append(img);
-  }
+  const count=Math.min(9,total);
   guide('Starting reconstruction','Keep this tab open. Processing runs on this device.');
   function complete(result){
     if(session!==s) return;
@@ -256,7 +295,15 @@ function processScan(s,scan){
   }
   watchdog();
   try{
-    const worker=s.worker=new Worker(new URL('./worker.js?v=3',import.meta.url),{type:'module'});
+    for(let i=0;i<count;i++){
+      const k=Math.round(i*(total-1)/(count-1));
+      const [frame]=await store.photos(scan,k,k+1);
+      if(session!==s) return;
+      const img=new Image();
+      img.src=URL.createObjectURL(frame.photo);
+      $('previews').append(img);
+    }
+    const worker=s.worker=new Worker(new URL('./worker.js?v=4',import.meta.url),{type:'module'});
     worker.onerror=()=>complete({error:'The reconstruction worker stopped. Check available memory and retry.'});
     worker.onmessage=({data})=>{
       if(!data.label) return complete(data);
@@ -269,7 +316,10 @@ function processScan(s,scan){
       const step=data.total>1?' · '+Math.min(data.done+1,data.total)+' of '+data.total:'';
       guide(data.label+step,'Keep this tab open. This may take a few minutes.');
     };
-    const {frames,poses,width,height,focal35}=scan;
-    worker.postMessage({frames,poses,width,height,focal35});
+    const {source,frameCount,frames,poses,width,height,focal35}=scan;
+    s.run=crypto.randomUUID();
+    s.source=source||scan.id;
+    try{sessionStorage.setItem('parallax-depth-'+s.run,s.source);}catch{}
+    worker.postMessage({frames,poses,width,height,focal35,source,frameCount,run:s.run});
   }catch{complete({error:'Reconstruction is unavailable. Reload and retry from the library.'});}
 }

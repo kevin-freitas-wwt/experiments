@@ -26,18 +26,28 @@ export async function load(id){
   const blob=value=>value?new Blob([value.bytes],{type:value.type}):null;
   scan.clip=blob(scan.clip);
   if(scan.scene?.atlas) scan.scene.atlas=blob(scan.scene.atlas);
-  scan.frames=scan.frames.map(f=>({...f,photo:blob(f.photo)}));
+  if(scan.frames) scan.frames=scan.frames.map(f=>({...f,photo:blob(f.photo)}));
   delete scan.binary;
   return scan;
 }
 export const remove=id=>transaction('readwrite',(index,captures)=>{
+  // Rebuilds share their recording. Only the last reference owns deletion.
+  const entries=index.getAll();
+  entries.onsuccess=()=>{
+    const source=entries.result.find(s=>s.id===id)?.source;
+    if(source && !entries.result.some(s=>s.id!==id&&s.source===source)){
+      captures.delete(IDBKeyRange.bound([source],[source,[]]));
+      captures.delete(IDBKeyRange.bound(['depth',source],['depth',source,[]]));
+    }
+  };
   index.delete(id); captures.delete(id);
 });
-const write=scan=>transaction('readwrite',(index,captures)=>{
+function put(index,captures,scan){
   const {id,name,thumb,error}=scan;
   captures.put(scan,id);
-  index.put({id,name,thumb,error},id);
-});
+  index.put({id,name,thumb,error,source:scan.source},id);
+}
+const write=scan=>transaction('readwrite',(index,captures)=>put(index,captures,scan));
 
 // Some WebKit storage modes reject Blob values even when IndexedDB is
 // available. Prepare buffers outside the transaction so it stays atomic.
@@ -53,8 +63,57 @@ export async function save(scan){
       byteMode=true;
     }
   }
-  const frames=[];
-  for(const f of scan.frames) frames.push({...f,photo:await bytes(f.photo)});
+  const frames=scan.frames?[]:undefined;
+  for(const f of scan.frames||[]) frames.push({...f,photo:await bytes(f.photo)});
   const scene=scan.scene?{...scan.scene,atlas:await bytes(scan.scene.atlas)}:null;
   return write({...scan,binary:true,frames,scene,clip:await bytes(scan.clip)});
 }
+
+// Keep the library entry small. Source records use compound keys in the
+// existing store so older, single-record scans remain readable.
+export async function checkpoint(scan,frames,samples,poses,clips){
+  const photos=await Promise.all(frames.map(async f=>({...f,photo:await bytes(f.photo)})));
+  const video=await Promise.all(clips.map(bytes));
+  const {source,frameCount,clipCount}=scan;
+  await transaction('readwrite',(index,store)=>{
+    photos.forEach((f,i)=>store.put(f,[source,'photo',frameCount-photos.length+i]));
+    video.forEach((v,i)=>store.put(v,[source,'video',clipCount-video.length+i]));
+    if(samples.length) store.put(samples,[source,'motion',samples[0].t]);
+    if(poses.length) store.put(poses,[source,'poses',poses[0].t]);
+    put(index,store,scan);
+  });
+}
+const range=(id,kind,from,to)=>IDBKeyRange.bound([id,kind,from],[id,kind,to]);
+const parts=(id,kind,from,to)=>transaction('readonly',(_,s)=>s.getAll(range(id,kind,from,to)));
+const asBlob=value=>new Blob([value.bytes],{type:value.type});
+export const count=scan=>scan.source?scan.frameCount:scan.frames?.length??0;
+export async function photos(scan,start,end){
+  if(!scan.source) return scan.frames.slice(start,end);
+  const values=await parts(scan.source,'photo',start,end-1);
+  if(values.length!==end-start) throw Error('Some saved photos are unavailable.');
+  return values.map(f=>({...f,photo:asBlob(f.photo)}));
+}
+export async function positions(scan,frames){
+  if(!scan.source) return scan.poses||[];
+  const from=frames[0].t-.15,to=frames.at(-1).t+.15;
+  // A batch can start before the first photo and span it.
+  const previous=await transaction('readonly',(_,s)=>s.openKeyCursor(range(scan.source,'poses',-Infinity,from),'prev'));
+  return (await parts(scan.source,'poses',previous?.key[2]??from,to)).flat();
+}
+export async function replay(scan){
+  if(!scan.source) return scan.clip;
+  const clips=[];
+  for(let i=0;i<scan.clipCount;i+=8){
+    for(const part of await parts(scan.source,'video',i,i+7)) clips.push(asBlob(part));
+  }
+  return clips.length?new Blob(clips,{type:clips[0].type}):null;
+}
+
+// Scratch data for merging overlapping sections. A cancelled worker can be
+// terminated at any time, so the page also clears its scratch records.
+export const cacheMaps=(id,run,i,maps)=>transaction('readwrite',(_,s)=>s.put(maps,['depth',id,run,i]));
+export const readMaps=(id,run,i)=>transaction('readonly',(_,s)=>s.get(['depth',id,run,i]));
+export const clearMaps=(id,run)=>transaction('readwrite',(_,s)=>{
+  const key=['depth',id,run];
+  s.delete(IDBKeyRange.bound(key,[...key,[]]));
+});

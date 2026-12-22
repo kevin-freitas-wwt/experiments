@@ -1,3 +1,4 @@
+import {poseAt} from './poses.js';
 import {dot,rotate,subtract,transpose} from './depth.js';
 import {distance} from './geometry.js';
 
@@ -16,12 +17,8 @@ export function trackedModel(views,images,pairs,data){
   const f=focal35/43.27*1.25*Math.max(width,height);
   const groups=new Map();
   for(const [uuid,view] of views){
-    let best=null,dt=.06;
-    for(const p of poses){
-      const d=Math.abs(p.t-view.tPhoto);
-      if(d<dt && p.connected>=12 && p.orientation){dt=d;best=p;}
-    }
-    if(!best) continue;
+    const best=poseAt(poses,view.tPhoto,12,.06);
+    if(!best?.orientation) continue;
     if(!groups.has(best.reset)) groups.set(best.reset,[]);
     const R=rotation(best.orientation);
     const K={fx:f*view.w/width,fy:f*view.h/height,cx:(view.w-1)/2,cy:(view.h-1)/2};

@@ -8,16 +8,26 @@ Parallax builds a textured 3D surface and color point cloud from overlapping vie
 
 1. Find a well-lit corner with still, textured objects at several distances. Keep the same phone orientation and lens throughout the scan. Allow camera and motion access.
 2. Tap **Record**, start still, then walk a shallow arc around the scene. Keep the same objects in view. For plain walls, include corners, trim or the line where the floor or ceiling meets the wall in several photos. A pan from a fixed location provides little depth. The mint dots indicate visible detail or live feature tracks. The filmstrip shows the last few accepted views.
-3. Return at a different height so the camera sees behind foreground edges. Aim for 20–36 sharp photos over 20–60 seconds. **Build 3D scan** becomes available after six photos. Capture ends automatically at 36 photos or 60 seconds.
+3. Return at a different height so the camera sees behind foreground edges. Aim for at least 20 sharp photos. **Build 3D scan** becomes available after six photos. Tap it when you're done. The timer counts up and there is no fixed recording duration or photo count. Keep the tab in the foreground and the phone in the same orientation.
 4. Keep the tab in the foreground during processing. Larger scans can take several minutes. Tap the close button during processing to stop. If the source was saved, open its Library entry and choose **Rebuild** to run the reconstruction again.
 5. Drag to rotate. Pinch to zoom and slide two fingers to pan. A desktop mouse wheel also zooms. Switch between **Surface** and **Points**. With the ruler enabled, tap two surface locations for their estimated straight-line distance.
-6. In **Library**, open the information button for the number of aligned photos, depth maps and landmarks, plus a video replay when supported. For an existing multi-photo scan, choose **Rebuild as copy** in its information panel to apply wall recovery and compare the results. The original stays in your library. Delete removes the selected scan.
+6. In **Library**, open the information button for the number of aligned photos, depth maps and landmarks, plus motion tracking counts and **Load recording** for an optional video replay. For an existing multi-photo scan, choose **Rebuild as copy** in its information panel to apply wall recovery and compare the results. The original stays in your library. Delete removes the selected scan.
 
 ## How it works
 
-The camera stream supplies a series of JPEG photos up to 1,024 pixels on the long edge. Sharpness, visual motion and feature overlap determine when to keep a photo. A separate worker runs visloc-rs on grayscale frames, rotation rates and acceleration including gravity. Camera and motion timestamps share one clock. The tracker uses a phone profile when recognized and generic intrinsics otherwise.
+The camera stream supplies a series of JPEG photos up to 1,024 pixels on the long edge. Sharpness, visual motion and feature overlap determine when to keep a photo. A separate worker runs visloc-rs on grayscale frames, rotation rates and acceleration including gravity. Camera and motion timestamps share one clock. The tracker uses a phone profile when recognized and generic intrinsics otherwise. Fast turns pause photo selection. The scanner uses the original frame timestamps to match photos with motion tracking and interpolates positions and orientations across short intervals on the same track. Nearby positions and similar viewing directions suggest extra photo matches on a return pass. Those matches must pass visual checks.
 
-WebSfM detects SIFT features, verifies matches between nearby and returning views, and jointly refines camera positions, scene points and focal length. Up to 14 reference cameras run multi-view PatchMatch stereo at up to 384 pixels on the long edge. Each map is checked against other maps. A bounded signed-distance grid merges the results. Surface nets join the cells, small disconnected components are filtered out, and well-supported planes are smoothed. Triangles sample a texture atlas made from the source photos.
+During capture, **Motion on** means the browser is delivering acceleration and rotation. **Tracking** means visual and inertial tracking has a recent position. **Camera only** means the app can still use photos but lacks current motion data.
+
+WebSfM detects SIFT features, verifies matches between nearby and returning views, and jointly refines camera positions, scene points and focal length. Up to 14 reference cameras per section run multi-view PatchMatch stereo at up to 384 pixels on the long edge. Each map is checked against other maps. A bounded signed-distance grid merges the results. Surface nets join the cells, small disconnected components are filtered out, and well-supported planes are smoothed. Triangles sample a texture atlas made from the source photos.
+
+### Long recordings
+
+Photos, video fragments when available, motion samples and tracked positions are saved in local batches about every four seconds. An interrupted scan can be rebuilt from the last saved batch if it contains at least six photos. Copies share the original source records until the last copy is deleted. Opening a scan loads its model without reading the entire video.
+
+For long recordings the scanner solves sections of up to 34 photos with ten shared views between adjacent sections. The positions and rotations of shared cameras determine how to align each section. Inconsistent joins are rejected. Each accepted section contributes depth to one shared volume. Intermediate depth maps are stored in the browser during processing and the texture resolution per view decreases as the number of views grows. Check the information panel for the number of sections joined. A gap in overlap can prevent later sections from joining. The saved photos remain available for rebuilding.
+
+Longer recordings require more storage and processing time. Keep space free for the recording, temporary depth maps, and the finished model. Device memory, browser storage, camera interruptions, tab suspension and screen rotation can still interrupt capture or processing.
 
 ### Wall recovery
 
@@ -43,3 +53,7 @@ python3 -m http.server 8341 --bind 127.0.0.1
 ```
 
 Run `node Parallax/tests/reconstruct.mjs` with a current Node.js version. The test renders nine views of a synthetic room, checks camera baselines and three known depth targets, and verifies mesh connectivity indices, texture coordinates and scale rejection. Two additional runs test bare and trimmed walls, including depth accuracy, surface coverage, preservation of observed geometry and rejection of unsupported fills. The test uses ideal position inputs for scale and cannot establish physical phone accuracy.
+
+Run `node Parallax/tests/sections.mjs` to check section coverage, rejection of incorrect joins, similarity transforms, interpolation and photo revisits.
+
+For a browser integration test, open Parallax on localhost and run `await import('./tests/walk.mjs').then(m=>m.walk())` in the console. This builds a 40-photo synthetic room in two sections, checks the merged model and the shared recording used by a copy, and removes its temporary scans.

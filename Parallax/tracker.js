@@ -16,6 +16,9 @@ export function tracker(s,w,h){
   let ready=false,started=false,sign,offset=cal.timeOffsetMs;
   let lastFrame=-Infinity,lastMotion=-Infinity;
   const pending=[];
+  // The estimator timestamps frames on the IMU clock. Remember each
+  // exposure on the original video clock even as the offset adapts.
+  const exposures=new Map();
   const send=msg=>worker.postMessage(msg);
   const flush=()=>{
     if(!started||!pending.length) return;
@@ -30,9 +33,10 @@ export function tracker(s,w,h){
     if(m.type==='started'){started=true;flush();}
     if(m.type==='error') disable();
     if(m.type!=='result') return;
+    const exposure=exposures.get(m.t)??(m.t/1e9-offset/1000);
     s.tracking=m;
     if(m.status==='track'){
-      s.poses.push({t:m.t/1e9,orientation:Array.from(m.camera.slice(0,4)),position:Array.from(m.camera.slice(4,7)),connected:m.connected,reset:m.resets});
+      s.poses.push({t:exposure,orientation:Array.from(m.camera.slice(0,4)),position:Array.from(m.camera.slice(4,7)),connected:m.connected,reset:m.resets});
     }
     if(m.sync?.correlation>.94 && m.sync.intervals>220 && m.sync.rateRadS>.15){
       offset=Math.max(-95,Math.min(30,offset+Math.max(-2,Math.min(2,m.sync.offsetMs))));
@@ -62,6 +66,8 @@ export function tracker(s,w,h){
       const t=Math.round((seconds+offset/1000)*1e9);
       if(!started||t<=lastFrame||seconds-lastMotion>.18) return;
       lastFrame=t;
+      exposures.set(t,seconds);
+      if(exposures.size>120) exposures.delete(exposures.keys().next().value);
       flush();
       worker.postMessage({type:'frame',t,gray:gray.buffer,width:w,height:h},[gray.buffer]);
     },

@@ -2,7 +2,7 @@ import {dot,subtract,rotate,quantile,unproject} from './depth.js';
 
 // A view contributes only within a narrow band of a surface corroborated
 // by another camera. Unobserved voxels stay unknown, including behind walls.
-function volume(maps,report){
+export function bounds(maps){
   const axes=[[],[],[]];
   for(const c of maps) for(let p=0;p<c.valid.length;p+=31){
     if(!c.valid[p]) continue;
@@ -12,12 +12,24 @@ function volume(maps,report){
   if(axes[0].length<220) throw Error('Depth disagreed across views. Try a brighter area with more texture and less motion blur.');
   axes.forEach(row=>row.sort((a,b)=>a-b));
   const low=axes.map(row=>quantile(row,.009)),high=axes.map(row=>quantile(row,.991));
+  return {low,high};
+}
+export function volume(boxes){
+  const low=[Infinity,Infinity,Infinity],high=low.map(()=>-Infinity);
+  for(const box of boxes) for(let i=0;i<3;i++){
+    low[i]=Math.min(low[i],box.low[i]);
+    high[i]=Math.max(high[i],box.high[i]);
+  }
   const span=subtract(high,low);
   const step=Math.max(Math.max(...span)/260,Math.cbrt(span[0]*span[1]*span[2]/5200000));
   if(!(step>0)) throw Error('No usable depth range.');
   const origin=low.map(v=>v-step*5);
   const [nx,ny,nz]=span.map(s=>Math.ceil(s/step)+11);
   const field=new Float32Array(nx*ny*nz),weight=new Uint8Array(field.length);
+  return {field,weight,nx,ny,nz,step,origin};
+}
+export function integrate(grid,maps,report){
+  const {field,weight,nx,ny,nz,step,origin}=grid;
   const band=step*3;
   for(const [i,c] of maps.entries()){
     report('Fusing views',i,maps.length);
@@ -34,13 +46,14 @@ function volume(maps,report){
         if(u<0||u>=w||v<0||v>=h) continue;
         const d=valid[v*w+u];
         if(!d||Math.abs(d-Z)>band) continue;
-        field[p]+=d-Z;
-        weight[p]++;
+        if(weight[p]<255){
+          field[p]+=d-Z;
+          weight[p]++;
+        }else field[p]+=d-Z-field[p]/255;
       }
     }
   }
-  for(let p=0;p<field.length;p++) if(weight[p]) field[p]/=weight[p];
-  return {field,weight,nx,ny,nz,step,origin};
+
 }
 
 // Surface nets. Vertices are the mean of zero crossings in a cell. Each
@@ -155,12 +168,17 @@ function flatten(xyz,step){
 
 // Project each triangle into one source photo, sharing vertices inside a
 // texture patch. Avoid interpolation across photos at atlas boundaries.
-function texture(maps,mesh,step){
+// Stream views through the mesh. Remember only the winning photo and
+// projected samples per triangle, independent of recording duration.
+function texture(mesh,step,side){
   const {xyz,faces}=mesh;
-  const pos=[],rgb=[],uv=[],indices=[];
-  const lookups=maps.map(()=>new Int32Array(xyz.length/3).fill(-1));
-  const projections=maps.map(c=>{
-    const coord=new Float32Array(xyz.length);
+  const coord=new Float32Array(xyz.length),best=new Float32Array(faces.length/3);
+  const photo=new Int32Array(best.length).fill(-1);
+  const coords=new Float32Array(faces.length*2),colors=new Uint8Array(faces.length*3);
+  let index=0;
+  function add(c){
+    const k=index++;
+    coord.fill(0);
     for(let p=0;p<xyz.length;p+=3){
       const {K,w,h,R,C}=c;
       const x=xyz[p]-C[0],y=xyz[p+1]-C[1],z=xyz[p+2]-C[2];
@@ -175,42 +193,53 @@ function texture(maps,mesh,step){
       coord[p+2]=(c.valid[q]?1:.32)*(1-.4*Math.min(1,c.cost[q]))/
         (Z*(1+dz/step*.15+Math.abs(u/w-.5)+Math.abs(v/h-.5)));
     }
-    return coord;
-  });
-  for(let j=0;j<faces.length;j+=3){
-    let best=0,k=-1;
-    for(let i=0;i<maps.length;i++){
-      const P=projections[i];
-      const score=Math.min(P[faces[j]*3+2],P[faces[j+1]*3+2],P[faces[j+2]*3+2]);
-      if(score>best){best=score;k=i;}
-    }
-    if(k<0) continue;
-    const {w,h,color}=maps[k],P=projections[k],seen=lookups[k];
-    for(let i=0;i<3;i++){
-      const idx=faces[j+i],p=3*idx;
-      if(seen[idx]===-1){
-        seen[idx]=pos.length/3;
-        pos.push(xyz[p],xyz[p+1],xyz[p+2]);
-        const u=P[p],v=P[p+1],q=4*(Math.round(v)*w+Math.round(u));
-        rgb.push(color[q],color[q+1],color[q+2]);
-        uv.push(((k%4)+(u+.5)/w)/4,((k>>2)+(v+.5)/h)/4);
+    for(let j=0;j<faces.length;j+=3){
+      const score=Math.min(coord[faces[j]*3+2],coord[faces[j+1]*3+2],coord[faces[j+2]*3+2]);
+      if(!(score>best[j/3])) continue;
+      best[j/3]=score;photo[j/3]=k;
+      const {w,h,color}=c;
+      for(let i=j;i<j+3;i++){
+        const p=faces[i]*3,u=coord[p],v=coord[p+1],q=4*(Math.round(v)*w+Math.round(u));
+        colors[3*i]=color[q];colors[3*i+1]=color[q+1];colors[3*i+2]=color[q+2];
+        coords[2*i]=((k%side)+(u+.5)/w)/side;
+        coords[2*i+1]=(Math.floor(k/side)+(v+.5)/h)/side;
       }
-      indices.push(seen[idx]);
     }
   }
-  if(indices.length<1500) throw Error('Insufficient consistent color coverage. Try a slower pass.');
-  return {xyz:new Float32Array(pos),rgb:new Uint8Array(rgb),faces:new Uint32Array(indices),uv:new Float32Array(uv)};
+  function finish(){
+    const pos=[],rgb=[],uv=[],indices=[],lookup=new Map();
+    for(let j=0;j<faces.length;j+=3){
+      const k=photo[j/3];
+      if(k<0) continue;
+      for(let i=j;i<j+3;i++){
+        const p=faces[i]*3,key=k*xyz.length+p;
+        if(!lookup.has(key)){
+          lookup.set(key,pos.length/3);
+          pos.push(xyz[p],xyz[p+1],xyz[p+2]);
+          rgb.push(colors[i*3],colors[i*3+1],colors[i*3+2]);
+          uv.push(coords[i*2],coords[i*2+1]);
+        }
+        indices.push(lookup.get(key));
+      }
+    }
+    if(indices.length<1500) throw Error('Insufficient consistent color coverage. Try a slower pass.');
+    return {xyz:new Float32Array(pos),rgb:new Uint8Array(rgb),faces:new Uint32Array(indices),uv:new Float32Array(uv)};
+  }
+  return {add,finish};
 }
 
-export function fuse(maps,report){
-  const grid=volume(maps,report);
+export function mesher(grid,report,side,center){
+  const {field,weight}=grid;
+  for(let p=0;p<field.length;p++) if(weight[p]) field[p]/=weight[p];
   report('Joining surfaces',0,3);
   const mesh=surface(grid);
   report('Joining surfaces',1,3);
   const planes=flatten(mesh.xyz,grid.step);
   report('Joining surfaces',2,3);
-  const out=texture(maps,mesh,grid.step);
-  const center=maps[maps.length>>1];
+  const painter=texture(mesh,grid.step,side);
+  return {add:painter.add,finish:()=>normalize(painter.finish(),planes,center)};
+}
+function normalize(out,planes,center){
   const lo=[Infinity,Infinity,Infinity],hi=lo.map(v=>-v);
   for(let i=0;i<out.xyz.length;i+=3){
     const v=out.xyz.subarray(i,i+3);
@@ -223,4 +252,12 @@ export function fuse(maps,report){
   for(let i=0;i<out.xyz.length;i++) out.xyz[i]=(out.xyz[i]-(hi[i%3]+lo[i%3])*.5)/unit;
   return {...out,unit,planes,fit:[Math.min(1.22,1.54*unit/size[0]),Math.min(1.15,1.56*unit/size[1])],
     dot:.0038,yaw:-.14,pitch:.1};
+}
+
+export function fuse(maps,report){
+  const grid=volume([bounds(maps)]);
+  integrate(grid,maps,report);
+  const builder=mesher(grid,report,4,maps[maps.length>>1]);
+  for(const c of maps) builder.add(c);
+  return builder.finish();
 }
