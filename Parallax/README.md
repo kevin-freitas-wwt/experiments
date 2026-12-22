@@ -13,6 +13,28 @@ Parallax builds a textured 3D surface and color point cloud from overlapping vie
 5. Drag to rotate. Pinch to zoom and slide two fingers to pan. A desktop mouse wheel also zooms. Switch between **Surface** and **Points**. With the ruler enabled, tap two surface locations for their estimated straight-line distance.
 6. In **Library**, open the information button for the number of aligned photos, depth maps and landmarks, plus motion tracking counts and **Load recording** for an optional video replay. For an existing multi-photo scan, choose **Rebuild as copy** in its information panel to apply wall recovery and compare the results. The original stays in your library. Delete removes the selected scan.
 
+## Gap filling
+
+Choose a strength before recording, or open **Library → ⓘ → Gap filling → Rebuild as copy** to reprocess a saved photo scan. The original stays in the library.
+
+* **More coverage** is the default. It interpolates larger gaps and estimates plain walls behind foreground objects. A wall may continue behind furniture when multiple cameras see an obstruction, the surrounding wall has a consistent color and no view sees through the proposed surface.
+* **Balanced** limits the span of interpolation and skips hidden background layers.
+* **Off** keeps the original small-gap cleanup and wall recovery. It skips the additional interpolation.
+
+The scanner interpolates inverse depth between opposing samples in eight directions. It compares those estimates with the other views and closes small cracks in the fused surface. Filled regions are estimates and can bridge real openings. Compare a more conservative rebuild when an opening matters.
+
+## Export
+
+Use **Export** (the download icon beside Library) to save files locally.
+
+* **GLB** embeds a textured mesh in one file. This is the simplest option for a 3D viewer.
+* **OBJ** downloads a ZIP. Extract it before opening the model and keep the OBJ, material file and texture together.
+* **PLY** contains the colored point cloud in binary little-endian format.
+* **Source photos** packages original JPEGs with timestamps in `capture.json` and available motion readings and tracked poses in `motion.jsonl` and `poses.jsonl`. Times are seconds relative to recording start. This option is also available for interrupted photo scans.
+* **Video** saves the camera recording separately when the browser recorded one.
+
+Coordinates use meters when scale is available and relative units otherwise. The sample and older models without a texture use vertex colors. Textured models contain a sheet of source views which may show parts of the room outside the visible mesh. Check the contents before sharing. Exports need space on the device. ZIP files must be smaller than 4 GiB with fewer than 65,535 entries.
+
 ## How it works
 
 The camera stream supplies a series of JPEG photos up to 1,024 pixels on the long edge. Sharpness, visual motion and feature overlap determine when to keep a photo. A separate worker runs visloc-rs on grayscale frames, rotation rates and acceleration including gravity. Camera and motion timestamps share one clock. The tracker uses a phone profile when recognized and generic intrinsics otherwise. Fast turns pause photo selection. The scanner uses the original frame timestamps to match photos with motion tracking and interpolates positions and orientations across short intervals on the same track. Nearby positions and similar viewing directions suggest extra photo matches on a return pass. Those matches must pass visual checks.
@@ -39,7 +61,7 @@ The ruler compares distances between multiple camera positions in the visual and
 
 ## Limits
 
-* This captures visible parts of a room. It cannot recover fully hidden surfaces. Blank walls, mirrors, moving objects, fast turns and repeated patterns can cause missing or warped geometry. Only part of a capture may align.
+* This captures visible parts of a room. Fully hidden geometry can only be estimated. Blank walls, mirrors, moving objects, fast turns and repeated patterns can cause missing or warped geometry. Only part of a capture may align.
 * The scale check detects inconsistent tracking. A consistent camera or sensor bias can still affect the whole model. Verify important dimensions independently.
 * Storage is local to the browser and site. The app checkpoints the photos, optional video, poses and motion samples in IndexedDB before reconstruction, then saves the mesh and textures with them. Earlier Parallax scans remain readable. Private browsing, clearing site data, storage pressure, and browser eviction can remove scans.
 * Recording needs HTTPS or localhost. The viewer needs WebGL with 32-bit indices. Reconstruction uses module workers, WebAssembly, OffscreenCanvas and IndexedDB. No cloud processing, remote libraries or API keys are required. See [local dependency notes](vendor/README.md).
@@ -57,3 +79,5 @@ Run `node Parallax/tests/reconstruct.mjs` with a current Node.js version. The te
 Run `node Parallax/tests/sections.mjs` to check section coverage, rejection of incorrect joins, similarity transforms, interpolation and photo revisits.
 
 For a browser integration test, open Parallax on localhost and run `await import('./tests/walk.mjs').then(m=>m.walk())` in the console. This builds a 40-photo synthetic room in two sections, checks the merged model and the shared recording used by a copy, and removes its temporary scans.
+
+Run `node Parallax/tests/interpolate.mjs` to check a sloped surface, openings, unobserved regions and small cracks. Run `node Parallax/tests/export.mjs` to check geometry scale, textures, point colors and source records.

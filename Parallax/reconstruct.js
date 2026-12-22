@@ -1,8 +1,9 @@
+import {interpolate} from './interpolate.js';
 import * as store from './storage.js?v=4';
 import {initialize,align} from './photogrammetry.js?v=4';
 import {depthMaps} from './depth.js';
-import {recoverWalls} from './walls.js';
-import {bounds,volume,integrate,mesher,fuse} from './fusion.js?v=4';
+import {recoverWalls,backgrounds} from './walls.js?v=5';
+import {bounds,volume,integrate,mesher,fuse} from './fusion.js?v=5';
 import {scaleFromTrack} from './scale.js?v=4';
 import {poseAt} from './poses.js';
 import {sections,place} from './sections.js';
@@ -16,7 +17,7 @@ function raster(w,h){
 // section's depth maps live at a time. The whole walk shares one volume,
 // so overlapping surfaces contribute to the same mesh.
 export async function build(data,report){
-  const {width,height,source,run}=data;
+  const {width,height,source,run,fillMode='wide'}=data;
   const total=store.count(data);
   if(total<6) throw Error('Capture at least six different viewpoints. Aim for 20 or more.');
   report('Loading reconstruction tools',0,1);
@@ -37,7 +38,7 @@ export async function build(data,report){
   // Original recordings fit a single solve and have no chunk store.
   const chunks=source?sections(total):[[0,total]],long=chunks.length>1;
   const known=new Map(),tracked=new Map(),boxes=[],textureFrames=[];
-  let scene,lastError,landmarks=0,pairs=0,wallSamples=0,usedFallback=false;
+  let scene,lastError,landmarks=0,pairs=0,wallSamples=0,interpolated=0,usedFallback=false;
   const progress=i=>(label,done,n)=>report(long?(i+1)+'/'+chunks.length+' · '+label:label,done,n);
   for(const [i,[start,end]] of chunks.entries()){
     const tick=progress(i);
@@ -49,14 +50,23 @@ export async function build(data,report){
         if(!model) continue;
         try{
           const maps=await depthMaps(model,tick);
-          const added=recoverWalls(maps,tick);
+          let added=recoverWalls(maps,tick);
+          const filled=interpolate(maps,fillMode,tick);
           if(long){
             bounds(maps); // reject empty geometry before changing the shared path
             if(!place(model,maps,known)) throw Error('Too few shared camera positions to join sections.');
-          }else{
-            scene=fuse(maps,tick);
+          }
+          if(fillMode==='wide'){
+            tick('Extending plain walls',0,1);
+            const layers=backgrounds(maps);
+            for(const layer of layers) added+=layer.added;
+            maps.push(...layers);
+          }
+          if(!long){
+            scene=fuse(maps,tick,fillMode);
             for(const c of model.cameras) known.set(c.tPhoto,{C:c.C,tPhoto:c.tPhoto});
           }
+          interpolated+=filled;
           result={model,maps,added};
           break;
         }catch(error){lastError=error;}
@@ -72,9 +82,9 @@ export async function build(data,report){
     pairs+=model.pairCount;
     wallSamples+=added;
     usedFallback ||= !!model.tracked;
-    textureFrames.push(...maps.map(c=>start+c.index));
+    textureFrames.push(...maps.map(c=>c.tint??(start+c.index)));
     if(long){
-      const compact=maps.map(({R,C,K,w,h,color,depth,cost,valid})=>({R,C,K,w,h,color,depth,cost,valid}));
+      const compact=maps.map(({R,C,K,w,h,color,depth,cost,valid,tint})=>({R,C,K,w,h,color,depth,cost,valid,tint}));
       await store.cacheMaps(source,run,boxes.length,compact);
       boxes.push(bounds(maps));
     }
@@ -89,7 +99,7 @@ export async function build(data,report){
       integrate(grid,maps,(label,k,n)=>report(label+' '+(i+1)+'/'+boxes.length,k,n));
     }
     const center=[...known.values()][known.size>>1];
-    const builder=mesher(grid,report,side,center);
+    const builder=mesher(grid,report,side,center,fillMode);
     grid=null;
     for(let i=0;i<boxes.length;i++){
       report('Choosing textures',i,boxes.length);
@@ -101,12 +111,17 @@ export async function build(data,report){
   const metric=usedFallback?{meters:null,reason:'Used the tracked path to recover the model. No independent scale check was possible.'}
     :scaleFromTrack([...known.values()].sort((a,b)=>a.tPhoto-b.tPhoto),[...tracked.values()],scene.unit);
   Object.assign(scene,metric,{
-    registered:known.size,trackedPhotos:tracked.size,landmarks,views,pairs,wallSamples,version:2,
+    registered:known.size,trackedPhotos:tracked.size,landmarks,views,pairs,wallSamples,interpolated,fillMode,version:2,
     sections:chunks.length,joined:long?boxes.length:1
   });
   const atlas=raster(tw*side,th*side);
   for(const [i,index] of textureFrames.entries()){
     report('Applying photo textures',i,views);
+    if(Array.isArray(index)){
+      atlas.fillStyle='rgb('+index.join(',')+')';
+      atlas.fillRect((i%side)*tw,Math.floor(i/side)*th,tw,th);
+      continue;
+    }
     const [frame]=await store.photos(data,index,index+1);
     const photo=await createImageBitmap(frame.photo);
     atlas.drawImage(photo,(i%side)*tw,Math.floor(i/side)*th,tw,th);

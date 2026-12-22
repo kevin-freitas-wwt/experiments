@@ -289,3 +289,75 @@ export function recoverWalls(maps,report=()=>{}){
   }
   return added;
 }
+
+// A depth image can only describe the first surface on each ray. In the
+// wider fill mode give a well-supported plain wall its own background
+// layer behind occluders. Never replace the foreground, or close a gap
+// where another camera actually measured space beyond the wall.
+export function backgrounds(maps){
+  seed=37429;
+  const c=maps[maps.length>>1],{w,h,K,C,R,inverse}=c,depths=[];
+  for(let p=0;p<c.valid.length;p+=31) if(c.valid[p]) depths.push(c.valid[p]);
+  if(depths.length<100) return [];
+  depths.sort((a,b)=>a-b);
+  const tol=depths[depths.length>>1]*.009;
+  const layers=[];
+  for(const plane of measuredPlanes(maps,tol)){
+    if(Math.abs(dot(R[2],plane.n))<.45) continue;
+    const depth=equation(c,plane),support=new Uint8Array(w*h),channels=[[],[],[]];
+    let hits=0;
+    for(let p=0;p<w*h;p++){
+      if(!c.valid[p]) continue;
+      const z=depth(p%w,Math.floor(p/w));
+      if(Math.abs(z-c.valid[p])>tol*2) continue;
+      support[p]=1;
+      if(++hits%9===0) for(let k=0;k<3;k++) channels[k].push(c.color[4*p+k]);
+    }
+    if(hits<w*h*.12) continue;
+    const tint=channels.map(a=>a.sort((a,b)=>a-b)[a.length>>1]);
+    // A textured border is fine as long as most of the face has one color.
+    if(channels.some((a,k)=>a.filter(v=>Math.abs(v-tint[k])<24).length<a.length*.55)) continue;
+    const valid=new Float32Array(w*h),color=new Uint8ClampedArray(4*w*h);
+    const votes=new Uint8Array(w*h);
+    for(const [dx,dy] of [[1,0],[0,1],[1,1],[-1,1],[2,1],[-2,1],[1,2],[-1,2]]){
+      const stride=dx+dy*w;
+      for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+        if(y>=dy&&x>=dx&&x-dx<w) continue;
+        let last=-1;
+        for(let u=x,v=y,p=y*w+x;u>=0&&u<w&&v<h;u+=dx,v+=dy,p+=stride){
+          if(!support[p]) continue;
+          if(last>=0 && (p-last)/stride*Math.hypot(dx,dy)<Math.max(w,h)*.5){
+            for(let q=last+stride;q<p;q+=stride) votes[q]++;
+          }
+          last=p;
+        }
+      }
+    }
+    let added=0;
+    for(let p=0;p<w*h;p++){
+      for(let k=0;k<3;k++) color[4*p+k]=tint[k];
+      color[4*p+3]=255;
+      if(votes[p]<2) continue;
+      const x=p%w,y=Math.floor(p/w),z=depth(x,y);
+      if(z<tol*20||z>tol*300) continue;
+      const point=unproject(c,x,y,z);
+      let hidden=0;
+      for(const o of maps){
+        const [X,Y,Z]=rotate(o.R,subtract(point,o.C));
+        if(Z<=0) continue;
+        const u=Math.round(o.K.fx*X/Z+o.K.cx),v=Math.round(o.K.fy*Y/Z+o.K.cy);
+        if(u<0||v<0||u>=o.w||v>=o.h) continue;
+        const d=o.valid[v*o.w+u];
+        if(d>Z*1.035){hidden=0;break;}
+        if(d&&d<Z*.94) hidden++;
+      }
+      if(hidden>=2){valid[p]=z;added++;}
+    }
+    if(added<50) continue;
+    // Overlap the confirmed rim so boundary triangles have texture.
+    for(let p=0;p<w*h;p++) if(support[p]) valid[p]=depth(p%w,Math.floor(p/w));
+    layers.push({w,h,K,C,R,inverse,valid,depth:valid,color,cost:new Float32Array(w*h),tint,added});
+    if(layers.length===2) break;
+  }
+  return layers;
+}

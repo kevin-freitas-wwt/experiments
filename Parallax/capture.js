@@ -1,5 +1,5 @@
 import {angle,calibration,tracker,inspect,trackedShift,photoCue} from './tracker.js?v=4';
-import * as store from './storage.js?v=4';
+import * as store from './storage.js?v=5';
 const $=id=>document.getElementById(id);
 const video=$('camera'),marks=$('markers');
 let session;
@@ -89,7 +89,7 @@ function begin(resolve){
   const s=session={resolve,frames:[],samples:[],poses:[],start:performance.now()};
   $('home').hidden=true;
   $('capture').hidden=false;
-  $('progress').hidden=$('start').hidden=$('finish').hidden=$('strip').hidden=true;
+  $('progress').hidden=$('start').hidden=$('fillChoice').hidden=$('finish').hidden=$('strip').hidden=true;
   $('strip').replaceChildren();
   $('cancel').hidden=false;
   $('sensor').textContent='Camera only';
@@ -124,7 +124,7 @@ async function openCamera(s){
     s.cal=cal;
     guide('Scan a room corner','Include where the wall meets the floor or ceiling. Walk a slow arc and return at a different height. Tap Build when you’re done.');
     if(!s.motion) $('sensor').textContent='Camera only · No scale';
-    $('start').hidden=false;
+    $('start').hidden=$('fillChoice').hidden=false;
     $('start').onclick=()=>start(s);
   }catch(error){
     if(session!==s) return;
@@ -138,6 +138,8 @@ function canvas(w,h){
   return c.getContext('2d',{willReadFrequently:true,alpha:false});
 }
 function start(s){
+  s.fillMode=$('fillMode').value;
+  $('fillChoice').hidden=true;
   const W=video.videoWidth,H=video.videoHeight;
   if(!W||!H||!s.stream.active){
     release(s);$('start').hidden=true;
@@ -241,7 +243,7 @@ function flush(s,interruption){
   const name='Scan '+new Date(id).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false});
   const scan={id,source:id,name,width,height,thumb,frameCount,clipCount,sampleCount,
     duration:((s.end??performance.now())-s.start)/1000,focal35:s.cal.focal35,
-    version:2,error:interruption||'Processing was interrupted. Rebuild from the saved photos.'};
+    version:2,fillMode:s.fillMode,error:interruption||'Processing was interrupted. Rebuild from the saved photos.'};
   s.writes=s.writes.then(async()=>{
     if(s.discard||s.storageError) return;
     await store.checkpoint(scan,frames,samples,poses,clips);
@@ -303,7 +305,7 @@ async function processScan(s,scan){
       img.src=URL.createObjectURL(frame.photo);
       $('previews').append(img);
     }
-    const worker=s.worker=new Worker(new URL('./worker.js?v=4',import.meta.url),{type:'module'});
+    const worker=s.worker=new Worker(new URL('./worker.js?v=5',import.meta.url),{type:'module'});
     worker.onerror=()=>complete({error:'The reconstruction worker stopped. Check available memory and retry.'});
     worker.onmessage=({data})=>{
       if(!data.label) return complete(data);
@@ -320,6 +322,6 @@ async function processScan(s,scan){
     s.run=crypto.randomUUID();
     s.source=source||scan.id;
     try{sessionStorage.setItem('parallax-depth-'+s.run,s.source);}catch{}
-    worker.postMessage({frames,poses,width,height,focal35,source,frameCount,run:s.run});
+    worker.postMessage({frames,poses,width,height,focal35,source,frameCount,run:s.run,fillMode:scan.fillMode});
   }catch{complete({error:'Reconstruction is unavailable. Reload and retry from the library.'});}
 }

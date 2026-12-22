@@ -3,7 +3,8 @@ import {readFileSync} from 'node:fs';
 import {room} from './room.mjs';
 import {initialize,align} from '../photogrammetry.js';
 import {depthMaps} from '../depth.js';
-import {recoverWalls} from '../walls.js';
+import {interpolate} from '../interpolate.js';
+import {recoverWalls,backgrounds} from '../walls.js';
 import {fuse} from '../fusion.js';
 import {scaleFromTrack} from '../scale.js';
 import {photoCue,trackedShift} from '../tracker.js';
@@ -92,7 +93,21 @@ for(const paint of ['bare','trim']){
   for(const [i,c] of views.entries()){
     assert.ok(original[i].every((d,p)=>!d||c.valid[p]===d),'preserve every measured sample');
   }
-  const wall=fuse(views,noop);
+  const saved=middle.valid.slice();
+  interpolate(views);
+  const layers=backgrounds(views);
+  assert.ok(layers.length>0 && layers[0].added>1000);
+  let behind=0;
+  for(let p=0;p<saved.length;p++){
+    if(!saved[p]) continue;
+    assert.equal(middle.valid[p],saved[p]);
+    const z=layers[0].valid[p];
+    if(z>saved[p]*1.15 && Math.abs(z*metric.meters+frames[4].truth[2]-4)<.16) behind++;
+  }
+  console.log(paint,'wall samples behind foreground',behind);
+  assert.ok(behind>1000);
+  const wall=fuse([...views,...layers],noop);
+  assert.ok(wall.uv.every(v=>v>=0&&v<=1));
   // Check that the wall survived voxel fusion, meshing and UV selection.
   const painted=i=>wall.rgb[3*i]>=175&&wall.rgb[3*i]<=188&&wall.rgb[3*i+1]===wall.rgb[3*i];
   let wallFaces=0;
@@ -100,9 +115,6 @@ for(const paint of ['bare','trim']){
     if(painted(wall.faces[j])&&painted(wall.faces[j+1])&&painted(wall.faces[j+2])) wallFaces++;
   }
   assert.ok(wallFaces>12000);
-  for(const [i,c] of views.entries()){
-    c.valid=original[i];
-    c.valid.fill(0);
-  }
+  for(const c of views) c.valid.fill(0);
   assert.equal(recoverWalls(views),0,'no wall without geometric evidence');
 }

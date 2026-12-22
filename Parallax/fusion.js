@@ -1,3 +1,4 @@
+import {mendVolume} from './interpolate.js';
 import {dot,subtract,rotate,quantile,unproject} from './depth.js';
 
 // A view contributes only within a narrow band of a surface corroborated
@@ -46,7 +47,11 @@ export function integrate(grid,maps,report){
         if(u<0||u>=w||v<0||v>=h) continue;
         const d=valid[v*w+u];
         if(!d||Math.abs(d-Z)>band) continue;
-        if(weight[p]<255){
+        if(c.tint){
+          // The background layer is corroborated by multiple views. It
+          // fills unknown cells only, after integrating the camera maps.
+          if(!weight[p]){field[p]=2*(d-Z);weight[p]=2;}
+        }else if(weight[p]<255){
           field[p]+=d-Z;
           weight[p]++;
         }else field[p]+=d-Z-field[p]/255;
@@ -170,7 +175,7 @@ function flatten(xyz,step){
 // texture patch. Avoid interpolation across photos at atlas boundaries.
 // Stream views through the mesh. Remember only the winning photo and
 // projected samples per triangle, independent of recording duration.
-function texture(mesh,step,side){
+function texture(mesh,step,side,fill){
   const {xyz,faces}=mesh;
   const coord=new Float32Array(xyz.length),best=new Float32Array(faces.length/3);
   const photo=new Int32Array(best.length).fill(-1);
@@ -188,9 +193,21 @@ function texture(mesh,step,side){
       const v=K.fy*(R[1][0]*x+R[1][1]*y+R[1][2]*z)/Z+K.cy;
       if(u<1||v<1||u>=w-2||v>=h-2) continue;
       const q=Math.round(v)*w+Math.round(u),dz=Math.abs((c.valid[q]||c.depth[q])-Z);
-      if(dz>Math.max(step*3,Z*.028)) continue;
+      let confidence=c.tint ? .025 : c.valid[q]?1:.32;
+      if(dz>Math.max(step*3,Z*.028)){
+        if(!fill||c.valid[q]) continue;
+        // A missing depth at one vertex previously dropped the entire
+        // triangle. A bordering sample may still confirm its visibility.
+        let nearest=Infinity;
+        for(let y=-1;y<=1;y++) for(let x=-1;x<=1;x++){
+          const d=c.valid[q+y*w+x];
+          if(d) nearest=Math.min(nearest,d);
+        }
+        if(Math.abs(nearest-Z)>Math.max(step*2,Z*.018)) continue;
+        confidence=.09;
+      }
       coord[p]=u;coord[p+1]=v;
-      coord[p+2]=(c.valid[q]?1:.32)*(1-.4*Math.min(1,c.cost[q]))/
+      coord[p+2]=confidence*(1-.4*Math.min(1,c.cost[q]))/
         (Z*(1+dz/step*.15+Math.abs(u/w-.5)+Math.abs(v/h-.5)));
     }
     for(let j=0;j<faces.length;j+=3){
@@ -228,16 +245,17 @@ function texture(mesh,step,side){
   return {add,finish};
 }
 
-export function mesher(grid,report,side,center){
+export function mesher(grid,report,side,center,mode='wide'){
   const {field,weight}=grid;
   for(let p=0;p<field.length;p++) if(weight[p]) field[p]/=weight[p];
   report('Joining surfaces',0,3);
+  const filledVoxels=mode==='off'?0:mendVolume(grid,mode==='wide');
   const mesh=surface(grid);
   report('Joining surfaces',1,3);
   const planes=flatten(mesh.xyz,grid.step);
   report('Joining surfaces',2,3);
-  const painter=texture(mesh,grid.step,side);
-  return {add:painter.add,finish:()=>normalize(painter.finish(),planes,center)};
+  const painter=texture(mesh,grid.step,side,mode!=='off');
+  return {add:painter.add,finish:()=>({...normalize(painter.finish(),planes,center),filledVoxels})};
 }
 function normalize(out,planes,center){
   const lo=[Infinity,Infinity,Infinity],hi=lo.map(v=>-v);
@@ -254,10 +272,10 @@ function normalize(out,planes,center){
     dot:.0038,yaw:-.14,pitch:.1};
 }
 
-export function fuse(maps,report){
+export function fuse(maps,report,mode='wide'){
   const grid=volume([bounds(maps)]);
   integrate(grid,maps,report);
-  const builder=mesher(grid,report,4,maps[maps.length>>1]);
+  const builder=mesher(grid,report,4,maps[maps.filter(c=>!c.tint).length>>1],mode);
   for(const c of maps) builder.add(c);
   return builder.finish();
 }

@@ -117,3 +117,13 @@ export const clearMaps=(id,run)=>transaction('readwrite',(_,s)=>{
   const key=['depth',id,run];
   s.delete(IDBKeyRange.bound(key,[...key,[]]));
 });
+
+export async function* readings(scan,kind){
+  if(!scan.source){
+    const rows=kind==='motion'?scan.samples:scan.poses;
+    if(rows?.length) yield rows;
+    return;
+  }
+  const keys=await transaction('readonly',(_,s)=>s.getAllKeys(range(scan.source,kind,-Infinity,Infinity)));
+  for(const key of keys) yield await transaction('readonly',(_,s)=>s.get(key));
+}

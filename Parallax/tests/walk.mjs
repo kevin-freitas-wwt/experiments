@@ -11,7 +11,7 @@ export async function walk(){
   canvas.width=width;canvas.height=height;
   const ctx=canvas.getContext('2d');
   const scan={id,source:id,width,height,focal35,version:2,name:'Test walk',sampleCount:0,clipCount:0,error:'Test in progress'};
-  const worker=new Worker(new URL('../worker.js?v=4',import.meta.url),{type:'module'});
+  const worker=new Worker(new URL('../worker.js?v=5',import.meta.url),{type:'module'});
   try{
     for(let i=0;i<frames.length;i+=5){
       const photos=[],poses=[];

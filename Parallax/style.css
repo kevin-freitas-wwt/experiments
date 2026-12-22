@@ -124,3 +124,24 @@ dialog video{position:static;margin-top:14px;max-height:36vh}
   #previews{position:absolute;left:12vw;top:28%}
   .processing .guide{margin-bottom:10dvh}
 }
+#export{color:var(--mint)}
+.fillChoice{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:16px;font-size:14px}
+.fillChoice select{background:#233239;color:var(--mint);border:1px solid var(--line);border-radius:10px;font:inherit;font-weight:550;padding:10px;min-height:42px}
+#body .exportItem{width:100%;justify-content:space-between;text-align:left;margin-top:9px;padding:14px;gap:10px}
+.exportItem svg{color:var(--mint)}
+#exportResult{font-size:13px;overflow-wrap:anywhere}
+#exportResult a{display:inline-block;color:var(--mint);font-weight:600;padding:10px 0}
+#exportResult button{margin-left:15px}
+@media(max-width:490px){
+  #export span{display:none}
+  #export{width:44px;padding:0}
+  header .row{gap:4px}
+}
+@media(max-width:365px){
+  #library span{display:none}
+  #library{width:44px;padding:0}
+}
+@media(max-height:520px){
+  .fillChoice{margin-top:6px;font-size:12px}
+  .fillChoice select{padding:5px;min-height:34px}
+}

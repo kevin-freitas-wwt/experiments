@@ -1,8 +1,9 @@
+import {modelFile,sources} from './export.js';
 import {createViewer} from './viewer.js?v=2';
 import {sample} from './sample.js';
 import {distance} from './geometry.js';
-import {capture,rebuild} from './capture.js?v=4';
-import * as store from './storage.js?v=4';
+import {capture,rebuild} from './capture.js?v=5';
+import * as store from './storage.js?v=5';
 
 const $=id=>document.getElementById(id);
 const dialog=$('dialog'), body=$('body');
@@ -21,6 +22,7 @@ function modal(title,html=''){
 }
 $('close').onclick=()=>dialog.close();
 dialog.onclose=()=>{
+  releaseDownload();
   if(videoURL) URL.revokeObjectURL(videoURL);
   videoURL=null;
   body.replaceChildren();
@@ -31,7 +33,7 @@ $('help').onclick=()=>modal('How to scan',`
   <p><strong>3 · Build.</strong> Aim for at least 20 photos. Continue as long as you need, then tap Build 3D scan. Keep this tab visible and leave room in browser storage. Interrupted builds can be retried in Library.</p>
   <p><strong>4 · Explore.</strong> Drag to orbit, pinch to zoom, or move two fingers together to pan. The ruler estimates the distance between two taps when photo and motion tracking agree.</p>
   <p>“Motion on” means the phone is sending sensor readings. “Tracking” means the camera and sensors are working together to estimate your position. “Camera only” can still produce a model without scale.</p>
-  <p>The scanner estimates blank wall areas from visible edges. Hidden surfaces and reflections may leave gaps. Verify important measurements independently.</p>
+  <p>Gap filling estimates missing areas between surfaces. Choose Balanced for smaller gaps or Off to keep only the original wall recovery. Export downloads the current model or source recording. Hidden surfaces and reflections may leave gaps. Verify important measurements independently.</p>
   <p>Recordings and motion data stay in this browser. Clearing site data or running out of browser storage can remove scans.</p>`);
 function hint(marks=[]){
   $('hint').classList.toggle('active',measuring);
@@ -79,6 +81,82 @@ $('points').onclick=()=>mode(true);
 $('plus').onclick=()=>viewer.scale(1.25);
 $('minus').onclick=()=>viewer.scale(.8);
 $('reset').onclick=()=>viewer.reset();
+function exportOptions(scan){
+  const {scene}=scan;
+  modal('Export scan');
+  const note=document.createElement('p');
+  note.textContent=scene?(scene.meters?(scan.id?'Estimated dimensions in meters.':'Sample dimensions in meters.'):'Unscaled model. Set the scale in your 3D editor.'):'Download the recording for processing elsewhere.';
+  if(scene?.atlas) note.textContent+=' Textured files include the source views used for color.';
+  body.append(note);
+  const result=document.createElement('p');
+  result.id='exportResult';
+  result.setAttribute('role','status');
+  const buttons=[];
+  function option(title,description,extension,build){
+    const button=document.createElement('button');
+    button.className='exportItem';
+    button.innerHTML='<span><strong></strong><small></small></span><svg><use href="#i-export"/></svg>';
+    button.querySelector('strong').textContent=title;
+    button.querySelector('small').textContent=description;
+    buttons.push(button);
+    body.append(button);
+    button.onclick=async()=>{
+      for(const b of buttons) b.disabled=true;
+      result.textContent='Preparing download…';
+      try{
+        await new Promise(r=>setTimeout(r,25));
+        const blob=await build((i,n)=>{
+          if(!result.isConnected) throw Error('Canceled');
+          result.textContent=i<n?'Packaging photo '+i+' of '+n+'…':'Packaging motion data…';
+        });
+        if(!result.isConnected) return;
+        const name=scan.name.replace(/[^a-z0-9]+/gi,'-').replace(/-$/,'')+(extension||(blob.type.includes('mp4')?'.mp4':'.webm'));
+        const link=document.createElement('a');
+        link.href=URL.createObjectURL(blob);
+        link.download=name;
+        link.textContent='Download again · '+(blob.size/1048576).toFixed(1)+' MB';
+        releaseDownload();
+        downloadURL=link.href;
+        result.replaceChildren(link);
+        link.click();
+        const files=[new File([blob],name,{type:blob.type})];
+        if(navigator.canShare?.({files})){
+          const share=document.createElement('button');
+          share.textContent='Share…';
+          share.onclick=()=>navigator.share({files}).catch(()=>{});
+          result.append(share);
+        }
+      }catch(e){
+        result.textContent='Export failed. '+e.message;
+      }finally{
+        for(const b of buttons) b.disabled=false;
+      }
+    };
+  }
+  if(scene){
+    const appearance=scene.atlas?'photo texture':'vertex colors';
+    option('GLB · 3D model','Single file with '+appearance,'.glb',()=>modelFile(scene,'glb'));
+    option('OBJ · Mesh','ZIP with geometry and '+appearance,'-obj.zip',()=>modelFile(scene,'obj'));
+    option('PLY · Point cloud','Binary file with RGB color','.ply',()=>modelFile(scene,'ply'));
+  }
+  if(scan.version===2 && store.count(scan)>0){
+    option('Source photos · ZIP','JPEGs, timing and available motion data','-photos.zip',progress=>sources(scan,store,progress));
+  }
+  if(scan.clip || scan.clipCount){
+    option('Video','Original camera recording','',()=>store.replay(scan));
+  }
+  body.append(result);
+}
+let downloadURL;
+function releaseDownload(){
+  if(downloadURL){
+    const url=downloadURL;
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+    downloadURL=null;
+  }
+}
+$('export').onclick=()=>exportOptions(current);
+
 function replay(scan){
   if(scan.clipCount){
     const play=document.createElement('button');
@@ -128,10 +206,18 @@ async function details(id){
   }
   if(scan.version===2 && count>=6 && (scan.source||frames.every(f=>f.photo))){
     const caption=document.createElement('p');
-    caption.textContent=scene.wallSamples
+    caption.textContent=scene.wallSamples||scene.interpolated
       ? 'Includes flat areas inferred from nearby surfaces. Their positions are approximate.'
-      : 'Rebuild with wall recovery from the saved photos. The original scan stays in your library.';
-    body.append(caption);
+      : 'Rebuild from the saved photos. The original stays in your library.';
+    const choice=$('fillChoice').cloneNode(true);
+    choice.removeAttribute('id');
+    choice.hidden=false;
+    const select=choice.querySelector('select');
+    select.removeAttribute('id');
+    select.value=scene.fillMode||'wide';
+    const explanation=document.createElement('small');
+    explanation.textContent='More coverage fills larger gaps and may bridge real openings. Off keeps the original wall recovery only.';
+    body.append(caption,choice,explanation);
     const row=document.createElement('div');
     row.className='row';
     const button=document.createElement('button');
@@ -139,7 +225,7 @@ async function details(id){
     button.onclick=async()=>{
       dialog.close();
       const id=Date.now();
-      const result=await rebuild({...scan,id,name:scan.name.replace(/ · Rebuilt$/,'')+' · Rebuilt'});
+      const result=await rebuild({...scan,id,fillMode:select.value,name:scan.name.replace(/ · Rebuilt$/,'')+' · Rebuilt'});
       if(!result) return;
       if(result.error){
         modal('Original scan preserved','<p></p>');
@@ -159,6 +245,12 @@ function failed(scan){
     button.textContent='Rebuild';
     button.onclick=async()=>{dialog.close();await present(await rebuild(scan));};
     $('retry').before(button);
+  }
+  if(scan.version===2 && (store.count(scan)||scan.clip||scan.clipCount)){
+    const download=document.createElement('button');
+    download.textContent='Export recording';
+    download.onclick=()=>exportOptions(scan);
+    body.append(download);
   }
   $('retry').onclick=()=>{dialog.close();$('record').click();};
 }
@@ -242,7 +334,7 @@ async function present(scan){
   }else{
     show(scan);
     if(scan.scene.joined<scan.scene.sections) notify('Partial model · '+scan.scene.joined+' of '+scan.scene.sections+' sections joined'+(saved?'':' · Not saved'));
-    else notify(saved?(scan.scene.wallSamples?'Saved · Includes inferred surfaces':'Saved to Library'):'Storage unavailable. This scan is only open temporarily.');
+    else notify(saved?((scan.scene.wallSamples||scan.scene.interpolated)?'Saved · Includes inferred surfaces':'Saved to Library'):'Storage unavailable. This scan is only open temporarily.');
   }
 };
 try{
