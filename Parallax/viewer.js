@@ -1,3 +1,4 @@
+import {axes,orbitPivot,surfaceAt} from './orbit.js?v=10';
 import {crop,eyePose} from './edit.js?v=9';
 import {cameraBounds,drawCameras} from './photos.js?v=9';
 
@@ -125,27 +126,13 @@ export function createViewer(canvas, compass, overlay, report) {
     report(marks);
     draw();
   }
-  // Intersect the tap with the foremost projected triangle. Perspective
-  // correction keeps the endpoints attached to the model during orbit.
+  let pivot=[0,0,0],focus,scratch;
+  function surface(x=0,y=0,fallback=false){
+    if(!scratch||scratch.length!==cloud.xyz.length) scratch=new Float32Array(cloud.xyz.length);
+    return surfaceAt(cloud,view(),cut,scratch,x,y,fallback);
+  }
   function pick(x,y){
-    const {xyz,faces}=cloud;
-    const projected=new Float32Array(xyz.length);
-    for(let i=0;i<xyz.length;i+=3) projected.set(project(xyz[i],xyz[i+1],xyz[i+2]),i);
-    let closest=Infinity, hit=null;
-    for(let i=0;i<faces.length;i+=3){
-      const a=3*faces[i], b=3*faces[i+1], c=3*faces[i+2], p=projected;
-      const ex=p[b]-p[a], ey=p[b+1]-p[a+1], fx=p[c]-p[a], fy=p[c+1]-p[a+1];
-      const det=ex*fy-ey*fx, dx=x-p[a], dy=y-p[a+1];
-      if(Math.abs(det)<1e-6) continue;
-      let u=(dx*fy-dy*fx)/det, v=(ex*dy-ey*dx)/det;
-      if(u<0 || v<0 || u+v>1) continue;
-      const t=(1-u-v)/p[a+2];
-      u/=p[b+2]; v/=p[c+2];
-      const z=1/(t+u+v);
-      if(z>=closest) continue;
-      closest=z;
-      hit=[0,1,2].map(k=>z*(xyz[a+k]*t+xyz[b+k]*u+xyz[c+k]*v));
-    }
+    const hit=surface(x-canvas.clientWidth/2,y-canvas.clientHeight/2)?.world;
     if(!hit) return;
     if(marks.length===2) marks=[];
     marks.push(hit); report(marks); draw();
@@ -159,6 +146,17 @@ export function createViewer(canvas, compass, overlay, report) {
     }
     return mobile?{offset:64/canvas.clientHeight,reserve:163}:{offset:.07,reserve:canvas.clientHeight*.1};
   }
+  // Compute from the current input state, including pinch/pan events
+  // that may have arrived since the last animation frame.
+  function view(){
+    const width=canvas.clientWidth,height=canvas.clientHeight;
+    const {offset,reserve}=layout(),usableHeight=Math.max(height*.5,height-reserve);
+    const radius=inspection?.radius??1;
+    const unit=zoom*(inspection ? .87*Math.min(width,usableHeight)/radius :
+      Math.min(width*cloud.fit[0],usableHeight*cloud.fit[1]));
+    return {width,height,unit,rows:axes(yaw,pitch,roll),pivot,shiftX:panX,shiftY:panY+offset,
+      perspective:inspection?0:.16,depthScale:.29/radius};
+  }
   function render() {
     queued = false;
     if (!cloud || !canvas.clientWidth || !canvas.clientHeight) return;
@@ -169,27 +167,23 @@ export function createViewer(canvas, compass, overlay, report) {
       gl.viewport(0,0,w,h);
     }
     const c=Math.cos(yaw), s=Math.sin(yaw), a=Math.cos(pitch), b=Math.sin(pitch);
-    const {offset,reserve}=layout(),offsetY=panY+offset;
-    const usableHeight=Math.max(h*.5,h-reserve*ratio);
-    let {pivot,radius}=inspection??{pivot:[0,0,0]};
+    const camera=view(),{perspective,depthScale}=camera;
+    let origin=pivot,unit=camera.unit*ratio,shiftX=camera.shiftX,shiftY=camera.shiftY;
     gl.uniform4fv(uniforms.cut,cut);
     gl.uniform1i(uniforms.heat,+heat);
     gl.uniform1f(uniforms.inside,eye?.progress??0);
-    let unit=zoom*(inspection ? .87*Math.min(w,usableHeight)/radius :
-      Math.min(w*cloud.fit[0],usableHeight*cloud.fit[1]));
-    const cr=Math.cos(roll),sr=Math.sin(roll),perspective=inspection?0:.16;
-    let shiftX=panX,shiftY=offsetY;
+    const cr=Math.cos(roll),sr=Math.sin(roll);
     if(eye){
       const {span,center,offset,progress:t}=eye;
       const focal=zoom*2*Math.min(w/span[0],h/span[1]);
       unit=unit*(1-t)+focal*t;
-      pivot=center.map(v=>v*t);
+      origin=center.map((v,i)=>pivot[i]*(1-t)+v*t);
       shiftX=panX*(1-t)+offset[0]*focal/w*t;
-      shiftY=offsetY*(1-t)+offset[1]*focal/h*t;
+      shiftY=camera.shiftY*(1-t)+offset[1]*focal/h*t;
     }
-    gl.uniform1f(uniforms.depthScale,.29/(radius??1));
+    gl.uniform1f(uniforms.depthScale,depthScale);
     gl.uniform1f(uniforms.perspective,perspective);
-    gl.uniform3fv(uniforms.pivot,pivot);
+    gl.uniform3fv(uniforms.pivot,origin);
     gl.uniform2f(uniforms.roll,cr,sr);
     gl.uniform1i(uniforms.inspecting,+highlight);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -204,8 +198,8 @@ export function createViewer(canvas, compass, overlay, report) {
     project=(x,y,z)=>{
       x-=pivot[0]; y-=pivot[1]; z-=pivot[2];
       const q=s*x+c*z, d=1-perspective*(b*y+a*q),u=c*x-s*z,v=a*y-b*q;
-      return [((1+panX)*w+unit*(cr*u+sr*v)/d)/(2*ratio),
-              ((1-offsetY)*h-unit*(cr*v-sr*u)/d)/(2*ratio),d];
+      return [((1+shiftX)*w+unit*(cr*u+sr*v)/d)/(2*ratio),
+              ((1-shiftY)*h-unit*(cr*v-sr*u)/d)/(2*ratio),d];
     };
     const anchors=marks.map(mark=>project(...mark));
     overlay.replaceChildren();
@@ -216,7 +210,7 @@ export function createViewer(canvas, compass, overlay, report) {
     }
     if(box) shape('rect',{x:box.left,y:box.top,width:box.right-box.left,height:box.bottom-box.top,
       fill:'#ff6c6c44',stroke:'#ff9087','stroke-width':2});
-    targets=inspection&&!eye?drawCameras(shape,project,inspection.cameras,inspection.index,radius):[];
+    targets=inspection&&!eye?drawCameras(shape,project,inspection.cameras,inspection.index,inspection.radius):[];
     if(anchors.length===2){
       const [[x1,y1],[x2,y2]]=anchors;
       shape('line',{x1,y1,x2,y2});
@@ -273,10 +267,19 @@ export function createViewer(canvas, compass, overlay, report) {
     exitEye();box=null;startBox=null;
     yaw=cloud?.yaw ?? -.2; pitch=cloud?.pitch ?? .12;
     if(inspection){yaw=-.55; pitch=.34;}
+    pivot=inspection?.pivot??[0,0,0];focus=null;
     roll=0; zoom=1; panX=panY=0; draw();
   }
-  function scale(factor) { zoom=clamp(zoom*factor,.25,8); draw(); }
-  function orbit(x,y) { yaw-=x; pitch=clamp(pitch+y,-1.55,1.55); draw(); }
+  function scale(factor) { focus=null; zoom=clamp(zoom*factor,.25,8); draw(); }
+  function orbit(x,y,twist=0){
+    if(!cloud||!canvas.clientWidth||!canvas.clientHeight) return;
+    // Lock once per drag, including when one finger remains after a
+    // pinch. First-person views always turn in place at the camera.
+    if(!eye&&!focus) focus=surface(0,0,true);
+    yaw-=x;pitch=clamp(pitch+y,-1.55,1.55);roll+=twist;
+    if(!eye) pivot=orbitPivot(focus,axes(yaw,pitch,roll));
+    draw();
+  }
   const touches = new Map();
   function pair(){
     const [p,q]=touches.values();
@@ -297,6 +300,7 @@ export function createViewer(canvas, compass, overlay, report) {
   }
   canvas.onpointerdown = e=>{
     if (touches.size>=2 || e.button!==0) return;
+    focus=null;
     canvas.setPointerCapture(e.pointerId);
     touches.set(e.pointerId,e);
     if(erase){
@@ -343,7 +347,7 @@ export function createViewer(canvas, compass, overlay, report) {
       box={left:Math.min(x,e.offsetX),right:Math.max(x,e.offsetX),top:Math.min(y,e.offsetY),bottom:Math.max(y,e.offsetY)};
       draw();
     }else if(before) twist(before,pair());
-    else if(e.shiftKey){roll+=dx*.01;draw();}
+    else if(e.shiftKey) orbit(0,0,dx*.01);
     else {
       const c=Math.cos(roll),s=Math.sin(roll);
       orbit((dx*c+dy*s)*.008,(dy*c-dx*s)*.008);
@@ -354,6 +358,7 @@ export function createViewer(canvas, compass, overlay, report) {
   }, {passive:false});
   canvas.ondblclick=()=>{if(!measuring&&!inspection) reset();};
   canvas.onkeydown=e=>{
+    if(!e.repeat) focus=null;
     if(eye){
       const key=e.key.toLowerCase();
       if(['a','d','w','s'].includes(key)) walk((key==='d')-(key==='a'),(key==='w')-(key==='s'));
@@ -361,16 +366,16 @@ export function createViewer(canvas, compass, overlay, report) {
     const moves={ArrowUp:[0,-.1],ArrowDown:[0,.1],ArrowLeft:[.1,0],ArrowRight:[-.1,0]};
     if (moves[e.key]) { e.preventDefault(); orbit(...moves[e.key]); }
     if (e.key==='Home') reset();
-    if (e.key==='q'||e.key==='e'){roll+=e.key==='q'?-.1:.1;draw();}
+    if (e.key==='q'||e.key==='e') orbit(0,0,e.key==='q'?-.1:.1);
     if (e.key==='+' || e.key==='=') scale(1.2);
     if (e.key==='-') scale(1/1.2);
   };
-  new ResizeObserver(draw).observe(canvas);
+  new ResizeObserver(()=>{focus=null;draw();}).observe(canvas);
   return {
     enter,walk,
     erase(callback){erase=callback;startBox=box=null;draw();},
     heat(value){heat=value;draw();},
-    clip(plane){cut=plane;draw();},
+    clip(plane){focus=null;cut=plane;draw();},
     inspect(select){
       if(!select&&!inspection) return;
       const cameras=cloud.alignment?.cameras??[];
@@ -389,7 +394,7 @@ export function createViewer(canvas, compass, overlay, report) {
       draw();
     },
     show(data,keepView=false) {
-      inspection=null; highlight=false;
+      inspection=null; focus=null; scratch=null; highlight=false;
       evidence(data.confidence||new Uint8Array(data.xyz.length/3));
       mask=new Uint8Array(data.xyz.length/3); selection(mask);
       cloud=data; loadTexture(data); vertices(data.xyz); colors(data.rgb);

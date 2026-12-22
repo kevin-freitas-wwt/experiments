@@ -2,7 +2,7 @@ import {drawPlan,limits} from './room.js?v=9';
 import {contributions,photoInfo} from './photos.js?v=9';
 import {diagnosticFile} from './diagnostics.js?v=9';
 import {modelFile,sources} from './export.js?v=9';
-import {createViewer} from './viewer.js?v=9';
+import {createViewer} from './viewer.js?v=10';
 import {sample} from './sample.js';
 import {distance} from './geometry.js';
 import {capture,rebuild,captureSnapshot} from './capture.js?v=9';
@@ -34,7 +34,7 @@ $('help').onclick=()=>modal('How to scan',`
   <p><strong>1 · Choose a corner.</strong> Use a well-lit, still scene with detail at several distances. Allow camera and motion access and hold the phone upright.</p>
   <p><strong>2 · Walk a shallow arc.</strong> Keep floor seams, trim or corners in view to locate plain walls. Move slowly enough that the mint dots stay on visible details. The strip shows the most recent photos. Return at a slightly different height to fill gaps.</p>
   <p><strong>3 · Build.</strong> Aim for at least 20 photos. Continue as long as you need, then tap Build 3D scan. Keep this tab visible and leave room in browser storage. Interrupted builds can be retried in Library.</p>
-  <p><strong>4 · Explore.</strong> Drag to orbit, pinch to zoom, twist two fingers to roll, or move them together to pan. On a computer, hold Shift and drag sideways to roll. Reset restores the starting angle. The ruler estimates the distance between two taps when photo and motion tracking agree.</p>
+  <p><strong>4 · Explore.</strong> Drag to orbit around the surface at the center of the view, pinch to zoom, twist two fingers to roll, or move them together to pan. On a computer, hold Shift and drag sideways to roll. Reset restores the starting angle. The ruler estimates the distance between two taps when photo and motion tracking agree.</p>
   <p><strong>5 · Inspect photos.</strong> In Photos, tap a camera dot or move the slider. The mint outline shows where the camera looked. The triangle marks the top of the photo. Mint surfaces got their color from this photo. Depth means the app estimated distances for this view. Stereo means it helped estimate distances in other views. Tap the thumbnail to enlarge it.</p>
   <p>Tap the camera icon in Photos to move into that view. Reset returns to the path. Use Scene tools beside the ruler to walk through a model, inspect confidence, slice the scene, trim a copy or view a floor plan.</p>
   <p>During capture the grid estimates viewing directions. White marks the current view and mint marks repeat coverage. Quality considers exposure, sharpness, detail and overlap. A low match calls for a slower return to visible detail.</p>
