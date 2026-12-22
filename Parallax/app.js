@@ -1,9 +1,10 @@
-import {diagnosticFile} from './diagnostics.js?v=7';
+import {contributions,photoInfo} from './photos.js?v=8';
+import {diagnosticFile} from './diagnostics.js?v=8';
 import {modelFile,sources} from './export.js';
-import {createViewer} from './viewer.js?v=2';
+import {createViewer} from './viewer.js?v=8';
 import {sample} from './sample.js';
 import {distance} from './geometry.js';
-import {capture,rebuild,captureSnapshot} from './capture.js?v=7';
+import {capture,rebuild,captureSnapshot} from './capture.js?v=8';
 import * as store from './storage.js?v=7';
 
 const $=id=>document.getElementById(id);
@@ -32,7 +33,8 @@ $('help').onclick=()=>modal('How to scan',`
   <p><strong>1 · Choose a corner.</strong> Use a well-lit, still scene with detail at several distances. Allow camera and motion access and hold the phone upright.</p>
   <p><strong>2 · Walk a shallow arc.</strong> Keep floor seams, trim or corners in view to locate plain walls. Move slowly enough that the mint dots stay on visible details. The strip shows the most recent photos. Return at a slightly different height to fill gaps.</p>
   <p><strong>3 · Build.</strong> Aim for at least 20 photos. Continue as long as you need, then tap Build 3D scan. Keep this tab visible and leave room in browser storage. Interrupted builds can be retried in Library.</p>
-  <p><strong>4 · Explore.</strong> Drag to orbit, pinch to zoom, or move two fingers together to pan. The ruler estimates the distance between two taps when photo and motion tracking agree.</p>
+  <p><strong>4 · Explore.</strong> Drag to orbit, pinch to zoom, twist two fingers to roll, or move them together to pan. On a computer, hold Shift and drag sideways to roll. Reset restores the starting angle. The ruler estimates the distance between two taps when photo and motion tracking agree.</p>
+  <p><strong>5 · Inspect photos.</strong> In Photos, tap a camera dot or move the slider. The mint outline shows where the camera looked. The triangle marks the top of the photo. Mint surfaces got their color from this photo. Depth means the app estimated distances for this view. Stereo means it helped estimate distances in other views. Tap the thumbnail to enlarge it.</p>
   <p>“Motion on” means the phone is sending sensor readings. “Tracking” means the camera and sensors are working together to estimate your position. “Camera only” can still produce a model without scale.</p>
   <p>Gap filling estimates missing areas between surfaces. Choose Balanced for smaller gaps or Off to keep only the original wall recovery. Export downloads the current model or source recording. Hidden surfaces and reflections may leave gaps. Verify important measurements independently.</p>
   <p>To troubleshoot a scan, choose Export → Diagnostics. The JSON report includes device and scan statistics without photos, video, model geometry or raw sensor readings. Attach it to a chat to share it.</p>
@@ -40,7 +42,7 @@ $('help').onclick=()=>modal('How to scan',`
 function hint(marks=[]){
   $('hint').classList.toggle('active',measuring);
   if(!measuring){
-    $('hint').textContent=matchMedia('(pointer: coarse)').matches?'Drag to rotate  ·  Pinch to zoom':'Drag to rotate  ·  Scroll to zoom';
+    $('hint').textContent=matchMedia('(pointer: coarse)').matches?'Drag to orbit  ·  Pinch to zoom  ·  Twist to roll':'Drag to orbit  ·  Scroll to zoom  ·  Shift-drag to roll';
   } else if(marks.length<2){
     $('hint').textContent=marks.length?'Tap the end point':'Tap a point on the surface';
   } else {
@@ -59,20 +61,90 @@ function measure(active){
   $('scene').style.cursor=active?'crosshair':'';
   viewer.measure(active);
 }
-function mode(value){
+let review,photoURL,previewTimer;
+const preview=$('preview').querySelector('img');
+function clearPreview(){
+  clearTimeout(previewTimer);
+  preview.removeAttribute('src');
+  if(photoURL) URL.revokeObjectURL(photoURL);
+  photoURL=null;
+  $('preview').disabled=true;
+}
+function selectPhoto(index){
+  const {texture,describe,total}=review;
+  review.index=index;
+  $('photoNumber').textContent='Photo '+(index+1)+' of '+total;
+  $('photoIndex').value=index+1;
+  $('previous').disabled=index===0;
+  $('next').disabled=index===total-1;
+  $('usage').textContent=describe(index,texture?.counts.get(index));
+  viewer.photo(index,texture);
+  clearPreview();
+  preview.alt='';
+  const selection=review;
+  // Avoid decoding a backlog of full-resolution images during a scrub.
+  previewTimer=setTimeout(async()=>{
+    try{
+      const [frame]=await store.photos(current,index,index+1);
+      if(selection!==review||index!==review.index) return;
+      preview.src=photoURL=URL.createObjectURL(frame.photo);
+      $('preview').disabled=false;
+    }catch{
+      if(selection===review&&index===review.index) preview.alt='Unavailable';
+    }
+  },70);
+}
+$('preview').onclick=()=>{
+  modal($('photoNumber').textContent);
+  const img=new Image();
+  img.src=photoURL;
+  img.alt='Original photo '+(review.index+1);
+  img.className='enlarged';
+  const caption=document.createElement('p');
+  caption.textContent=$('usage').textContent;
+  body.append(img,caption);
+};
+$('legacy').onclick=()=>details(current.id);
+$('previous').onclick=()=>selectPhoto(review.index-1);
+$('next').onclick=()=>selectPhoto(review.index+1);
+$('photoIndex').oninput=e=>selectPhoto(e.target.valueAsNumber-1);
+
+function mode(value,photos=false){
+  const {scene,id}=current,total=store.count(current);
+  if(photos&&(!total||current.version!==2)){
+    return modal('No source photos','<p>Record a scan or open a photo scan in Library to see its camera positions and source photos.</p>');
+  }
+  if(photos&&measuring) measure(false);
   points=value;
-  $('surface').setAttribute('aria-pressed',!value);
+  $('home').classList.toggle('reviewing',photos);
+  $('photoPanel').hidden=!photos;
+  $('surface').setAttribute('aria-pressed',!value&&!photos);
   $('points').setAttribute('aria-pressed',value);
+  $('photos').setAttribute('aria-pressed',photos);
   viewer.setPoints(value);
-  const {scene,id}=current;
+  const previousIndex=review?.index;
+  clearPreview();
+  review=null;
+  viewer.inspect(photos?selectPhoto:null);
+  if(photos){
+    const {info,describe}=photoInfo(current,currentPart);
+    review={total,describe,texture:contributions(scene)};
+    $('stats').textContent=scene.alignment?info.size+' aligned · Mint shows photo color':'Camera positions unavailable';
+    $('legacy').hidden=!!scene.alignment;
+    $('photoIndex').max=total;
+    selectPhoto(info.has(previousIndex)?previousIndex:(info.keys().next().value??0));
+    return;
+  }
   const count=points?scene.xyz.length/3:scene.faces.length/3;
   $('stats').textContent=count.toLocaleString()+(points?' points':' triangles')+
     (id?' · '+(scene.meters?'Estimated scale':'Unscaled'):'');
 }
-let rootScan;
+let rootScan,currentPart;
 function show(scan,part=0){
+  const keepPhotos=!!review&&scan.id===rootScan?.id;
   if(!part) rootScan=scan;
   current=scan;
+  currentPart=part;
   const menu=$('parts'),parts=rootScan.scene.parts;
   menu.hidden=!parts;
   menu.replaceChildren();
@@ -84,8 +156,8 @@ function show(scan,part=0){
   $('title').textContent=scan.name;
   $('sampleTag').hidden=!!scan.id;
   measure(false);
-  mode(points);
   viewer.show(scan.scene);
+  mode(points,keepPhotos);
 }
 $('parts').onchange=async()=>{
   const menu=$('parts'),index=Number(menu.value),scan=rootScan;
@@ -101,6 +173,7 @@ $('parts').onchange=async()=>{
 $('measure').onclick=()=>measure(!measuring);
 $('surface').onclick=()=>mode(false);
 $('points').onclick=()=>mode(true);
+$('photos').onclick=()=>{if(!review) mode(false,true);};
 $('plus').onclick=()=>viewer.scale(1.25);
 $('minus').onclick=()=>viewer.scale(.8);
 $('reset').onclick=()=>viewer.reset();

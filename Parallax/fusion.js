@@ -260,23 +260,25 @@ export function mesher(grid,report,side,center,mode='wide'){
 }
 function normalize(out,planes,center){
   const lo=[Infinity,Infinity,Infinity],hi=lo.map(v=>-v);
+  const basis=center.R.map((row,j)=>row.map(v=>j?-v:v));
   for(let i=0;i<out.xyz.length;i+=3){
     const v=out.xyz.subarray(i,i+3);
-    const p=center.R.map((r,j)=>dot(r,v)*(j===0?1:-1));
+    const p=basis.map(r=>dot(r,v));
     for(let k=0;k<3;k++){
       v[k]=p[k];lo[k]=Math.min(lo[k],p[k]);hi[k]=Math.max(hi[k],p[k]);
     }
   }
   const size=subtract(hi,lo),unit=Math.max(...size)/2;
-  for(let i=0;i<out.xyz.length;i++) out.xyz[i]=(out.xyz[i]-(hi[i%3]+lo[i%3])*.5)/unit;
-  return {...out,unit,planes,fit:[Math.min(1.22,1.54*unit/size[0]),Math.min(1.15,1.56*unit/size[1])],
+  const mid=hi.map((v,i)=>(v+lo[i])*.5);
+  for(let i=0;i<out.xyz.length;i++) out.xyz[i]=(out.xyz[i]-mid[i%3])/unit;
+  return {...out,frame:{basis,mid},unit,planes,fit:[Math.min(1.22,1.54*unit/size[0]),Math.min(1.15,1.56*unit/size[1])],
     dot:.0038,yaw:-.14,pitch:.1};
 }
 
 export function fuse(maps,report,mode='wide'){
   const grid=volume([bounds(maps)]);
   integrate(grid,maps,report);
-  const builder=mesher(grid,report,4,maps[maps.filter(c=>!c.tint).length>>1],mode);
+  const builder=mesher(grid,report,Math.max(4,Math.ceil(Math.sqrt(maps.length))),maps[maps.filter(c=>!c.tint).length>>1],mode);
   for(const c of maps) builder.add(c);
   return builder.finish();
 }

@@ -22,12 +22,12 @@ assert.equal(problem('Processing stopped.'),'cancelled');
 const scan={id:1234567890,version:2,name:secret,frames:[{photo:new Blob([secret]),t:0,sharpness:.4,overlap:.8}],
   samples:[{t:0,gravityIncluded:[0,0,9.8],rotation:[1,2,3]},{t:.02,gravityIncluded:[null,null,null],rotation:null}],
   poses:[{t:0,connected:20,reset:2,position:[1,2,3],orientation:[1,0,0,0]}],
-  clip:new Blob([secret]),scene:{xyz:[1,2,3],faces:[],atlas:new Blob([secret]),registered:1,reason:secret}};
+  clip:new Blob([secret]),scene:{alignment:{cameras:[secret]},xyz:[1,2,3],faces:[],atlas:new Blob([secret]),registered:1,reason:secret}};
 const read=async scan=>{
   const file=await diagnosticFile(scan,store);
   assert.equal(file.type,'application/json');
   const text=await file.text();
-  for(const token of [secret,'1234567890','position','orientation','rotation','"xyz"','"faces"','"atlas"','userAgent']){
+  for(const token of [secret,'1234567890','position','orientation','rotation','"xyz"','"faces"','"atlas"','"alignment"','userAgent']){
     assert.ok(!text.includes(token),token);
   }
   return JSON.parse(text);

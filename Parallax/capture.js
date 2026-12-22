@@ -1,5 +1,5 @@
-import {captureStats,motionStats,rate,previewStats,photoStats,timer,release as version,environment} from './diagnostics.js?v=7';
-import {angle,calibration,tracker,inspect,trackedShift,photoCue} from './tracker.js?v=7';
+import {captureStats,motionStats,rate,previewStats,photoStats,timer,release as version,environment} from './diagnostics.js?v=8';
+import {angle,calibration,tracker,inspect,trackedShift,photoCue} from './tracker.js?v=8';
 import * as store from './storage.js?v=7';
 const $=id=>document.getElementById(id);
 const video=$('camera'),marks=$('markers');
@@ -343,7 +343,7 @@ async function processScan(s,scan){
       img.src=URL.createObjectURL(frame.photo);
       $('previews').append(img);
     }
-    const worker=s.worker=new Worker(new URL('./worker.js?v=7',import.meta.url),{type:'module'});
+    const worker=s.worker=new Worker(new URL('./worker.js?v=8',import.meta.url),{type:'module'});
     worker.onerror=()=>complete({error:'The reconstruction worker stopped. Check available memory and retry.'});
     worker.onmessage=({data})=>{
       if(!data.label) return complete(data);

@@ -1,6 +1,7 @@
 // Browser integration test. Call walk() from a local Parallax tab.
 // Exercise the IndexedDB and worker paths with an isolated recording.
 import * as store from '../storage.js?v=7';
+import {contributions} from '../photos.js?v=8';
 import {room} from './room.mjs?v=7';
 
 // Isolate the first eight usable photos, leave a gap, then traverse
@@ -15,6 +16,16 @@ function interruptedWalk(){
   return {...last,frames};
 }
 
+function checkAlignment(scene,total){
+  const {cameras,tiles}=scene.alignment;
+  const ids=new Set(cameras.map(c=>c.index));
+  if(ids.size!==scene.registered||cameras.length!==ids.size||tiles.length!==scene.views||
+    cameras.some(c=>c.index<0||c.index>=total||![...c.center,...c.corners.flat()].every(Number.isFinite))||
+    !cameras.some(c=>c.support)||!cameras.some(c=>c.depth)) throw Error('Incomplete camera alignment');
+  const {counts}=contributions(scene);
+  if(!counts.size||[...counts.keys()].some(k=>!ids.has(k))) throw Error('Incorrect texture attribution');
+}
+
 export async function walk(split=false){
   const id=crypto.randomUUID(),copy=crypto.randomUUID(),run=crypto.randomUUID();
   const data=split?interruptedWalk():room(40,480,360,'trim');
@@ -23,7 +34,7 @@ export async function walk(split=false){
   canvas.width=width;canvas.height=height;
   const ctx=canvas.getContext('2d');
   const scan={id,source:id,width,height,focal35,version:2,name:'Test walk',sampleCount:0,clipCount:0,error:'Test in progress'};
-  const worker=new Worker(new URL('../worker.js?v=7',import.meta.url),{type:'module'});
+  const worker=new Worker(new URL('../worker.js?v=8',import.meta.url),{type:'module'});
   try{
     for(let i=0;i<frames.length;i+=5){
       const photos=[],poses=[];
@@ -51,6 +62,8 @@ export async function walk(split=false){
       await store.save({...scan,scene,error:null});
       const saved=await store.load(id);
       const other=await store.loadPart(saved.scene.partRun,1);
+      checkAlignment(saved.scene,frames.length);
+      checkAlignment(other,frames.length);
       if(other.registered!==8||!other.atlas.size||!other.faces.length) throw Error('Missing isolated section');
       await store.remove(id);
       if(await store.loadPart(run,1).catch(()=>null)) throw Error('Extra mesh survived deletion');
@@ -65,6 +78,7 @@ export async function walk(split=false){
     await store.save({...scan,id:copy,scene,error:null});
     await store.remove(id);
     const saved=await store.load(copy);
+    checkAlignment(saved.scene,frames.length);
     if(!(await store.photos(saved,39,40))[0].photo.size) throw Error('Copy lost its source');
     return {joined,registered,trackedPhotos,views,meters,triangles:faces.length/3};
   }finally{

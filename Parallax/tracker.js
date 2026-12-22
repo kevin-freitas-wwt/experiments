@@ -1,4 +1,4 @@
-import {rate,poseStats,observe} from './diagnostics.js?v=7';
+import {rate,poseStats,observe} from './diagnostics.js?v=8';
 import {IMU_DEFAULT,defaultCalibration,detectDevice,intrinsics} from './vendor/profiles.js';
 
 const rad=Math.PI/180;

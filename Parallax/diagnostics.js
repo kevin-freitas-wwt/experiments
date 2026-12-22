@@ -1,7 +1,7 @@
 // Only store measurements and fixed categories here. Never include device
 // IDs, user agent strings, absolute timestamps, sensor vectors, camera
 // poses, pixels, model arrays or raw exception text in the report.
-export const release='Parallax 7';
+export const release='Parallax 8';
 export function environment(nav=navigator){
   const ua=nav.userAgent||'';
   const os=/Android/.test(ua)?'Android':/iPhone|iPad|iPod/.test(ua)||

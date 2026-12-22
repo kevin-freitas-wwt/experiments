@@ -146,3 +146,54 @@ dialog video{position:static;margin-top:14px;max-height:36vh}
   .fillChoice select{padding:5px;min-height:34px}
 }
 #parts{pointer-events:auto;margin-top:12px;min-height:40px;padding:7px 10px;border:1px solid #81efce55;border-radius:12px;font:inherit;font-size:13px;font-weight:600;color:var(--mint);background:#173531;max-width:70vw}
+
+/* Photo inspection */
+.reviewing :is(#measure,#hint,.private,#record){display:none}
+.reviewing footer{display:flex;justify-content:center;padding-block:10px calc(12px + env(safe-area-inset-bottom))}
+.reviewing .tools{top:auto;right:var(--gutter);bottom:14px;transform:none}
+.reviewing .cluster{display:none}
+.reviewing .heading{top:14px}
+.reviewing #parts{margin-top:7px;min-height:34px}
+#photoPanel{display:flex;align-items:center;justify-content:center;gap:16px;padding:10px var(--gutter);background:#131b20;border-top:1px solid var(--line)}
+.photoDetails{width:min(460px,100%);min-width:0}
+.photoHeading{display:flex;align-items:center;gap:6px}
+.photoHeading strong{flex:1;font-size:15px;font-variant-numeric:tabular-nums}
+.photoHeading button{width:42px;padding:0;min-height:40px}
+#photoIndex{margin:0;display:block;width:100%;height:32px;accent-color:var(--mint);cursor:pointer}
+#usage{color:var(--mint);font-size:13px;line-height:17px;margin:5px 0 0}
+#preview{position:relative;padding:0;width:104px;height:104px;flex:none;overflow:hidden}
+#preview img{width:100%;height:100%;object-fit:contain;font-size:12px}
+#preview svg{position:absolute;bottom:5px;right:5px;background:#0009;border-radius:5px;padding:3px;width:25px;height:25px}
+#legacy{padding:4px 0;border:none;min-height:32px;font-size:12px;text-align:left;background:none;text-decoration:underline}
+.enlarged{display:block;width:100%;max-height:56dvh;object-fit:contain}
+@media(max-width:1000px){
+  .modes button{padding-inline:10px;gap:6px}
+}
+@media(max-width:520px){
+  #photoPanel{gap:12px;padding:8px 14px}
+  #preview{width:80px;height:100px}
+  #usage{min-height:34px;font-size:12px}
+  .reviewing h1{font-size:19px}
+}
+@media(max-width:370px){
+  .modes button{padding-inline:7px;font-size:13px;gap:4px}
+  .photoHeading strong{font-size:13px}
+  .photoHeading button{width:36px}
+}
+@media(max-height:600px){
+  #home.reviewing{display:grid;grid-template-columns:1fr min(35%,300px);grid-template-rows:auto 1fr auto}
+  .reviewing :is(header,footer){grid-column:1/-1}
+  #photoPanel{flex-direction:column;gap:2px;padding:6px 12px;overflow:auto;justify-content:safe center}
+  #preview{width:84px;height:68px}
+  #usage{font-size:12px}
+  .reviewing .tools{bottom:6px;right:6px}
+  .reviewing #stats{max-width:48vw}
+  .reviewing .heading{top:7px}
+  .reviewing #parts{max-width:45vw}
+  .reviewing footer{padding-block:5px}
+}
+@media(max-height:600px) and (max-width:560px){
+  footer .modes button{font-size:12px;padding-inline:8px}
+  footer .modes svg,footer .primary .dot{display:none}
+  footer .primary{font-size:13px;padding-inline:10px;height:44px}
+}

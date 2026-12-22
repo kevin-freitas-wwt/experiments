@@ -63,7 +63,10 @@ export async function depthMaps({cameras,points},report){
   for(let i=0;i<count;i++){
     const c=usable[Math.round(i*(usable.length-1)/(count-1))];
     report('Estimating depth',i,count);
-    const sources=c.links.slice(0,3).map(v=>relative(c,v.other));
+    const sources=c.links.slice(0,3).map(({other})=>{
+      other.stereoSupport=true;
+      return relative(c,other);
+    });
     const {depth,cost}=await computeDepthMap(c.gray,c.w,c.h,c.K,sources,
       {...c.range,window:3,windowStep:2,iterations:3,bestK:2,seed:37+i});
     c.depth=depth;c.cost=cost;

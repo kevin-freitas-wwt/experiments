@@ -1,13 +1,25 @@
-import {problem,coverage,observe} from './diagnostics.js?v=7';
+import {problem,coverage,observe} from './diagnostics.js?v=8';
 import {interpolate} from './interpolate.js';
 import * as store from './storage.js?v=7';
 import {initialize,align} from './photogrammetry.js?v=6';
-import {depthMaps} from './depth.js';
+import {depthMaps,rotate,transpose} from './depth.js?v=8';
 import {recoverWalls,backgrounds} from './walls.js?v=5';
-import {bounds,volume,integrate,mesher,fuse} from './fusion.js?v=6';
+import {bounds,volume,integrate,mesher,fuse} from './fusion.js?v=8';
 import {scaleFromTrack} from './scale.js?v=4';
 import {poseAt} from './poses.js';
 import {sections,place,newGroup,rankGroups,bridgeRange,bridgeRegistration} from './sections.js?v=7';
+
+// Use the mesh's exact change of basis. Rays run through the four image
+// boundaries (pixel centers start at zero), in clockwise order from top left.
+export function cameraView({index,C,R,K,w,h,depth,support,tracked},{basis,mid},unit){
+  const center=rotate(basis,C).map((v,i)=>(v-mid[i])/unit);
+  const inverse=transpose(R);
+  const corners=[[0,0],[w,0],[w,h],[0,h]].map(([x,y])=>{
+    const ray=[(x-.5-K.cx)/K.fx,(y-.5-K.cy)/K.fy,1];
+    return rotate(basis,rotate(inverse,ray));
+  });
+  return {index,center,corners,depth,support,tracked};
+}
 
 function raster(w,h){
   const canvas=new OffscreenCanvas(w,h);
@@ -103,7 +115,7 @@ export async function build(data,report,stats=[]){
           if(!long){
             group=newGroup();
             group.scene=fuse(maps,tick,fillMode);
-            for(const c of model.cameras) group.known.set(c.tPhoto,{C:c.C,tPhoto:c.tPhoto});
+            for(const c of model.cameras) group.known.set(c.tPhoto,{C:c.C,R:c.R,tPhoto:c.tPhoto});
           }
           if(group!==groups.at(-1)) groups.push(group);
           group.interpolated+=filled;
@@ -116,6 +128,14 @@ export async function build(data,report,stats=[]){
     if(!result) continue;
     const {model,maps,added,group}=result;
     for(const c of model.cameras){
+      // Overlap frames can serve different roles in adjacent sections.
+      // Keep only calibration and flags, never the image or stereo graph.
+      const ref=group.known.get(c.tPhoto);
+      ref.index=start+c.index;
+      ref.K??=c.K; ref.w=c.w; ref.h=c.h;
+      ref.depth ||= maps.includes(c);
+      ref.support ||= !!c.stereoSupport;
+      ref.tracked ||= !!model.tracked;
       const pose=poseAt(poses,c.tPhoto);
       if(pose) group.tracked.set(c.tPhoto,pose);
     }
@@ -179,6 +199,11 @@ export async function build(data,report,stats=[]){
       }
       scene=builder.finish();
     }
+    scene.alignment={
+      cameras:[...known.values()].map(c=>cameraView(c,scene.frame,scene.unit)).sort((a,b)=>a.index-b.index),
+      side,tiles:textureFrames.map(index=>Number.isInteger(index)?index:-1)
+    };
+    delete scene.frame;
     const metric=usedFallback?{meters:null,reason:'Used the tracked path to recover the model. No independent scale check was possible.'}
       :scaleFromTrack([...known.values()].sort((a,b)=>a.tPhoto-b.tPhoto),[...tracked.values()],scene.unit);
     Object.assign(scene,metric,{

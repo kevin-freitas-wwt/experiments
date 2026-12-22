@@ -10,8 +10,16 @@ Parallax builds a textured 3D surface and color point cloud from overlapping vie
 2. Tap **Record**, start still, then walk a shallow arc around the scene. Keep the same objects in view. For plain walls, include corners, trim or the line where the floor or ceiling meets the wall in several photos. A pan from a fixed location provides little depth. The mint dots indicate visible detail or live feature tracks. The filmstrip shows the last few accepted views.
 3. Return at a different height so the camera sees behind foreground edges. Aim for at least 20 sharp photos. **Build 3D scan** becomes available after six photos. Tap it when you're done. The timer counts up and there is no fixed recording duration or photo count. Keep the tab in the foreground and the phone in the same orientation.
 4. Keep the tab in the foreground during processing. Larger scans can take several minutes. Tap the close button during processing to stop. If the source was saved, open its Library entry and choose **Rebuild** to run the reconstruction again.
-5. Drag to rotate. Pinch to zoom and slide two fingers to pan. A desktop mouse wheel also zooms. Switch between **Surface** and **Points**. With the ruler enabled, tap two surface locations for their estimated straight-line distance.
+5. Drag to orbit. Twist two fingers to roll, pinch to zoom and slide both fingers to pan. On desktop use Shift-drag or Q and E to roll, and the mouse wheel to zoom. Reset restores the original angle. Switch between **Surface**, **Points** and **Photos**. With the ruler enabled, tap two surface locations for their estimated straight-line distance.
 6. In **Library**, open the information button for the number of aligned photos, depth maps and landmarks, plus motion tracking counts and **Load recording** for an optional video replay. For an existing multi-photo scan, choose **Rebuild as copy** in its information panel to apply wall recovery and compare the results. The original stays in your library. Delete removes the selected scan.
+
+## Inspect a scan
+
+Choose **Photos** and tap a camera dot, use the arrows or scrub through the saved photos. Tap the thumbnail to see the original. The mint camera outline shows the estimated position and field of view. Its triangle marks the top edge. The dotted path stops at gaps in registration. When a scan has several parts, each part has its own coordinates. The slider spans the whole recording.
+
+**Aligned** means the solver placed the camera. **Motion aligned** means the tracked path supplied its pose. **Depth** marks a view selected for a depth map. **Stereo** means the image was used to estimate depth in other views. Mint shading marks the exact triangles colored by that photo, including any interpolated surfaces that use its texture. This shading does not indicate measurement accuracy.
+
+Older scans show any available alignment and depth records. Use **Library → ⓘ → Rebuild as copy** to calculate camera positions and texture assignments from their saved photos. No camera positions or source imagery are included in diagnostic reports.
 
 ## Gap filling
 
@@ -90,6 +98,8 @@ python3 -m http.server 8341 --bind 127.0.0.1
 ```
 
 Run `node Parallax/tests/reconstruct.mjs` with a current Node.js version. The test renders nine views of a synthetic room, checks camera baselines and three known depth targets, and verifies mesh connectivity indices, texture coordinates and scale rejection. Two additional runs test bare and trimmed walls, including depth accuracy, surface coverage, preservation of observed geometry and rejection of unsupported fills. The test uses ideal position inputs for scale and cannot establish physical phone accuracy.
+
+Run `node Parallax/tests/photos.mjs` to check the camera transform, texture assignments, path gaps and older scans.
 
 Run `node Parallax/tests/sections.mjs` to check section coverage, rejection of incorrect joins, similarity transforms, interpolation and photo revisits.
 
